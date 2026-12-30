@@ -1,7 +1,8 @@
-"""R1 admin UI check: submit and second-admin approve a record through the real Docker stack.
+"""R1 admin UI check: submit, reject, resubmit and second-admin approve through the real Docker stack.
 
 Run after r1_record_form_e2e.py. It uses root and reviewer2 from the main R1
-admin E2E and verifies both the self-review rejection and the second-admin approval.
+admin E2E and verifies the self-review rejection, a reviewer rejection, the
+rejected record being resubmitted by its owner, and the second-admin approval.
 """
 import os
 import sys
@@ -54,6 +55,29 @@ def main() -> int:
         page.wait_for_selector('[data-testid="login-email"]')
         login(page, "reviewer2@example.test", "ReviewerPassw0rd-2026!")
         open_record(page, "测")
+        # First reviewer decision: reject. The record becomes rejected and can be resubmitted.
+        page.fill('[data-testid="record-review-note"]', "第一位审核人驳回：请补充笔画来源说明（合成）")
+        page.click('[data-testid="record-review-reject"]')
+        expect(page.locator('[data-testid="record-detail"]')).to_contain_text("已驳回", timeout=15000)
+        expect(page.locator('[data-testid="record-review-box"]')).to_have_count(0)
+        expect(page.locator('[data-testid="record-detail"]')).to_contain_text("第一位审核人驳回", timeout=10000)
+        page.locator(".slideover__close").click()
+        page.wait_for_selector('[data-testid="record-detail"]', state="detached")
+        page.click(".sidebar-logout")
+        page.wait_for_selector('[data-testid="login-email"]')
+
+        # Owner resubmits the rejected record; the review box returns for a second decision.
+        login(page, "root@example.test", "StrongPassw0rd-2026!")
+        open_record(page, "测")
+        page.click('[data-testid="record-submit"]')
+        page.wait_for_selector('[data-testid="record-review-box"]', timeout=15000)
+        page.locator(".slideover__close").click()
+        page.wait_for_selector('[data-testid="record-detail"]', state="detached")
+        page.click(".sidebar-logout")
+        page.wait_for_selector('[data-testid="login-email"]')
+
+        login(page, "reviewer2@example.test", "ReviewerPassw0rd-2026!")
+        open_record(page, "测")
         page.fill('[data-testid="record-review-note"]', "第二位管理员审核通过（合成）")
         page.click('[data-testid="record-review-approve"]')
         expect(page.locator('[data-testid="record-detail"]')).to_contain_text("已通过", timeout=15000)
@@ -64,7 +88,7 @@ def main() -> int:
         if unexpected:
             print("UNEXPECTED_UI_ERRORS:", unexpected)
             return 1
-        print("ADMIN_RECORD_REVIEW_UI_OK: submit, self-review blocked, second admin approved")
+        print("ADMIN_RECORD_REVIEW_UI_OK: submit, self-review blocked, reviewer rejected, owner resubmitted, second admin approved")
         return 0
 
 

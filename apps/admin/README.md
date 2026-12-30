@@ -103,7 +103,7 @@ pnpm --filter @mingli/admin build       # vue-tsc -b && vite build
 
 `e2e/e2e_smoke.py` 使用本机 Python Playwright 驱动无头 Chromium，对真实 API + worker + Vite 做 34 项检查并截图。它**不属于** `pnpm test`，也不在 `package.json` 中新增依赖。
 
-R1 浏览器验收脚本（`r1_admin_e2e.py`、`r1_record_form_e2e.py`、`r1_record_review_e2e.py`）与用户端 `apps/web/e2e/r1_ui_e2e.py` 已接入 GitHub Actions 的 `compose-smoke` 作业；主流程 31 步，含导入模板下载/空模板拒绝、浏览器内上传 CSV→预览（校验与 `dataImpact`）→错误行拦截/勾选跳过/忽略映射→重新预览→确认导入→批次详情回滚、CSV/JSON/XLSX 导出下载、来源引用计数刷新、来源授权门禁/创建/编辑、记录停用/启用、规则停用与基于已停用版本起草回滚草稿，截图 23 张；详见 [管理端 R1 验证记录](docs/r1-verification.md)。
+R1 浏览器验收脚本（`r1_admin_e2e.py`、`r1_record_form_e2e.py`、`r1_record_review_e2e.py`）与用户端 `apps/web/e2e/r1_ui_e2e.py` 已接入 GitHub Actions 的 `compose-smoke` 作业；主流程 32 步，含导入模板下载/空模板拒绝、浏览器内上传 CSV→预览（校验与 `dataImpact`）→错误行拦截/勾选跳过/忽略映射→重新预览→确认导入→批次详情回滚、JSON/XLSX 上传预览（仅预览不写库）、CSV/JSON/XLSX 导出下载、来源引用计数刷新、来源授权门禁/创建/编辑、记录停用/启用与版本差异、记录审核驳回后重新提交、规则停用与基于已停用版本起草回滚草稿，截图 24 张；详见 [管理端 R1 验证记录](docs/r1-verification.md)。脚本生成合成 XLSX 需要 Python `openpyxl`（CI 固定 `openpyxl==3.1.5`）。
 
 ```bash
 # 1) 启动 API（示例）

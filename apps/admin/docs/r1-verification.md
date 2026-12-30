@@ -30,11 +30,11 @@
 
 运行环境：`docker compose --env-file .work/docker-smoke.env up -d --no-build`，PostgreSQL 17 + API + worker + web + admin；管理端入口 `http://127.0.0.1:13001`，API `http://127.0.0.1:18081`。脚本 [r1_admin_e2e.py](../e2e/r1_admin_e2e.py) 先通过真实 API 建立合成夹具，再用 Chromium 操作最终构建产物；结果文件 [r1-e2e-results.json](r1-e2e-results.json)。
 
-脚本运行：`python apps/admin/e2e/r1_admin_e2e.py`（需要干净栈；写入固定合成规则版本 `1.0.4`，在浏览器内下载 CSV/XLSX 模板并验证空模板被拒绝，先后导入合成记录“辰”（正常路径）与“宇”（含 1 行错误、跳过错误行并忽略 notes 映射）后再回滚，创建并编辑第二个合成来源，停用/启用“地”，最后停用已发布规则 `1.0.4` 并基于它起草回滚草稿 `1.0.5`）。全部合成夹具明确标注 synthetic，不代表真实字典、典籍或命理规则。
+脚本运行：`python apps/admin/e2e/r1_admin_e2e.py`（需要干净栈；写入固定合成规则版本 `1.0.4`，在浏览器内下载 CSV/XLSX 模板并验证空模板被拒绝，先后导入合成记录“辰”（正常路径）与“宇”（含 1 行错误、跳过错误行并忽略 notes 映射）后再回滚，创建并编辑第二个合成来源，停用/启用“地”，上传并预览合成的 JSON 与 XLSX 导入文件，最后停用已发布规则 `1.0.4` 并基于它起草回滚草稿 `1.0.5`）。全部合成夹具明确标注 synthetic，不代表真实字典、典籍或命理规则。
 
-CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言后安装 Python 3.11、Playwright 1.60.0 与 Chromium，并按 `r1_admin_e2e.py` → `r1_record_form_e2e.py` → `r1_record_review_e2e.py` → `apps/web/e2e/r1_ui_e2e.py` 顺序执行，分别上传管理端与用户端结果和截图。本轮已在本地按相同顺序（先运行 compose-smoke 的 API 断言，再在同一 Docker/PostgreSQL 栈运行管理端三组与用户端 E2E）复跑通过；GitHub 远端 Actions 尚未运行。
+CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言后安装 Python 3.11、Playwright 1.60.0、openpyxl 3.1.5（生成合成 XLSX）与 Chromium，并按 `r1_admin_e2e.py` → `r1_record_form_e2e.py` → `r1_record_review_e2e.py` → `apps/web/e2e/r1_ui_e2e.py` 顺序执行，分别上传管理端与用户端结果和截图。本轮已在本地按相同顺序（先运行 compose-smoke 的 API 断言，再在同一 Docker/PostgreSQL 栈运行管理端三组与用户端 E2E）复跑通过；GitHub 远端 Actions 尚未运行。
 
-### 2.1 步骤结果（31 项全通过）
+### 2.1 步骤结果（32 项全通过）
 
 | 步骤 | 结果 |
 |---|---|
@@ -52,6 +52,7 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 | 来源引用计数刷新 | 通过；导入并回滚后切到“数据来源”，`Admin UI 合成来源` 行显示“引用 4 条记录”（明、地、辰、宇）；修复前该计数停留在初始的 2 条 |
 | 来源表单授权门禁与创建/编辑 | 通过；新增来源选择“已授权”但无许可名称/链接或备注时，本地拦截并显示“授权状态为‘已授权’时必须填写许可名称”“已授权来源必须填写许可链接，或在备注中写明授权依据”，不发起请求，截图 21；补许可名称但链接为 `license.example.test` 时被 URL 规则拦截；补齐许可名称、`https://example.test/synthetic-license-2`、出版方、版本与备注后创建成功；表格出现 `ui-synthetic-second` / `已授权` / `引用 0 条记录`；编辑时来源编码禁用不可改，更新许可名称与版本后表格显示 `CC BY 4.0 (synthetic second, updated)`、`synthetic-v2.1` 且仍为已授权 |
 | 记录停用与启用 | 通过；打开“地”详情时版本历史显示与上一版本相比的字段变化（含 `notes 修改` 与“查看字段变化值”）；v3 已启用，点击“停用记录”变为“已停用”v4（版本历史出现 v4 停用），再点“启用记录”变为“已启用”v5；历史保留，截图 22 |
+| JSON/XLSX 导入预览 | 通过；上传合成的 `browser-format.json`（1 行“云”）与 `browser-format.xlsx`（1 行“星”），预览结果文件名正确，`key`/`strokeSystems` 等自动映射，均显示 0 错误行与“变更前规则影响”；导入批次仍为 3 条（仅预览、未确认导入），截图 24 |
 | 规则草稿创建（真实 API） | 通过；“Admin UI 浏览器验证 C”v1.0.4 成功创建；`params=[]` 被表单校验拦截；改为 JSON 对象后保存成功 |
 | 提交审核 | 通过；状态进入 `in_review` |
 | 验证门禁关闭 | 通过；显示“尚未满足发布门禁”，通过按钮禁用 |
@@ -75,16 +76,17 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 
 - `schema_migrations`：**8 个迁移（0001–0008）**；Docker 运行的是重新构建的最终 API 镜像（含知识关联与笔画来源元数据 schema v3）。
 - 数据集：7 个；主 E2E 后 `hanzi` 4 条（明、地、辰、宇，其中浏览器导入的“辰”“宇”已回滚停用），补验新增合成记录“测”后 `hanzi` 共 5 条，其余数据集 0 条（无虚构业务数据）。`hanzi` schema v3 为 18 字段、`classics` schema v2 为 10 字段；`hanzi` 的 `strokeSystems` 条目可带 `sourceVersion`/`status`/`updatedAt`（DATA-02 来源版本、校验状态与更新时间）；另在冒烟栈上验证了含 `kangxiRadical`、`normLevel`、`compatibilityRisk`、分体系 `radical`/`extraStrokes` 与笔画来源元数据的合成记录及 `classics.licenseNote` 记录可写入、可读取，非法 `normLevel` 返回 422。
-- `reference_records`：`明 v3 approved active`、`地 v5 draft active`（浏览器停用 v4 后再启用 v5）、`测 v4 approved active`、`辰 v2 draft inactive`、`宇 v2 draft inactive`（浏览器导入创建后由批次回滚停用）；`reference_record_versions` 16 行（创建/编辑/提交/审核/导入/回滚/停用/启用均追加，不覆盖）。
+- `reference_records`：`明 v3 approved active`、`地 v5 draft active`（浏览器停用 v4 后再启用 v5）、`测 v6 approved active`（v3 提交、v4 驳回、v5 重新提交、v6 通过）、`辰 v2 draft inactive`、`宇 v2 draft inactive`（浏览器导入创建后由批次回滚停用）；`reference_record_versions` 18 行（创建/编辑/提交/审核/导入/回滚/停用/启用均追加，不覆盖）。
 - `data_sources`：2 个合成来源——`ui-synthetic`（`authorized`，引用 5 条记录：明、地、测、辰、宇）与浏览器创建的 `ui-synthetic-second`（`authorized`，引用 0 条，许可名称/版本经浏览器编辑更新）。
 - `reference_import_batches`：`mingli-import.csv` 2 行（1 有效、1 错误）、1 应用、1 跳过、状态 `rolled_back`；`browser-import.csv` 1 行（1 有效、0 错误）、1 应用、0 跳过、状态 `rolled_back`；`browser-import-errors.csv` 2 行（1 有效、1 错误）、1 应用、1 跳过、状态 `rolled_back`；合计 5 条导入行明细。
 - `algorithm_versions`：`calendar 0.1.0`、`sample 0.1.0` 均为代码所有的 published 记录。
 - `rule_versions`：启动时系统种子 `calendar.baseline 1.0.0 published`、`sample.formula 1.0.0 published`（`created_by/published_by=system`）；E2E 预置 `sample.formula 1.0.1 draft`；E2E 发布 `sample.formula 1.0.4` 并自动将 `1.0.0` 置为 `retired`；随后浏览器停用 `1.0.4`（`retired`）并基于它起草 `1.0.5 draft`（`based_on_id` 指向 `1.0.4`，参数 `{"multiplier":4}`，变更说明记录回滚来源）。因此 `sample.formula` 当前无 published 版本（`1.0.0`/`1.0.4` retired、`1.0.1`/`1.0.5` draft），仅 `calendar.baseline 1.0.0` 仍为 published；旧版本均保留。基线由 API 启动幂等写入，不覆盖已有规则历史。
 - `validation_runs`：`sample 0.1.0 passed 3/3` 与 `calendar 0.1.0 passed 9/9`（均由 E2E 实际运行）；系统基线种子不伪造验证运行，日历基线未伪造运行记录。
 - 补验创建 2 条合成出生版本（v1 精确 08:30、v2 未知时间）：两行均有 `enc:v1:` 加密 `calendar_snapshot_encrypted`、算法 `0.1.0`、规则键 `calendar.baseline`、规则版本 `1.0.0`、数据版本 `builtin:github.com/6tail/lunar-go@v1.4.9`；未知时间 v2 无 instant 且保留警告。对系统基线 `calendar.baseline 1.0.0` 的 impact 直接返回 `versionTracked=true`、`recordCount=2`、`versionReferences=2`、`ruleKeyReferences=2`。
-- `audit_logs` 可见 `source.created`（2 次：种子与浏览器创建）、`source.updated`（1 次：浏览器编辑）、`data.record.created`（5 次）、`data.record.updated`（3 次）、`data.record.submitted`（2 次）、`data.record.reviewed`（2 次）、`data.record.retired`（3 次）、`data.record.reactivated`（1 次）、`data.import.applied/rolled_back`（各 3 次：种子导入、浏览器导入与浏览器错误行跳过导入）；规则侧 `reviewer2` 完成 `rule.reviewed` 1、`rule.published` 1、`rule.retired` 2（自动替换 `1.0.0` 与手动停用 `1.0.4`）、`rule.rollback_drafted` 1；另有 `rule.created/submitted`、`validation.run`（sample 3/3、calendar 9/9）。
+- `audit_logs` 可见 `source.created`（2 次：种子与浏览器创建）、`source.updated`（1 次：浏览器编辑）、`data.record.created`（5 次）、`data.record.updated`（3 次）、`data.record.submitted`（3 次：明 1 次、测 提交与重新提交各 1 次）、`data.record.reviewed`（3 次：明通过、测驳回与通过）、`data.record.retired`（3 次）、`data.record.reactivated`（1 次）、`data.import.applied/rolled_back`（各 3 次：种子导入、浏览器导入与浏览器错误行跳过导入）；规则侧 `reviewer2` 完成 `rule.reviewed` 1、`rule.published` 1、`rule.retired` 2（自动替换 `1.0.0` 与手动停用 `1.0.4`）、`rule.rollback_drafted` 1；另有 `rule.created/submitted`、`validation.run`（sample 3/3、calendar 9/9）。
+- 记录“测”的审核循环：v1 创建、v2 编辑（notes 变更）、v3 提交、v4 审核驳回（备注“第一位审核人驳回：请补充笔画来源说明（合成）”）、v5 重新提交、v6 审核通过（备注“第二位管理员审核通过（合成）”）；每次动作都追加不可变版本并保留审核备注。
 - 审计筛选经真实 PostgreSQL 栈与浏览器验证：`action=rule.&resourceType=rule_version&result=success&actor=reviewer2` 加本机日期 `from`/`to`（前端换算为 UTC 边界）只返回匹配的 5 条；独立 PostgreSQL 集成测试另外验证了大小写不敏感的操作者、组合筛选、筛选后 total、`%` 按字面转义与空结果。
-- 模板下载与空模板预览不写库：E2E 后记录/规则/批次/审计计数与上一轮一致（`hanzi` 记录 5 条、记录版本 16、导入批次 3、导入行 5、来源 2；`sample.formula` 4 个版本、`calendar.baseline 1.0.0` published；`reviewer2` 规则审计 5 条）。
+- 模板下载、空模板预览与 JSON/XLSX 导入预览不写库：`hanzi` 记录 5 条（含补充记录“测”）、记录版本 18、导入批次 3（无 `browser-format*` 批次）、导入行 5、来源 2；`sample.formula` 4 个版本、`calendar.baseline 1.0.0` published；`reviewer2` 规则审计 5 条。
 
 ### 2.3 截图
 
@@ -100,6 +102,7 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 - [来源表单：已授权但缺少许可证据被本地拦截](screenshots/r1-admin-ui-real-21-source-form-gate.png)
 - [记录停用：地 v4 已停用、可重新启用](screenshots/r1-admin-ui-real-22-record-retired.png)
 - [基于已停用版本 1.0.4 起草的回滚草稿 1.0.5](screenshots/r1-admin-ui-real-23-rule-rollback-draft.png)
+- [JSON/XLSX 导入预览（合成 XLSX：星）](screenshots/r1-admin-ui-real-24-json-xlsx-import-preview.png)
 - [规则版本列表](screenshots/r1-admin-ui-real-05-rules-list.png)
 - [规则草稿创建](screenshots/r1-admin-ui-real-06-rule-created.png)
 - [待审核：验证门禁关闭](screenshots/r1-admin-ui-real-07-in-review-gate-closed.png)
@@ -119,15 +122,15 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 | 脚本 | 验证内容 | 结果 |
 |---|---|---|
 | [r1_record_form_e2e.py](../e2e/r1_record_form_e2e.py) | 在“基础资料 → 资料记录”通过动态表单新增汉字“测”：来源默认授权、`categories` 非法 JSON 被就地拦截、修正后保存成功；再通过编辑表单修改 notes，生成 v2 | 通过；截图 [记录创建并编辑](screenshots/r1-admin-ui-real-12-record-create.png) |
-| [r1_record_review_e2e.py](../e2e/r1_record_review_e2e.py) | root 在详情中提交审核；root 填写备注后尝试通过审核，被后端 `self_review_forbidden` 拒绝并在详情内展示原因；切换第二位管理员 `reviewer2` 在浏览器内填写备注并通过审核 | 通过；详情显示“已通过”且审核表单消失；截图 [第二位管理员审核通过](screenshots/r1-admin-ui-real-13-record-review.png) |
+| [r1_record_review_e2e.py](../e2e/r1_record_review_e2e.py) | root 在详情中提交审核；root 填写备注后尝试通过审核，被后端 `self_review_forbidden` 拒绝并在详情内展示原因；切换第二位管理员 `reviewer2` 填写备注并**驳回**（状态“已驳回”，审核备注保留）；root 重新提交；`reviewer2` 再次填写备注并通过审核 | 通过；驳回后审核表单消失、详情显示“已驳回”与驳回备注；重新提交后审核表单恢复；最终详情显示“已通过”且审核表单消失；截图 [第二位管理员审核通过](screenshots/r1-admin-ui-real-13-record-review.png) |
 
-这三个 R1 管理端 E2E 脚本依赖 `r1_admin_e2e.py` 创建的合成来源与账户，建议按顺序在干净栈上执行：`r1_admin_e2e.py` → `r1_record_form_e2e.py` → `r1_record_review_e2e.py`。运行后合成记录“测”处于 approved v4（v1 创建、v2 编辑、v3 提交、v4 审核），不用于任何生产用途。
+这三个 R1 管理端 E2E 脚本依赖 `r1_admin_e2e.py` 创建的合成来源与账户，建议按顺序在干净栈上执行：`r1_admin_e2e.py` → `r1_record_form_e2e.py` → `r1_record_review_e2e.py`。运行后合成记录“测”处于 approved v6（v1 创建、v2 编辑、v3 提交、v4 驳回、v5 重新提交、v6 通过），不用于任何生产用途。
 
 ## 3. 行为与边界
 
 - 资料记录必须选择来源；审核通过还要求来源 `authorizationStatus=authorized`（pending/restricted 可保存、预览、导入、提交，但不可通过审核）。
 - 来源标记为“已授权”时必须填写许可名称，并填写许可链接或在备注中写明授权依据；管理端表单与后端同规则校验，仅有状态位不能解锁审核。
-- 记录审核人与当前版本创建人/内容作者不能相同；审核、提交、编辑、停用/启用、导入、回滚都留下版本与审计。
+- 记录审核人与当前版本创建人/内容作者不能相同；审核可驳回，驳回后可重新提交；每次提交、驳回、重新提交、通过、编辑、停用/启用、导入、回滚都追加不可变版本并保留审核备注与审计。
 - 导入先预览再应用；`previewDigest` 绑定文件、映射、默认来源、跳过选项与数据集记录版本快照，过期预览需重新生成；有错误行且未选择跳过时整批不导入。
 - 回滚只恢复本批次且未被后续修改的记录；产生冲突时报告并不覆盖后续数据；本批次新建记录回滚为停用并保留历史。
 - 规则发布必须先提交，且提交后有同一模块/算法版本的最新通过与验证运行；审核人不得为创建人或提交人。发布新版本自动退役同 ruleKey 原线上版本，历史版本保留。
@@ -135,6 +138,7 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 - 规则参数只是 JSON 数据，后台不能上传代码或脚本；算法版本清单只读。算法清单的 `parametersConsumed` 由代码目录派生；R1 的 `calendar`/`sample` 为 `false`，管理端在列表、详情参数区与验证中心显示“发布/回滚不会改变当前计算”的边界提示，避免把版本治理误读为参数已生效。
 - 影响分析不自动重算历史；日历模块按出生版本固化快照的规则键/版本统计，`versionTracked=true`，`recordCount` 仍为全部 `birth_infos`（升级前旧行只计入总数）。基础资料影响分析为只读视图：按规则 `dataRefs` 精确匹配数据集 key，列出全部状态规则及其已发布数量、模块与字段；R1 引擎不消费基础资料，历史结果引用明确标注不可统计，不虚构数量，也不触发重算。
 - 导入状态机：首次预览的过期判定与 JSON 键序无关（按排序后的列/目标对比较）；勾选“跳过错误行”或调整映射即判定过期，必须重新预览后才能确认；确认导入、重新预览、切换数据集/来源、选择新文件与回滚当前批次都会清除上一批次的成功卡片。导出为同源 GET，只导出 active 记录，CSV/JSON/XLSX 均在浏览器中验证内容。
+- 导入格式：浏览器 E2E 已上传并预览 CSV、JSON、XLSX 三种格式；JSON/XLSX 仅预览（自动映射、0 错误行、影响面板、不写库，批次仍为 3 条），确认导入与回滚沿用同一 apply 流程（CSV 浏览器覆盖，JSON/XLSX 的 apply 由 API 测试覆盖）。
 - 导入模板：模板仅含表头/字段说明，不预置业务数据；CSV/XLSX 表头与导出一致（`key`、`sourceId`、字段 key），XLSX“字段说明”工作表不会被导入；下载为同源 GET、只读且不写审计；只有表头的文件在预览/应用时返回 `422 empty_file`，不会产生空批次。
 - 版本字段差异：记录详情按不可变版本历史计算“与上一版本相比”的字段差异；对象字段按键排序后比较（键序不改变语义），数组保持顺序敏感，缺失侧显示“原版本未设置/新版本已移除”，仅用于展示、不修改任何历史 payload 或记录；最旧版本显示“初始版本”。
 - 来源与记录联动：记录/导入变化会同时重载数据集与来源，来源表的“引用 N 条记录”反映最新数据；来源标记为已授权必须提供许可名称与许可链接/书面依据（前后端同规则）；来源编码创建后不可修改；记录停用/启用追加不可变版本且历史保留，不删除记录。
@@ -143,8 +147,8 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 
 ## 4. 未在浏览器内逐项覆盖
 
-- 记录/来源的新建与编辑表单提交到真实后端：来源新建/编辑与授权门禁、记录停用/启用已在浏览器覆盖；记录新建/编辑由 `r1_record_form_e2e.py` 覆盖；记录审核驳回与更复杂的并发冲突仍由组件/API 测试覆盖，未在浏览器逐项操作。
-- 导入向导的浏览器流程：已通过浏览器真实上传 CSV、自动映射、错误行拦截、跳过、调整/忽略映射、重新预览、确认导入与批次回滚；浏览器仅上传 CSV，JSON/XLSX 导入格式仍由 API 与组件测试覆盖，未在浏览器上传这两种格式。
+- 记录/来源的新建与编辑表单提交到真实后端：来源新建/编辑与授权门禁、记录停用/启用已在浏览器覆盖；记录新建/编辑由 `r1_record_form_e2e.py` 覆盖；记录审核驳回→重新提交→通过已在 `r1_record_review_e2e.py` 覆盖；更复杂的并发冲突与并发审核竞争仍由组件/API 测试覆盖，未在浏览器逐项操作。
+- 导入向导的浏览器流程：已通过浏览器真实上传 CSV、JSON、XLSX，自动映射、预览影响、错误行拦截、跳过、调整/忽略映射、重新预览、确认导入与批次回滚；其中 JSON/XLSX 只验证上传与预览（未在浏览器点击确认导入），其 apply 由 API 测试覆盖。
 - 导出文件实际下载：CSV/JSON/XLSX 三种格式均已在浏览器下载并校验内容与 active 过滤；其他数据集（dictionary/classics 等）未在浏览器逐个导出。
 - 规则停用与基于旧版本起草回滚：本轮已在浏览器覆盖停用（备注必填）与基于已停用版本起草回滚草稿（备注必填、参数复制、草稿未发布）；回滚草稿的再次提交、验证与审批未在浏览器重复走完，由规则 API/服务测试覆盖。
 

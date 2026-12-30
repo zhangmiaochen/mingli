@@ -29,6 +29,7 @@ import traceback
 import uuid
 import zipfile
 
+import openpyxl
 from datetime import date, timedelta
 
 from playwright.sync_api import sync_playwright, expect
@@ -725,6 +726,95 @@ def main():
         note("record retire and reactivate append immutable versions", "地 v3 -> v4 已停用 -> v5 已启用, history kept")
         page.locator(".slideover__close").click()
         page.wait_for_selector('[data-testid="record-detail"]', state="detached", timeout=10000)
+
+        # JSON and XLSX import previews: format parsing, auto mapping and row checks.
+        format_dir = tempfile.mkdtemp(prefix="mingli-admin-e2e-formats-")
+        try:
+            json_record = {
+                "key": "云",
+                "char": "云",
+                "strokeSystems": [
+                    {"system": "modern", "strokes": 4, "source": "合成笔画来源（现代规范）"},
+                    {"system": "kangxi", "strokes": 4, "source": "合成笔画来源（康熙）"},
+                ],
+                "categories": ["general"],
+                "wuxing": [
+                    {"method": "shape", "element": "水", "school": "合成测试流派", "source": "合成测试来源", "status": "verified"}
+                ],
+                "nameUsage": "suitable",
+                "notes": "JSON 格式预览（合成）",
+            }
+            json_path = os.path.join(format_dir, "browser-format.json")
+            with open(json_path, "w", encoding="utf-8") as handle:
+                json.dump([json_record], handle, ensure_ascii=False)
+
+            workbook = openpyxl.Workbook()
+            sheet = workbook.active
+            sheet.title = "data"
+            sheet.append(["key", "char", "strokeSystems", "categories", "wuxing", "nameUsage", "notes"])
+            sheet.append(
+                [
+                    "星",
+                    "星",
+                    json.dumps(
+                        [
+                            {"system": "modern", "strokes": 9, "source": "合成笔画来源（现代规范）"},
+                            {"system": "kangxi", "strokes": 9, "source": "合成笔画来源（康熙）"},
+                        ],
+                        ensure_ascii=False,
+                    ),
+                    json.dumps(["general"], ensure_ascii=False),
+                    json.dumps(
+                        [{"method": "shape", "element": "火", "school": "合成测试流派", "source": "合成测试来源", "status": "verified"}],
+                        ensure_ascii=False,
+                    ),
+                    "suitable",
+                    "XLSX 格式预览（合成）",
+                ]
+            )
+            xlsx_path = os.path.join(format_dir, "browser-format.xlsx")
+            workbook.save(xlsx_path)
+
+            page.click('[data-testid="data-tab-imports"]')
+            page.wait_for_selector('[data-testid="batches-table"] tbody tr[data-batch-id]', timeout=15000)
+            page.select_option('[data-testid="import-dataset"]', "hanzi")
+            page.select_option('[data-testid="import-source"]', source_id)
+
+            page.set_input_files('[data-testid="import-file"]', json_path)
+            page.get_by_role("button", name="预览导入").click()
+            page.wait_for_selector('[data-testid="import-preview-result"]', timeout=15000)
+            expect(page.locator('[data-testid="import-preview-result"]')).to_contain_text("browser-format.json", timeout=10000)
+            expect(page.locator('[data-testid="preview-summary"]')).to_contain_text("总行数")
+            expect(page.locator('[data-testid="import-rows"]')).to_contain_text("云", timeout=10000)
+            expect(page.locator('[data-testid="mapping-key"]')).to_have_value("key")
+            expect(page.locator('[data-testid="mapping-strokeSystems"]')).to_have_value("strokeSystems")
+            expect(page.locator('[data-testid="import-error-warning"]')).to_have_count(0)
+            expect(page.locator('[data-testid="import-data-impact"]')).to_contain_text("变更前规则影响")
+
+            # A new file clears the preview, so the button reads 预览导入 again.
+            page.set_input_files('[data-testid="import-file"]', xlsx_path)
+            with page.expect_response(
+                lambda response: "/api/v1/admin/data/imports/preview" in response.url,
+                timeout=15000,
+            ) as xlsx_preview:
+                page.get_by_role("button", name="预览导入").click()
+            assert xlsx_preview.value.status == 200, xlsx_preview.value.status
+            expect(page.locator('[data-testid="import-preview-result"]')).to_contain_text("browser-format.xlsx", timeout=10000)
+            expect(page.locator('[data-testid="preview-summary"]')).to_contain_text("总行数")
+            expect(page.locator('[data-testid="import-rows"]')).to_contain_text("星", timeout=10000)
+            expect(page.locator('[data-testid="mapping-key"]')).to_have_value("key")
+            expect(page.locator('[data-testid="mapping-strokeSystems"]')).to_have_value("strokeSystems")
+            expect(page.locator('[data-testid="import-error-warning"]')).to_have_count(0)
+            expect(page.locator('[data-testid="import-data-impact"]')).to_contain_text("变更前规则影响")
+            expect(page.locator('[data-testid="batches-table"] tbody tr[data-batch-id]')).to_have_count(3, timeout=10000)
+            expect(page.locator(".toast")).to_have_count(0, timeout=12000)
+            shot(page, "admin-ui-real-24-json-xlsx-import-preview.png")
+            note(
+                "JSON and XLSX import previews",
+                "browser-format.json (云) and browser-format.xlsx (星) auto-mapped with 0 error rows; no batch created (previews only)",
+            )
+        finally:
+            shutil.rmtree(format_dir, ignore_errors=True)
 
         # ---------------- Rules page: create -> submit -> validate -> self-review error ----------------
         page.locator(".nav-item", has_text="规则与验证").click()

@@ -63,6 +63,10 @@
       "detail": "地 v3 -> v4 已停用 -> v5 已启用, history kept"
     },
     {
+      "step": "JSON and XLSX import previews",
+      "detail": "browser-format.json (云) and browser-format.xlsx (星) auto-mapped with 0 error rows; no batch created (previews only)"
+    },
+    {
       "step": "rules list rendered",
       "detail": "sample.formula real backend rows; R1 engine boundary note visible"
     },
@@ -80,7 +84,7 @@
     },
     {
       "step": "self-review rejected by backend and surfaced",
-      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：a844c9243de4e399814d2ff7"
+      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：cf9d781cebf9d8a66b121b1b"
     },
     {
       "step": "second admin approved through UI",
