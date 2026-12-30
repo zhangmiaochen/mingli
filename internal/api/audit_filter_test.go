@@ -21,6 +21,7 @@ type auditListItem struct {
 	ResourceType string `json:"resourceType"`
 	ResourceID   string `json:"resourceId"`
 	Result       string `json:"result"`
+	RequestID    string `json:"requestId"`
 }
 
 type auditListPage struct {
@@ -176,6 +177,8 @@ func TestAuditLogFiltersRejectInvalidInput(t *testing.T) {
 		{"result invalid", auditLogsURL("", "", "success!", "", 50, 0)},
 		{"actor control character", auditLogsURL("", "", "", "root\x00@example.test", 50, 0)},
 		{"actor too long", auditLogsURL("", "", "", strings.Repeat("a", 255), 50, 0)},
+		{"requestId whitespace", "/api/v1/admin/audit-logs?requestId=req%20alpha"},
+		{"requestId too long", "/api/v1/admin/audit-logs?requestId=" + strings.Repeat("a", 65)},
 		{"from invalid", auditLogsURLWithRange("", "", "", "", "2026-01-01", "", 50, 0)},
 		{"to invalid", auditLogsURLWithRange("", "", "", "", "", "not-a-time", 50, 0)},
 		{"from equals to", auditLogsURLWithRange("", "", "", "", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", 50, 0)},
@@ -241,6 +244,96 @@ func TestAuditLogDateRangeFilters(t *testing.T) {
 	empty := fetchAuditPage(t, env, admin, rangeURL("2026-02-01T00:00:00Z", "2026-02-02T00:00:00Z"))
 	if empty.Total != 0 || len(empty.Items) != 0 {
 		t.Fatalf("empty date range should return no rows: %+v", empty)
+	}
+}
+
+func TestAuditLogRequestIDFilterAndExport(t *testing.T) {
+	env := newTestEnv(t)
+	admin, _ := env.adminLogin()
+	ctx := context.Background()
+	rows := []struct {
+		resourceID   string
+		action       string
+		resourceType string
+		requestID    string
+	}{
+		{"req-first", "test.audit.req", "test_request", "req-alpha-1"},
+		{"req-second", "test.audit.req", "test_request", "req-beta-2"},
+		{"req-third", "test.audit.other", "test_request_other", "req-alpha-1"},
+	}
+	for _, row := range rows {
+		if err := audit.Record(ctx, env.db, audit.Entry{
+			Action: row.action, ResourceType: row.resourceType, ResourceID: row.resourceID,
+			RequestID: row.requestID, CreatedAt: time.Date(2020, 1, 3, 10, 0, 0, 0, time.UTC),
+		}); err != nil {
+			t.Fatalf("record audit row %s: %v", row.resourceID, err)
+		}
+	}
+
+	// The request ID filter is exact (one request may write several audit rows
+	// across resource types) and case-insensitive, so an ID copied from an error
+	// message or X-Request-ID header finds the same rows.
+	match := fetchAuditPage(t, env, admin, "/api/v1/admin/audit-logs?requestId=REQ-ALPHA-1&limit=100")
+	if match.Total != 2 || len(match.Items) != 2 {
+		t.Fatalf("requestId filter wrong: %+v", match)
+	}
+	seen := map[string]bool{}
+	for _, item := range match.Items {
+		if item.RequestID != "req-alpha-1" {
+			t.Fatalf("requestId filter returned requestId %q", item.RequestID)
+		}
+		seen[item.Action] = true
+	}
+	if !seen["test.audit.req"] || !seen["test.audit.other"] {
+		t.Fatalf("requestId filter must return every action written by the request: %+v", match.Items)
+	}
+
+	// A prefix is not an exact match, and the request ID combines with other filters.
+	prefix := fetchAuditPage(t, env, admin, "/api/v1/admin/audit-logs?requestId=req-alpha&limit=100")
+	if prefix.Total != 0 || len(prefix.Items) != 0 {
+		t.Fatalf("requestId prefix must not match: %+v", prefix)
+	}
+	combined := fetchAuditPage(t, env, admin, "/api/v1/admin/audit-logs?requestId=req-alpha-1&action=test.audit.other&limit=100")
+	if combined.Total != 1 || len(combined.Items) != 1 || combined.Items[0].ResourceID != "req-third" {
+		t.Fatalf("combined requestId filter wrong: %+v", combined)
+	}
+
+	// The export applies the same filter and records it in the audit.exported entry.
+	status, csvBody, _ := env.getRaw(admin, "/api/v1/admin/audit-logs/export?requestId=REQ-BETA-2")
+	mustStatus(t, status, csvBody, http.StatusOK)
+	records, err := csv.NewReader(bytes.NewReader(csvBody)).ReadAll()
+	if err != nil {
+		t.Fatalf("parse request-filtered export: %v", err)
+	}
+	if len(records) != 2 || records[1][2] != "test.audit.req" || records[1][6] != "req-second" || records[1][8] != "req-beta-2" {
+		t.Fatalf("request-filtered export wrong: %v", records)
+	}
+	var detailsJSON string
+	if err := env.db.Get(&detailsJSON, `SELECT details_json FROM audit_logs WHERE action = ?`, "audit.exported"); err != nil {
+		t.Fatalf("load audit.exported details: %v", err)
+	}
+	for _, want := range []string{`"rows":1`, `"requestId":"req-beta-2"`} {
+		if !strings.Contains(detailsJSON, want) {
+			t.Fatalf("audit.exported details missing %s: %s", want, detailsJSON)
+		}
+	}
+
+	// Empty results and malformed request IDs are refused and never audited as exports.
+	status, body := env.do(admin, http.MethodGet, "/api/v1/admin/audit-logs/export?requestId=no-such-request", nil, "", nil)
+	expectError(t, status, body, http.StatusUnprocessableEntity, "empty_export")
+	for _, path := range []string{
+		"/api/v1/admin/audit-logs?requestId=req%20alpha",
+		"/api/v1/admin/audit-logs/export?requestId=" + strings.Repeat("a", 65),
+	} {
+		status, body := env.do(admin, http.MethodGet, path, nil, "", nil)
+		expectError(t, status, body, http.StatusUnprocessableEntity, "validation_failed")
+	}
+	var exportedAudits int
+	if err := env.db.Get(&exportedAudits, `SELECT COUNT(*) FROM audit_logs WHERE action = ?`, "audit.exported"); err != nil {
+		t.Fatalf("count audit.exported rows: %v", err)
+	}
+	if exportedAudits != 1 {
+		t.Fatalf("exactly one successful export must be audited, got %d", exportedAudits)
 	}
 }
 

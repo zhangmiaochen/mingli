@@ -1078,6 +1078,56 @@ def main():
         shot(page, "admin-ui-real-15-audit-filters-mobile.png")
         note("audit filter bar responsive at 390px", f"scrollWidth - innerWidth = {overflow}px")
 
+        # Trace one request: the request ID shown in the table must find every
+        # audit row written by that request, even when typed in upper case.
+        page.set_viewport_size({"width": 1440, "height": 1000})
+        page.wait_for_timeout(200)
+        unfiltered_total_text = page.locator('[data-testid="audit-total"]').inner_text()
+        unfiltered_match = re.search(r"共\s*([0-9,]+)\s*条", unfiltered_total_text)
+        assert unfiltered_match is not None, unfiltered_total_text
+        unfiltered_total = int(unfiltered_match.group(1).replace(",", ""))
+        row_request_ids = [
+            text.strip()
+            for text in page.locator('.audit-table tbody tr[data-audit-action] code.request-id').all_inner_texts()
+        ]
+        target_request_id = next((text for text in row_request_ids if text not in ("", "—")), "")
+        assert target_request_id != "", row_request_ids[:5]
+        page.fill('[data-testid="audit-filter-requestId"]', target_request_id.upper())
+        with page.expect_response(
+            lambda response: "/api/v1/admin/audit-logs" in response.url and "requestId=" in response.url,
+            timeout=15000,
+        ) as request_filter_response:
+            page.click('[data-testid="audit-apply-filters"]')
+        assert request_filter_response.value.status == 200, request_filter_response.value.status
+        page.wait_for_selector('[data-testid="audit-filter-summary"]', timeout=15000)
+        expect(page.locator('[data-testid="audit-total"]')).to_contain_text("筛选后共", timeout=15000)
+        request_summary = page.locator('[data-testid="audit-filter-summary"]').inner_text()
+        assert f"请求编号：{target_request_id}" in request_summary, request_summary
+        assert "动作含" not in request_summary and "日期：" not in request_summary, request_summary
+        filtered_total_text = page.locator('[data-testid="audit-total"]').inner_text()
+        filtered_match = re.search(r"筛选后共\s*([0-9,]+)\s*条", filtered_total_text)
+        assert filtered_match is not None, filtered_total_text
+        filtered_total = int(filtered_match.group(1).replace(",", ""))
+        assert 1 <= filtered_total < unfiltered_total, (filtered_total, unfiltered_total)
+        shown_request_ids = [
+            text.strip()
+            for text in page.locator('.audit-table tbody tr[data-audit-action] code.request-id').all_inner_texts()
+        ]
+        assert len(shown_request_ids) == filtered_total, (shown_request_ids, filtered_total)
+        assert all(text.lower() == target_request_id.lower() for text in shown_request_ids), shown_request_ids
+        shot(page, "admin-ui-real-25-audit-request-id.png")
+        note(
+            "audit requestId filter",
+            f"requestId {target_request_id} (entered upper-case) returned {filtered_total} of {unfiltered_total} rows; every shown row shares it",
+        )
+
+        page.click('[data-testid="audit-reset-filters"]')
+        page.wait_for_selector('[data-testid="audit-filter-summary"]', state="detached", timeout=15000)
+        page.wait_for_selector('.audit-table tbody tr[data-audit-action="data.record.reviewed"]', timeout=15000)
+        expect(page.locator('[data-testid="audit-total"]')).to_contain_text("共", timeout=15000)
+        assert page.locator('[data-testid="audit-filter-requestId"]').input_value() == ""
+        note("audit requestId filter reset", "request ID filter cleared and unfiltered rows restored")
+
         # Export the unfiltered audit CSV after all filtered-view assertions so the
         # export's own audit.exported row cannot shift earlier list contents.
         page.set_viewport_size({"width": 1440, "height": 1000})

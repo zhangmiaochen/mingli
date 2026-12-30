@@ -84,7 +84,7 @@
     },
     {
       "step": "self-review rejected by backend and surfaced",
-      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：82d366f1f54fca5f3a37d4a9"
+      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：ceb1653737cd33e76f173e67"
     },
     {
       "step": "second admin approved through UI",
@@ -131,8 +131,16 @@
       "detail": "scrollWidth - innerWidth = 0px"
     },
     {
+      "step": "audit requestId filter",
+      "detail": "requestId af98f1df50a01570dedff4f1 (entered upper-case) returned 1 of 47 rows; every shown row shares it"
+    },
+    {
+      "step": "audit requestId filter reset",
+      "detail": "request ID filter cleared and unfiltered rows restored"
+    },
+    {
       "step": "audit CSV export",
-      "detail": "mingli-audit-logs-20261230T131721Z.csv: 47 data rows match the displayed unfiltered total; 11-column header"
+      "detail": "mingli-audit-logs-20261230T132808Z.csv: 47 data rows match the displayed unfiltered total; 11-column header"
     }
   ],
   "consoleErrors": [

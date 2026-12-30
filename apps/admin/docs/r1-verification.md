@@ -10,14 +10,14 @@
 | 门禁 | 命令 | 结果 |
 |---|---|---|
 | 严格类型检查 | `pnpm --filter @mingli/admin typecheck` | exit 0 |
-| 单元/组件测试 | `pnpm --filter @mingli/admin test` | **14 个文件、160 个用例全部通过**（原 R0 86 + R1 新增 74，其中审计筛选/标签/日期 22、规则参数边界 1、数据集影响接口 1、导入状态清理 1、版本字段差异 4、审计导出 3） |
-| 生产构建 | `pnpm --filter @mingli/admin build` | exit 0；1823 modules；JS 400.95 kB（gzip 119.78 kB）、CSS 104.78 kB（gzip 18.13 kB） |
+| 单元/组件测试 | `pnpm --filter @mingli/admin test` | **14 个文件、161 个用例全部通过**（原 R0 86 + R1 新增 75，其中审计筛选/标签/日期 22、规则参数边界 1、数据集影响接口 1、导入状态清理 1、版本字段差异 4、审计导出 3、请求编号筛选 1） |
+| 生产构建 | `pnpm --filter @mingli/admin build` | exit 0；1823 modules；JS 401.97 kB（gzip 120.06 kB）、CSS 104.88 kB（gzip 18.15 kB） |
 
 新增/修改的测试域：
 
-- `DataPage.spec.ts`（10）、`RulesPage.spec.ts`（8）、`AppNavigation.spec.ts`（2）、`dataApi.spec.ts`（8）、`dataCenter.spec.ts`（21）、`AuditPage.spec.ts`（6）；`audit.spec.ts` 扩至 34 个用例；`permissions.spec.ts` 更新页序并增加 `data.read` / `rules.read` 断言。
+- `DataPage.spec.ts`（10）、`RulesPage.spec.ts`（8）、`AppNavigation.spec.ts`（2）、`dataApi.spec.ts`（8）、`dataCenter.spec.ts`（21）、`AuditPage.spec.ts`（6）；`audit.spec.ts` 扩至 35 个用例；`permissions.spec.ts` 更新页序并增加 `data.read` / `rules.read` 断言。
 - 覆盖权限门禁、只读隐藏写入口、动态字段表单与 JSON 校验、导入预览/映射/错误行/摘要、批次回滚、规则草稿校验、审批门禁、验证运行、影响分析、回滚/停用入口。
-- 审计：34 个 R0/R1 动作中文映射（含 `audit.exported`）、13 类资源标签（含 `audit_log`）、过滤输入校验；本机自然日到 UTC 边界的日期换算、五条件筛选正确传入查询与分页、日期倒置本地拦截、非法输入不替换旧列表、422 时可清除筛选重试；`AuditPage.spec.ts` 断言导出使用已应用筛选构造 URL、空结果时按钮禁用且不触发下载；`audit.spec.ts` 覆盖导出 URL 序列化。
+- 审计：34 个 R0/R1 动作中文映射（含 `audit.exported`）、13 类资源标签（含 `audit_log`）、过滤输入校验（新增请求编号：允许大小写与首尾空白、拒绝空格/通配符/超 64 字符）；本机自然日到 UTC 边界的日期换算、筛选条件（含 `requestId`，统一小写后传入）正确传入查询与分页、日期倒置本地拦截、非法输入不替换旧列表、422 时可清除筛选重试；`AuditPage.spec.ts` 断言请求编号进入筛选摘要、分页保留且重置清空，导出使用已应用筛选构造含 `requestId` 的 URL、空结果时按钮禁用且不触发下载；`audit.spec.ts` 覆盖导出 URL 序列化。
 - 规则与验证：`RulesPage.spec.ts` 新增能力标记场景，`parametersConsumed=false` 时在规则列表、详情参数区、验证中心显示边界提示，`true` 时隐藏；原有规则/验证交互断言保留。
 - 基础资料影响分析：`DataPage.spec.ts` 在资料记录页断言“变更前影响分析”展示规则引用/已发布数、受影响模块与字段、`自动重算：否`、R1 历史结果引用不可统计与不自动改写说明；切换数据集后更新为空态；导入预览断言“变更前规则影响”、规则列表与历史边界；`dataApi.spec.ts` 覆盖影响接口与预览 `dataImpact` 归一化。
 - 导入映射稳定性：`DataPage.spec.ts` 的预览夹具使用服务端（Go 排序）键序 `备注/汉字/笔画`，与文件列序不同，断言首次预览不出现“已过期”警告、可正常确认导入；`previewStale` 改为按列名排序后的“列→目标”对比较，修复服务端键序与文件列序不同时首次预览立即被判过期、确认导入被拦截的缺陷；预览按钮与结果容器分别使用 `import-preview` 与 `import-preview-result`，消除重复 `data-testid`。
@@ -34,7 +34,7 @@
 
 CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言后安装 Python 3.11、Playwright 1.60.0、openpyxl 3.1.5（生成合成 XLSX）与 Chromium，并按 `r1_admin_e2e.py` → `r1_record_form_e2e.py` → `r1_record_review_e2e.py` → `apps/web/e2e/r1_ui_e2e.py` 顺序执行，分别上传管理端与用户端结果和截图。本轮已在本地按相同顺序（先运行 compose-smoke 的 API 断言，再在同一 Docker/PostgreSQL 栈运行管理端三组与用户端 E2E）复跑通过；GitHub 远端 Actions 尚未运行。
 
-### 2.1 步骤结果（33 项全通过）
+### 2.1 步骤结果（35 项全通过）
 
 | 步骤 | 结果 |
 |---|---|
@@ -70,6 +70,8 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 | 审计非法筛选输入 | 通过；输入非法动作 `bad action` 被前端就地拒绝，显示“动作代码仅支持…”且保留上一次筛选结果，不发起错误请求 |
 | 审计筛选重置 | 通过；重置后筛选摘要消失，列表恢复未筛选数据（含资料与规则动作） |
 | 审计响应式 | 通过；390px 视口下筛选控件换行可见，页面横向溢出 `scrollWidth - innerWidth = 0px` |
+| 审计请求编号筛选 | 通过；读取未筛选列表首行显示的请求编号（`af98f1df50a01570dedff4f1`），以大写输入后应用：筛选摘要仅显示“请求编号：af98f1df50a01570dedff4f1”，`筛选后共 1 条留痕`，页面唯一行 requestId 与该编号一致，其余 46 条未返回（1/47） |
+| 审计请求编号筛选重置 | 通过；重置后筛选摘要消失、请求编号输入清空，未筛选列表与 47 条总数恢复，随后导出 47 行仍与页面一致 |
 | 审计 CSV 导出 | 通过；恢复 1440px 视口后在未筛选状态点击“导出筛选结果（CSV）”，下载 `mingli-audit-logs-<UTC>Z.csv`；11 列表头，数据行 47 行，与页面“共 47 条留痕”一致；包含 `data.record.reviewed` 与 `rule.published`；导出后提示条自动消失，导出本身写入 `audit.exported` |
 | 浏览器稳定性 | `unexpectedConsoleErrors: []`；仅三条预期错误：登录前会话探测 401、自审故意触发的 403、空导入模板预览故意触发的 422（E2E 断言其恰好出现一次）；无 pageerror |
 
@@ -85,7 +87,7 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 - `validation_runs`：`sample 0.1.0 passed 3/3` 与 `calendar 0.1.0 passed 9/9`（均由 E2E 实际运行）；系统基线种子不伪造验证运行，日历基线未伪造运行记录。
 - 补验创建 2 条合成出生版本（v1 精确 08:30、v2 未知时间）：两行均有 `enc:v1:` 加密 `calendar_snapshot_encrypted`、算法 `0.1.0`、规则键 `calendar.baseline`、规则版本 `1.0.0`、数据版本 `builtin:github.com/6tail/lunar-go@v1.4.9`；未知时间 v2 无 instant 且保留警告。对系统基线 `calendar.baseline 1.0.0` 的 impact 直接返回 `versionTracked=true`、`recordCount=2`、`versionReferences=2`、`ruleKeyReferences=2`。
 - `audit_logs` 可见 `source.created`（2 次：种子与浏览器创建）、`source.updated`（1 次：浏览器编辑）、`data.record.created`（5 次）、`data.record.updated`（3 次）、`data.record.submitted`（3 次：明 1 次、测 提交与重新提交各 1 次）、`data.record.reviewed`（3 次：明通过、测驳回与通过）、`data.record.retired`（3 次）、`data.record.reactivated`（1 次）、`data.import.applied/rolled_back`（各 3 次：种子导入、浏览器导入与浏览器错误行跳过导入）；规则侧 `reviewer2` 完成 `rule.reviewed` 1、`rule.published` 1、`rule.retired` 2（自动替换 `1.0.0` 与手动停用 `1.0.4`）、`rule.rollback_drafted` 1；另有 `rule.created/submitted`、`validation.run`（sample 3/3、calendar 9/9）。
-- 审计导出：E2E 在确认筛选与重置断言完成后执行未筛选导出，页面当时显示 `共 47 条留痕`，CSV 数据行亦为 47；导出写入一条 `audit.exported`（`resource_type=audit_log`、操作者 `reviewer2@example.test`、`details={"rows":47,"action":"","actor":"","from":"","resourceType":"","result":"","to":""}`），导出文件不包含这条新事件。同栈补验（记录表单/审核两次登录与记录操作）后 `audit_logs` 共 72 行，数据/规则计数与上一轮一致。
+- 审计导出与请求编号回溯：E2E 在确认筛选与重置断言完成后执行未筛选导出，页面当时显示 `共 47 条留痕`，CSV 数据行亦为 47；导出写入一条 `audit.exported`（`resource_type=audit_log`、操作者 `reviewer2@example.test`、`details={"rows":47,"action":"","actor":"","from":"","requestId":"","resourceType":"","result":"","to":""}`），导出文件不包含这条新事件。同栈补验（记录表单/审核两次登录与记录操作）后 `audit_logs` 共 72 行，数据/规则计数与上一轮一致（记录版本 18、3 个批次均 `rolled_back`）。随后在运行栈用 curl 做实时验证：数据库按 `request_id` 分组显示 `60638be05c90e93b01e30f56` 一次请求写入 `rule.reviewed`、`rule.published`、`rule.retired` 三条；以大写 `60638BE05C90E93B01E30F56` 查询列表返回 `total=3`、三条 requestId 均为原编号；叠加 `action=rule.published` 返回 1 条；按同一编号导出得 11 列、3 行 CSV，动作与编号一致；该导出写入第二条 `audit.exported`（操作者 `root@example.test`，`requestId=60638be05c90e93b01e30f56`，`rows=3`）。验证用 root 登录与过滤导出使审计再增 2 行，最终 `audit_logs` 74 行、`audit.exported` 2 行。
 - 记录“测”的审核循环：v1 创建、v2 编辑（notes 变更）、v3 提交、v4 审核驳回（备注“第一位审核人驳回：请补充笔画来源说明（合成）”）、v5 重新提交、v6 审核通过（备注“第二位管理员审核通过（合成）”）；每次动作都追加不可变版本并保留审核备注。
 - 审计筛选经真实 PostgreSQL 栈与浏览器验证：`action=rule.&resourceType=rule_version&result=success&actor=reviewer2` 加本机日期 `from`/`to`（前端换算为 UTC 边界）只返回匹配的 5 条；独立 PostgreSQL 集成测试另外验证了大小写不敏感的操作者、组合筛选、筛选后 total、`%` 按字面转义与空结果。
 - 模板下载、空模板预览与 JSON/XLSX 导入预览不写库：`hanzi` 记录 5 条（含补充记录“测”）、记录版本 18、导入批次 3（无 `browser-format*` 批次）、导入行 5、来源 2；`sample.formula` 4 个版本、`calendar.baseline 1.0.0` published；`reviewer2` 规则审计 5 条。
@@ -105,6 +107,7 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 - [记录停用：地 v4 已停用、可重新启用](screenshots/r1-admin-ui-real-22-record-retired.png)
 - [基于已停用版本 1.0.4 起草的回滚草稿 1.0.5](screenshots/r1-admin-ui-real-23-rule-rollback-draft.png)
 - [JSON/XLSX 导入预览（合成 XLSX：星）](screenshots/r1-admin-ui-real-24-json-xlsx-import-preview.png)
+- [审计请求编号精确筛选（1/47 行）](screenshots/r1-admin-ui-real-25-audit-request-id.png)
 - [规则版本列表](screenshots/r1-admin-ui-real-05-rules-list.png)
 - [规则草稿创建](screenshots/r1-admin-ui-real-06-rule-created.png)
 - [待审核：验证门禁关闭](screenshots/r1-admin-ui-real-07-in-review-gate-closed.png)
@@ -145,15 +148,15 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 - 版本字段差异：记录详情按不可变版本历史计算“与上一版本相比”的字段差异；对象字段按键排序后比较（键序不改变语义），数组保持顺序敏感，缺失侧显示“原版本未设置/新版本已移除”，仅用于展示、不修改任何历史 payload 或记录；最旧版本显示“初始版本”。
 - 来源与记录联动：记录/导入变化会同时重载数据集与来源，来源表的“引用 N 条记录”反映最新数据；来源标记为已授权必须提供许可名称与许可链接/书面依据（前后端同规则）；来源编码创建后不可修改；记录停用/启用追加不可变版本且历史保留，不删除记录。
 - 规则生命周期：仅已发布版本可停用，停用必须填写备注；停用后历史保留且仍可基于该版本起草回滚。回滚草稿必须填写备注，复制源版本的名称、参数、范围、算法版本与数据引用，生成同 ruleKey 的下一个补丁版本草稿，`based_on_id` 记录来源，不自动发布也不修改旧版本。
-- 审计查询：`action` 与 `actor` 为大小写不敏感的包含匹配，`resourceType` 与 `result` 为精确匹配；`from` 为包含下界、`to` 为排他上界，均为 RFC3339 时间并按 UTC 比较；管理端日期输入按浏览器本机时区的自然日换算，包含起止日期。筛选条件同时作用于列表与 `total`，分页保留筛选；非法动作/资源/结果/操作者或日期输入、起止时间倒置返回 422 `validation_failed`。查询参数全部绑定，`LIKE` 中的 `%`、`_` 与 `\` 按字面转义。
-- 审计导出：`GET /api/v1/admin/audit-logs/export` 使用与列表相同的筛选与校验，按时间倒序导出最多 5000 条 CSV（11 列：id、created_at[UTC RFC3339Nano]、action、actor_user_id、actor_email、resource_type、resource_id、result、request_id、ip、details_json；UTF-8 无 BOM）。空结果 `422 empty_export`、超出上限 `422 export_too_large`（含 total/maxRows，不静默截断）、非法筛选 `422 validation_failed`；`= + - @`、Tab、CR 开头的单元格加 `'` 前缀防表格公式注入；成功导出在返回文件前写入 `audit.exported`（资源 `audit_log`，details 含行数与归一筛选，from/to 为 UTC RFC3339 或空），导出文件不含该新事件；为空/超限/非法筛选时不会写 `audit.exported`。
+- 审计查询：`action` 与 `actor` 为大小写不敏感的包含匹配，`resourceType`、`result` 与 `requestId` 为精确匹配；`requestId` 不区分大小写并按完整编号匹配（不接受前缀），一次请求写入的多条审计（例如审批发布同时写入 `rule.reviewed`、`rule.published`、`rule.retired`）会一并返回，并可继续与其他条件组合；`from` 为包含下界、`to` 为排他上界，均为 RFC3339 时间并按 UTC 比较；管理端日期输入按浏览器本机时区的自然日换算，包含起止日期。筛选条件同时作用于列表与 `total`，分页保留筛选；非法动作/资源/结果/操作者/请求编号（仅允许字母、数字、点、下划线和连字符，最多 64 字符）或日期输入、起止时间倒置返回 422 `validation_failed`。查询参数全部绑定，`LIKE` 中的 `%`、`_` 与 `\` 按字面转义；`requestId` 使用 `LOWER(request_id) = ?` 精确比较。
+- 审计导出：`GET /api/v1/admin/audit-logs/export` 使用与列表相同的筛选与校验（含 `requestId`），按时间倒序导出最多 5000 条 CSV（11 列：id、created_at[UTC RFC3339Nano]、action、actor_user_id、actor_email、resource_type、resource_id、result、request_id、ip、details_json；UTF-8 无 BOM）。空结果 `422 empty_export`、超出上限 `422 export_too_large`（含 total/maxRows，不静默截断）、非法筛选 `422 validation_failed`；`= + - @`、Tab、CR 开头的单元格加 `'` 前缀防表格公式注入；成功导出在返回文件前写入 `audit.exported`（资源 `audit_log`，details 含行数、归一筛选与 `requestId`，from/to 为 UTC RFC3339 或空），导出文件不含该新事件；为空/超限/非法筛选时不会写 `audit.exported`。
 
 ## 4. 未在浏览器内逐项覆盖
 
 - 记录/来源的新建与编辑表单提交到真实后端：来源新建/编辑与授权门禁、记录停用/启用已在浏览器覆盖；记录新建/编辑由 `r1_record_form_e2e.py` 覆盖；记录审核驳回→重新提交→通过已在 `r1_record_review_e2e.py` 覆盖；更复杂的并发冲突与并发审核竞争仍由组件/API 测试覆盖，未在浏览器逐项操作。
 - 导入向导的浏览器流程：已通过浏览器真实上传 CSV、JSON、XLSX，自动映射、预览影响、错误行拦截、跳过、调整/忽略映射、重新预览、确认导入与批次回滚；其中 JSON/XLSX 只验证上传与预览（未在浏览器点击确认导入），其 apply 由 API 测试覆盖。
 - 导出文件实际下载：CSV/JSON/XLSX 三种格式均已在浏览器下载并校验内容与 active 过滤；其他数据集（dictionary/classics 等）未在浏览器逐个导出。
-- 审计日志导出：浏览器 E2E 验证未筛选导出（47 行与页面总数一致、11 列表头、含数据与规则动作）；带筛选条件的导出 URL 由组件测试覆盖，筛选/空结果/上限/公式防护/导出审计由 API 测试覆盖，未在浏览器逐项点击带筛选导出。
+- 审计日志导出与请求编号回溯：浏览器 E2E 验证请求编号筛选（首行编号、大写输入、1/47 命中、摘要与每行 requestId 一致）、重置恢复，以及未筛选导出（47 行与页面总数一致、11 列表头、含数据与规则动作）；按请求编号过滤的导出（3 行 CSV）由运行栈实时 API 检查与 API 测试覆盖，浏览器未逐项点击带筛选导出；带筛选条件的导出 URL 由组件测试覆盖，筛选/空结果/上限/公式防护/组合条件/导出审计由 API 测试覆盖。
 - 规则停用与基于旧版本起草回滚：本轮已在浏览器覆盖停用（备注必填）与基于已停用版本起草回滚草稿（备注必填、参数复制、草稿未发布）；回滚草稿的再次提交、验证与审批未在浏览器重复走完，由规则 API/服务测试覆盖。
 
 完整后端契约与错误码见 [基础资料中心 README](../../../internal/modules/datacenter/README.md) 与规则模块测试；跨模块设计见 [ADR-0003](../../../docs/adr/0003-r1-data-rules-offline.md)。

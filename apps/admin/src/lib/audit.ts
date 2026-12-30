@@ -90,6 +90,7 @@ export function auditResourceLabel(resourceType: string): string {
 export interface AuditFilterInput {
   action: string
   actor: string
+  requestId?: string
   from?: string
   to?: string
 }
@@ -130,7 +131,7 @@ export function auditDateRangeToIso(fromDate: string, toDate: string): { from?: 
  */
 export function buildAuditExportUrl(filters: AuditLogFilters): string {
   const params = new URLSearchParams()
-  const keys: (keyof AuditLogFilters)[] = ['action', 'resourceType', 'result', 'actor', 'from', 'to']
+  const keys: (keyof AuditLogFilters)[] = ['action', 'resourceType', 'result', 'actor', 'requestId', 'from', 'to']
   for (const key of keys) {
     const value = filters[key]
     if (value !== undefined && value !== '') params.set(key, value)
@@ -141,7 +142,8 @@ export function buildAuditExportUrl(filters: AuditLogFilters): string {
 
 /**
  * Mirrors the backend filter validation so an obviously malformed action,
- * actor or date-range query is caught before it replaces the visible list.
+ * actor, request ID or date-range query is caught before it replaces the
+ * visible list.
  */
 export function auditFilterError(input: AuditFilterInput): string {
   const action = input.action.trim().toLowerCase()
@@ -154,6 +156,10 @@ export function auditFilterError(input: AuditFilterInput): string {
   }
   if (/[\u0000-\u001f\u007f]/.test(actor)) {
     return '操作者邮箱筛选不能包含控制字符'
+  }
+  const requestId = (input.requestId ?? '').trim().toLowerCase()
+  if (requestId !== '' && !/^[a-z0-9._-]{1,64}$/.test(requestId)) {
+    return '请求编号筛选仅支持字母、数字、点、下划线和连字符，最多 64 个字符'
   }
   const from = (input.from ?? '').trim()
   const to = (input.to ?? '').trim()

@@ -91,11 +91,12 @@ describe('audit export URL', () => {
         resourceType: 'rule_version',
         result: 'success',
         actor: 'reviewer2@example.test',
+        requestId: 'req-alpha-1',
         from: '2026-12-29T16:00:00.000Z',
         to: '2026-12-30T16:00:00.000Z',
       }),
     ).toBe(
-      '/api/v1/admin/audit-logs/export?action=rule.&resourceType=rule_version&result=success&actor=reviewer2%40example.test&from=2026-12-29T16%3A00%3A00.000Z&to=2026-12-30T16%3A00%3A00.000Z',
+      '/api/v1/admin/audit-logs/export?action=rule.&resourceType=rule_version&result=success&actor=reviewer2%40example.test&requestId=req-alpha-1&from=2026-12-29T16%3A00%3A00.000Z&to=2026-12-30T16%3A00%3A00.000Z',
     )
     expect(buildAuditExportUrl({ action: 'rule.', actor: '', resourceType: undefined })).toBe(
       '/api/v1/admin/audit-logs/export?action=rule.',
@@ -108,6 +109,15 @@ describe('audit filter validation', () => {
     expect(auditFilterError({ action: '', actor: '' })).toBe('')
     expect(auditFilterError({ action: 'rule.', actor: 'root@example.test' })).toBe('')
     expect(auditFilterError({ action: 'DATA.IMPORT', actor: '审计+tag@example.test' })).toBe('')
+  })
+
+  it('accepts request IDs in any case with surrounding whitespace and rejects malformed ones', () => {
+    expect(auditFilterError({ action: '', actor: '', requestId: '' })).toBe('')
+    expect(auditFilterError({ action: '', actor: '', requestId: '  REQ-ALPHA-1  ' })).toBe('')
+    expect(auditFilterError({ action: '', actor: '', requestId: '941011e0ca0c0ddec48f60b4' })).toBe('')
+    expect(auditFilterError({ action: '', actor: '', requestId: 'req alpha' })).toContain('请求编号筛选仅支持')
+    expect(auditFilterError({ action: '', actor: '', requestId: '%' })).toContain('请求编号筛选仅支持')
+    expect(auditFilterError({ action: '', actor: '', requestId: 'a'.repeat(65) })).toContain('请求编号筛选仅支持')
   })
 
   it('rejects action wildcards/whitespace and oversized or control-character actor input', () => {

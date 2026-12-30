@@ -143,7 +143,7 @@ func (h *handler) adminListAudit(w http.ResponseWriter, r *http.Request) {
 	}
 	query := r.URL.Query()
 	filter, err := audit.ParseFilter(
-		query.Get("action"), query.Get("resourceType"), query.Get("result"), query.Get("actor"),
+		query.Get("action"), query.Get("resourceType"), query.Get("result"), query.Get("actor"), query.Get("requestId"),
 		query.Get("from"), query.Get("to"),
 	)
 	if err != nil {

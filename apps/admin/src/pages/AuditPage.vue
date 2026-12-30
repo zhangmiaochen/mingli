@@ -57,6 +57,7 @@ const filterAction = ref('')
 const filterResource = ref('')
 const filterResult = ref('')
 const filterActor = ref('')
+const filterRequestId = ref('')
 const filterFrom = ref('')
 const filterTo = ref('')
 const appliedFilters = ref<AuditLogFilters>({})
@@ -96,6 +97,7 @@ const filterSummary = computed(() => {
   if (filters.resourceType !== undefined) parts.push(`资源：${auditResourceLabel(filters.resourceType)}`)
   if (filters.result !== undefined) parts.push(`结果：${auditResultMeta(filters.result).label}`)
   if (filters.actor !== undefined) parts.push(`操作者含“${filters.actor}”`)
+  if (filters.requestId !== undefined) parts.push(`请求编号：${filters.requestId}`)
   const dateFrom = appliedDateLabels.value.from
   const dateTo = appliedDateLabels.value.to
   if (dateFrom !== '' && dateTo !== '') parts.push(`日期：${dateFrom} 至 ${dateTo}`)
@@ -108,7 +110,7 @@ const emptyTitle = computed(() =>
 )
 const emptyDescription = computed(() =>
   hasActiveFilters.value
-    ? '请调整动作代码、资源类型、结果、操作者或日期范围后重新筛选。'
+    ? '请调整动作代码、资源类型、结果、操作者、请求编号或日期范围后重新筛选。'
     : '登录、用户与角色变更、资料与规则操作、任务提交等关键操作发生后会自动记录在这里。',
 )
 const errorTitle = computed(() =>
@@ -191,6 +193,8 @@ function currentFilterValues(): AuditLogFilters {
   if (filterResult.value !== '') filters.result = filterResult.value
   const actor = filterActor.value.trim()
   if (actor !== '') filters.actor = actor
+  const requestId = filterRequestId.value.trim().toLowerCase()
+  if (requestId !== '') filters.requestId = requestId
   Object.assign(filters, auditDateRangeToIso(filterFrom.value, filterTo.value))
   return filters
 }
@@ -200,6 +204,7 @@ function applyFilters(): void {
   const invalid = auditFilterError({
     action: filterAction.value,
     actor: filterActor.value,
+    requestId: filterRequestId.value,
     from: filterFrom.value,
     to: filterTo.value,
   })
@@ -220,6 +225,7 @@ function resetFilters(): void {
   filterResource.value = ''
   filterResult.value = ''
   filterActor.value = ''
+  filterRequestId.value = ''
   filterFrom.value = ''
   filterTo.value = ''
   appliedDateLabels.value = { from: '', to: '' }
@@ -257,7 +263,7 @@ onMounted(() => {
     <PageHeader
       eyebrow="合规留痕"
       title="审计日志"
-      description="关键管理操作的只读留痕。可按动作、资源、结果、操作者与日期范围筛选；记录按时间倒序排列，每页加载最近 50 条，展开任意一行可查看 details 与完整标识。"
+      description="关键管理操作的只读留痕。可按动作、资源、结果、操作者、请求编号与日期范围筛选；记录按时间倒序排列，每页加载最近 50 条，展开任意一行可查看 details 与完整标识。"
     >
       <template #actions>
         <span v-if="lastLoadedAt !== null" class="panel-updated">
@@ -289,7 +295,7 @@ onMounted(() => {
     <div class="hint-bar">
       <ShieldCheck :size="15" aria-hidden="true" />
       <p>
-        审计记录由服务端在关键操作发生时写入，页面仅提供只读查询。动作代码与操作者按包含匹配，资源类型与结果为精确匹配；日期按本机时区的自然日筛选并包含起止日期。每页最多 <code>50</code> 条，筛选后总数随条件更新。“导出筛选结果（CSV）”使用已应用的筛选条件，最多导出 <code>5000</code> 条（超出时后端拒绝，不会静默截断）；导出动作本身写入 <code>audit.exported</code> 审计。
+        审计记录由服务端在关键操作发生时写入，页面仅提供只读查询。动作代码与操作者按包含匹配，资源类型、结果与请求编号为精确匹配（请求编号不区分大小写，可粘贴错误提示或 <code>X-Request-ID</code> 响应头中的编号，回溯同一请求写入的全部留痕）；日期按本机时区的自然日筛选并包含起止日期。每页最多 <code>50</code> 条，筛选后总数随条件更新。“导出筛选结果（CSV）”使用已应用的筛选条件，最多导出 <code>5000</code> 条（超出时后端拒绝，不会静默截断）；导出动作本身写入 <code>audit.exported</code> 审计。
       </p>
     </div>
 
@@ -413,6 +419,20 @@ onMounted(() => {
               spellcheck="false"
               placeholder="如 root@example.test"
               data-testid="audit-filter-actor"
+            />
+          </div>
+          <div class="audit-filter-field audit-filter-field--request">
+            <label class="field__label" for="audit-filter-requestId">请求编号（精确）</label>
+            <input
+              id="audit-filter-requestId"
+              v-model="filterRequestId"
+              class="input"
+              type="search"
+              maxlength="64"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="如 941011e0ca0c0ddec48f60b4"
+              data-testid="audit-filter-requestId"
             />
           </div>
           <div class="audit-filter-field audit-filter-field--date">
@@ -687,6 +707,10 @@ onMounted(() => {
   min-width: 138px;
 }
 
+.audit-filter-field--request {
+  flex: 1.2 1 210px;
+}
+
 .audit-filter-actions {
   display: flex;
   flex-wrap: wrap;
@@ -745,7 +769,8 @@ onMounted(() => {
   .audit-filter-field,
   .audit-filter-field--action,
   .audit-filter-field--narrow,
-  .audit-filter-field--date {
+  .audit-filter-field--date,
+  .audit-filter-field--request {
     flex: 1 1 100%;
   }
 

@@ -104,6 +104,7 @@ describe('AuditPage filters', () => {
     await wrapper.get('[data-testid="audit-filter-resource"]').setValue('rule_version')
     await wrapper.get('[data-testid="audit-filter-result"]').setValue('success')
     await wrapper.get('[data-testid="audit-filter-actor"]').setValue(' root@example.test ')
+    await wrapper.get('[data-testid="audit-filter-requestId"]').setValue(' REQ-ALPHA-1 ')
     await wrapper.get('[data-testid="audit-filter-from"]').setValue('2026-12-30')
     await wrapper.get('[data-testid="audit-filter-to"]').setValue('2026-12-30')
     await wrapper.get('[data-testid="audit-filter-form"]').trigger('submit')
@@ -116,12 +117,14 @@ describe('AuditPage filters', () => {
       resourceType: 'rule_version',
       result: 'success',
       actor: 'root@example.test',
+      requestId: 'req-alpha-1',
       from: fromIso,
       to: toIso,
     })
     expect(wrapper.get('[data-testid="audit-filter-summary"]').text()).toContain('当前筛选')
     expect(wrapper.get('[data-testid="audit-filter-summary"]').text()).toContain('动作含“rule.”')
     expect(wrapper.get('[data-testid="audit-filter-summary"]').text()).toContain('资源：规则版本')
+    expect(wrapper.get('[data-testid="audit-filter-summary"]').text()).toContain('请求编号：req-alpha-1')
     expect(wrapper.get('[data-testid="audit-filter-summary"]').text()).toContain('日期：2026-12-30 至 2026-12-30')
     expect(wrapper.get('[data-testid="audit-total"]').text()).toContain('筛选后共 60 条留痕')
     expect(wrapper.get('[data-audit-action="rule.published"]').text()).toContain('发布规则版本')
@@ -137,6 +140,7 @@ describe('AuditPage filters', () => {
       resourceType: 'rule_version',
       result: 'success',
       actor: 'root@example.test',
+      requestId: 'req-alpha-1',
       from: fromIso,
       to: toIso,
     })
@@ -148,6 +152,7 @@ describe('AuditPage filters', () => {
     expect(wrapper.get('[data-testid="audit-total"]').text()).toContain('共 1 条留痕')
     expect((wrapper.get('[data-testid="audit-filter-action"]').element as HTMLInputElement).value).toBe('')
     expect((wrapper.get('[data-testid="audit-filter-actor"]').element as HTMLInputElement).value).toBe('')
+    expect((wrapper.get('[data-testid="audit-filter-requestId"]').element as HTMLInputElement).value).toBe('')
     expect((wrapper.get('[data-testid="audit-filter-from"]').element as HTMLInputElement).value).toBe('')
     expect((wrapper.get('[data-testid="audit-filter-to"]').element as HTMLInputElement).value).toBe('')
   })
@@ -222,12 +227,13 @@ describe('AuditPage filters', () => {
 
     await wrapper.get('[data-testid="audit-filter-action"]').setValue('rule.')
     await wrapper.get('[data-testid="audit-filter-actor"]').setValue('reviewer2@example.test')
+    await wrapper.get('[data-testid="audit-filter-requestId"]').setValue('REQ-ALPHA-1')
     await wrapper.get('[data-testid="audit-filter-form"]').trigger('submit')
     await flushPromises()
     await wrapper.get('[data-testid="audit-export"]').trigger('click')
 
     expect(triggerBrowserDownload).toHaveBeenCalledWith(
-      '/api/v1/admin/audit-logs/export?action=rule.&actor=reviewer2%40example.test',
+      '/api/v1/admin/audit-logs/export?action=rule.&actor=reviewer2%40example.test&requestId=req-alpha-1',
     )
     expect(toasts.some((toast) => toast.title === '开始导出审计日志')).toBe(true)
 

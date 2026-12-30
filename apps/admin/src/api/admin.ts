@@ -22,12 +22,18 @@ export interface PageParams {
   offset: number
 }
 
-/** Optional audit-log filters. Action and actor are substring matches; the rest are exact. */
+/**
+ * Optional audit-log filters. Action and actor are substring matches;
+ * resourceType, result and requestId are exact. requestId is matched
+ * case-insensitively by the backend, so an ID copied from an error message or
+ * the X-Request-ID header finds every audit row written by that request.
+ */
 export interface AuditLogFilters {
   action?: string
   resourceType?: string
   result?: string
   actor?: string
+  requestId?: string
   /** Inclusive lower / exclusive upper RFC3339 instants, converted from local calendar dates by the page. */
   from?: string
   to?: string

@@ -46,6 +46,7 @@ func auditFilterDetails(filter audit.Filter, rows int) map[string]any {
 		"resourceType": filter.ResourceType,
 		"result":       filter.Result,
 		"actor":        filter.Actor,
+		"requestId":    filter.RequestID,
 	}
 	if filter.From != nil {
 		details["from"] = filter.From.UTC().Format(time.RFC3339)
@@ -66,7 +67,7 @@ func auditFilterDetails(filter audit.Filter, rows int) map[string]any {
 func (h *handler) adminExportAudit(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	filter, err := audit.ParseFilter(
-		query.Get("action"), query.Get("resourceType"), query.Get("result"), query.Get("actor"),
+		query.Get("action"), query.Get("resourceType"), query.Get("result"), query.Get("actor"), query.Get("requestId"),
 		query.Get("from"), query.Get("to"),
 	)
 	if err != nil {

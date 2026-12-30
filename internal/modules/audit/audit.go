@@ -44,15 +44,18 @@ type Log struct {
 }
 
 // Filter narrows the audit log list used by the admin audit module. Action and
-// Actor are case-insensitive substring matches; ResourceType and Result are
-// exact matches. From is inclusive and To is exclusive, both in UTC instants.
-// All values are bound parameters and LIKE wildcards in user input are escaped
-// so a search for "%" never turns into "match everything".
+// Actor are case-insensitive substring matches; ResourceType, Result and
+// RequestID are exact matches. RequestID is matched case-insensitively so an ID
+// copied from an error message or the X-Request-ID header finds the same rows
+// regardless of case. From is inclusive and To is exclusive, both in UTC
+// instants. All values are bound parameters and LIKE wildcards in user input
+// are escaped so a search for "%" never turns into "match everything".
 type Filter struct {
 	Action       string
 	ResourceType string
 	Result       string
 	Actor        string
+	RequestID    string
 	From         *time.Time
 	To           *time.Time
 }
@@ -61,18 +64,20 @@ var (
 	actionFilterPattern   = regexp.MustCompile(`^[a-z0-9_.-]{1,64}$`)
 	resourceFilterPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 	resultFilterPattern   = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+	requestFilterPattern  = regexp.MustCompile(`^[a-z0-9._-]{1,64}$`)
 	likeEscaper           = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 )
 
 // ParseFilter normalizes and validates optional audit-log filters. Empty
 // values mean "no restriction". Invalid filters are rejected instead of being
 // silently ignored, so a typed filter can never widen a query by accident.
-func ParseFilter(action, resourceType, result, actor, from, to string) (Filter, error) {
+func ParseFilter(action, resourceType, result, actor, requestID, from, to string) (Filter, error) {
 	filter := Filter{
 		Action:       strings.ToLower(strings.TrimSpace(action)),
 		ResourceType: strings.ToLower(strings.TrimSpace(resourceType)),
 		Result:       strings.ToLower(strings.TrimSpace(result)),
 		Actor:        strings.ToLower(strings.TrimSpace(actor)),
+		RequestID:    strings.ToLower(strings.TrimSpace(requestID)),
 	}
 	if filter.Action != "" && !actionFilterPattern.MatchString(filter.Action) {
 		return Filter{}, fmt.Errorf("动作筛选仅支持字母、数字、点、下划线和连字符，最多 64 个字符")
@@ -95,6 +100,9 @@ func ParseFilter(action, resourceType, result, actor, from, to string) (Filter, 
 				return Filter{}, fmt.Errorf("操作者筛选不能包含控制字符")
 			}
 		}
+	}
+	if filter.RequestID != "" && !requestFilterPattern.MatchString(filter.RequestID) {
+		return Filter{}, fmt.Errorf("请求编号筛选仅支持字母、数字、点、下划线和连字符，最多 64 个字符")
 	}
 	fromTime, err := parseAuditTime("起始时间", from)
 	if err != nil {
@@ -142,6 +150,10 @@ func (f Filter) where() (string, []any) {
 	if f.Actor != "" {
 		clauses = append(clauses, `LOWER(actor_email) LIKE ? ESCAPE '\'`)
 		args = append(args, "%"+likeEscaper.Replace(strings.ToLower(f.Actor))+"%")
+	}
+	if f.RequestID != "" {
+		clauses = append(clauses, `LOWER(request_id) = ?`)
+		args = append(args, strings.ToLower(f.RequestID))
 	}
 	if f.From != nil {
 		clauses = append(clauses, `created_at >= ?`)
