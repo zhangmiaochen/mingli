@@ -21,6 +21,7 @@ import StatePanel from '../components/StatePanel.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import {
   auditActionLabel,
+  auditDateRangeToIso,
   auditDetailsCount,
   auditFilterError,
   auditResourceLabel,
@@ -52,7 +53,10 @@ const filterAction = ref('')
 const filterResource = ref('')
 const filterResult = ref('')
 const filterActor = ref('')
+const filterFrom = ref('')
+const filterTo = ref('')
 const appliedFilters = ref<AuditLogFilters>({})
+const appliedDateLabels = ref({ from: '', to: '' })
 const filterFormError = ref('')
 
 interface AuditRow {
@@ -88,6 +92,11 @@ const filterSummary = computed(() => {
   if (filters.resourceType !== undefined) parts.push(`资源：${auditResourceLabel(filters.resourceType)}`)
   if (filters.result !== undefined) parts.push(`结果：${auditResultMeta(filters.result).label}`)
   if (filters.actor !== undefined) parts.push(`操作者含“${filters.actor}”`)
+  const dateFrom = appliedDateLabels.value.from
+  const dateTo = appliedDateLabels.value.to
+  if (dateFrom !== '' && dateTo !== '') parts.push(`日期：${dateFrom} 至 ${dateTo}`)
+  else if (dateFrom !== '') parts.push(`日期：${dateFrom} 起`)
+  else if (dateTo !== '') parts.push(`日期：至 ${dateTo}`)
   return parts.join('；')
 })
 const emptyTitle = computed(() =>
@@ -95,7 +104,7 @@ const emptyTitle = computed(() =>
 )
 const emptyDescription = computed(() =>
   hasActiveFilters.value
-    ? '请调整动作代码、资源类型、结果或操作者后重新筛选。'
+    ? '请调整动作代码、资源类型、结果、操作者或日期范围后重新筛选。'
     : '登录、用户与角色变更、资料与规则操作、任务提交等关键操作发生后会自动记录在这里。',
 )
 const errorTitle = computed(() =>
@@ -178,17 +187,24 @@ function currentFilterValues(): AuditLogFilters {
   if (filterResult.value !== '') filters.result = filterResult.value
   const actor = filterActor.value.trim()
   if (actor !== '') filters.actor = actor
+  Object.assign(filters, auditDateRangeToIso(filterFrom.value, filterTo.value))
   return filters
 }
 
 function applyFilters(): void {
   if (loading.value || refreshing.value) return
-  const invalid = auditFilterError({ action: filterAction.value, actor: filterActor.value })
+  const invalid = auditFilterError({
+    action: filterAction.value,
+    actor: filterActor.value,
+    from: filterFrom.value,
+    to: filterTo.value,
+  })
   if (invalid !== '') {
     filterFormError.value = invalid
     return
   }
   filterFormError.value = ''
+  appliedDateLabels.value = { from: filterFrom.value.trim(), to: filterTo.value.trim() }
   appliedFilters.value = currentFilterValues()
   void load('filter', 0)
 }
@@ -200,6 +216,9 @@ function resetFilters(): void {
   filterResource.value = ''
   filterResult.value = ''
   filterActor.value = ''
+  filterFrom.value = ''
+  filterTo.value = ''
+  appliedDateLabels.value = { from: '', to: '' }
   appliedFilters.value = {}
   void load('filter', 0)
 }
@@ -224,7 +243,7 @@ onMounted(() => {
     <PageHeader
       eyebrow="合规留痕"
       title="审计日志"
-      description="关键管理操作的只读留痕。可按动作、资源、结果与操作者筛选；记录按时间倒序排列，每页加载最近 50 条，展开任意一行可查看 details 与完整标识。"
+      description="关键管理操作的只读留痕。可按动作、资源、结果、操作者与日期范围筛选；记录按时间倒序排列，每页加载最近 50 条，展开任意一行可查看 details 与完整标识。"
     >
       <template #actions>
         <span v-if="lastLoadedAt !== null" class="panel-updated">
@@ -246,7 +265,7 @@ onMounted(() => {
     <div class="hint-bar">
       <ShieldCheck :size="15" aria-hidden="true" />
       <p>
-        审计记录由服务端在关键操作发生时写入，页面仅提供只读查询。动作代码与操作者按包含匹配，资源类型与结果为精确匹配；每页最多 <code>50</code> 条，筛选后总数随条件更新。
+        审计记录由服务端在关键操作发生时写入，页面仅提供只读查询。动作代码与操作者按包含匹配，资源类型与结果为精确匹配；日期按本机时区的自然日筛选并包含起止日期。每页最多 <code>50</code> 条，筛选后总数随条件更新。
       </p>
     </div>
 
@@ -372,6 +391,28 @@ onMounted(() => {
               data-testid="audit-filter-actor"
             />
           </div>
+          <div class="audit-filter-field audit-filter-field--date">
+            <label class="field__label" for="audit-filter-from">起始日期</label>
+            <input
+              id="audit-filter-from"
+              v-model="filterFrom"
+              class="input"
+              type="date"
+              aria-describedby="audit-filter-date-hint"
+              data-testid="audit-filter-from"
+            />
+          </div>
+          <div class="audit-filter-field audit-filter-field--date">
+            <label class="field__label" for="audit-filter-to">结束日期</label>
+            <input
+              id="audit-filter-to"
+              v-model="filterTo"
+              class="input"
+              type="date"
+              aria-describedby="audit-filter-date-hint"
+              data-testid="audit-filter-to"
+            />
+          </div>
           <div class="audit-filter-actions">
             <button
               type="submit"
@@ -393,6 +434,9 @@ onMounted(() => {
               重置筛选
             </button>
           </div>
+          <p id="audit-filter-date-hint" class="audit-filter-hint" data-testid="audit-filter-date-hint">
+            日期范围按本机时区的自然日计算：包含起始日与结束日；只填起始日表示该日及之后，只填结束日表示该日及之前。
+          </p>
           <p v-if="filterFormError !== ''" class="audit-filter-error" role="alert" data-testid="audit-filter-error">
             {{ filterFormError }}
           </p>
@@ -614,6 +658,11 @@ onMounted(() => {
   min-width: 118px;
 }
 
+.audit-filter-field--date {
+  flex: 0 1 150px;
+  min-width: 138px;
+}
+
 .audit-filter-actions {
   display: flex;
   flex-wrap: wrap;
@@ -627,6 +676,14 @@ onMounted(() => {
   margin: 0;
   color: #b42318;
   font-size: 12px;
+  line-height: 1.6;
+}
+
+.audit-filter-hint {
+  flex: 1 1 100%;
+  margin: 0;
+  color: #7c8d9c;
+  font-size: 11.5px;
   line-height: 1.6;
 }
 
@@ -663,7 +720,8 @@ onMounted(() => {
 @media (max-width: 720px) {
   .audit-filter-field,
   .audit-filter-field--action,
-  .audit-filter-field--narrow {
+  .audit-filter-field--narrow,
+  .audit-filter-field--date {
     flex: 1 1 100%;
   }
 

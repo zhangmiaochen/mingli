@@ -33,7 +33,7 @@ pnpm --filter @mingli/admin dev
 | 仪表盘 | 9 项 counts、runtime 版本/数据库/环境、最近 6 条审计、刷新与过期数据提示 | `GET /admin/overview` | `admin.dashboard.read` |
 | 用户与角色 | 用户列表（姓名、邮箱、状态、角色徽标、创建时间、分页）、创建用户抽屉（邮箱/显示名/初始密码/角色多选、密码规则清单）、调整角色抽屉 | `GET /admin/roles`、`GET /admin/users`、`POST /admin/users`、`PUT /admin/users/{id}/roles` | 查看：`admin.users.read`；创建/改角色：`admin.users.manage` |
 | 任务队列 | 状态徽标、尝试次数、payload / result / lastError、详情抽屉、提交 `system.echo`（1–500 字、幂等键）、每 4 秒自动刷新 + 手动刷新 + 离开页面清理定时器 | `GET /admin/tasks`、`POST /admin/tasks`（CSRF、`Idempotency-Key`） | 查看：`admin.tasks.read`；提交：`admin.system.manage` |
-| 审计日志 | 动作中文映射（33 个 R0/R1 动作）、操作者/结果/资源/时间/requestId、details 折叠、每页 50 条分页、刷新；动作代码/操作者包含、资源类型/结果精确筛选，筛选结果与总数一致 | `GET /admin/audit-logs?limit=50&offset=&action=&resourceType=&result=&actor=` | `admin.audit.read` |
+| 审计日志 | 动作中文映射（33 个 R0/R1 动作）、操作者/结果/资源/时间/requestId、details 折叠、每页 50 条分页、刷新；动作代码/操作者包含、资源类型/结果精确、本机自然日日期范围（含起止）筛选，筛选结果与总数一致 | `GET /admin/audit-logs?limit=50&offset=&action=&resourceType=&result=&actor=&from=&to=` | `admin.audit.read` |
 
 所有请求统一通过 [`src/api/client.ts`](src/api/client.ts)：`credentials: 'include'`；写请求自动附加内存中的 `X-CSRF-Token`；解析 `{error:{code,message,requestId}}`，并对纯文本、HTML 网关页、空响应体与网络失败提供可读兜底。任何已认证请求返回 401 时，全局处理器会清空会话并回到登录页；登录/`me` 的 401 不触发该处理器。
 
@@ -80,7 +80,7 @@ apps/admin/
 
 ```bash
 pnpm --filter @mingli/admin typecheck   # vue-tsc -b
-pnpm --filter @mingli/admin test        # vitest run，14 个文件 / 146 个用例
+pnpm --filter @mingli/admin test        # vitest run，14 个文件 / 150 个用例
 pnpm --filter @mingli/admin build       # vue-tsc -b && vite build
 ```
 
@@ -90,7 +90,7 @@ pnpm --filter @mingli/admin build       # vue-tsc -b && vite build
 - **权限判断**（`permissions.spec.ts`）：精确匹配、缺省/空权限、manage 不等于 read、页面顺序、默认落地页、无模块账号。
 - **任务状态与提交**（`tasks.spec.ts`、`TasksPage.spec.ts`）：5 种状态标签/tone、未知状态兜底、1–500 字（含 Unicode 码点与去空白）、幂等键、错误提示、4 秒轮询与卸载清理、403 空态、echo 提交/成功展示/列表刷新、超长校验、只读权限隐藏表单。
 - **用户表单**（`userForm.spec.ts`）：邮箱、显示名、密码 12 字符 / 72 字节 / 字母数字 / 不含邮箱账号部分（含 4 字符以下豁免与 72 字节边界）、角色必选、payload 规范化、409 `last_super_admin` 与 422 提示。
-- **审计映射与筛选**（`audit.spec.ts`、`AuditPage.spec.ts`）：33 个 R0/R1 动作中文映射、12 类资源标签、未知动作兜底、成功/失败结果、details 折叠格式化；筛选输入校验、筛选条件传递给查询与分页、非法输入保留旧列表、422 错误可清除筛选重试。
+- **审计映射与筛选**（`audit.spec.ts`、`AuditPage.spec.ts`）：33 个 R0/R1 动作中文映射、12 类资源标签、未知动作兜底、成功/失败结果、details 折叠格式化；动作/操作者/日期范围输入校验、本地自然日到 UTC 边界的换算、筛选条件传递给查询与分页、非法输入保留旧列表、422 错误可清除筛选重试。
 - **格式化与头像**（`format.spec.ts`）：中文/英文缩写、时间、数字、短 ID、空值。
 - **控制台外壳**（`App.spec.ts`）：没有任何可读模块的管理员看到无权限空态、侧栏无入口，并且仍可通过退出按钮回到登录页。
 
@@ -122,7 +122,7 @@ Windows PowerShell 可先执行 `$env:PYTHONIOENCODING='utf-8'` 以避免控制�
 - **用户管理范围**：R0 后端未提供禁用/删除/重置密码接口，因此前端只实现列表、创建、角色调整；创建后的初始密码不会再次显示；用户列表无搜索/筛选（每页 20 条）。
 - **角色目录只读**：角色来自后端内置定义，仅供勾选；不支持新建或编辑角色本身。
 - **任务能力**：只支持提交 `system.echo`；不支持取消/重试/手动触发 worker（R0 接口未提供）。任务页每 4 秒轮询，后台标签页可能被浏览器节流；离开页面即停止。
-- **审计**：只读、手动刷新；支持动作代码/操作者包含、资源类型/结果精确筛选，每页 50 条；无日期范围筛选、无导出。超长 details 在折叠行内以滚动 `pre` 展示。
+- **审计**：只读、手动刷新；支持动作代码/操作者包含、资源类型/结果精确、本机自然日日期范围筛选，每页 50 条；无导出。超长 details 在折叠行内以滚动 `pre` 展示。
 - **统计一致性**：仪表盘数字来自单次 `/overview` 响应，不同指标之间存在秒级时间差；本页不自动轮询，需手动刷新。
 - **E2E 脚本**：依赖本机 Python Playwright（非 pnpm 依赖），且会写入开发库；生产环境不应直接运行。
 - **语言与终端**：界面文案仅简体中文；控制台日志为英文，便于定位。

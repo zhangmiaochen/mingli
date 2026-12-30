@@ -40,7 +40,7 @@
     },
     {
       "step": "self-review rejected by backend and surfaced",
-      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：fb1afd870fd00fc44a8950c4"
+      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：25ca079fbbf05f6b0ed99d5f"
     },
     {
       "step": "second admin approved through UI",
@@ -64,7 +64,7 @@
     },
     {
       "step": "audit filters applied through UI",
-      "detail": "action=rule. + resource=rule_version + result=success + actor=reviewer2; only matching rows returned"
+      "detail": "action=rule. + resource=rule_version + result=success + actor=reviewer2 + local dates 2026-12-29..2026-12-30; only matching rows returned"
     },
     {
       "step": "invalid audit filter rejected locally",

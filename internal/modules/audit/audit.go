@@ -45,13 +45,16 @@ type Log struct {
 
 // Filter narrows the audit log list used by the admin audit module. Action and
 // Actor are case-insensitive substring matches; ResourceType and Result are
-// exact matches. All values are bound parameters and LIKE wildcards in user
-// input are escaped so a search for "%" never turns into "match everything".
+// exact matches. From is inclusive and To is exclusive, both in UTC instants.
+// All values are bound parameters and LIKE wildcards in user input are escaped
+// so a search for "%" never turns into "match everything".
 type Filter struct {
 	Action       string
 	ResourceType string
 	Result       string
 	Actor        string
+	From         *time.Time
+	To           *time.Time
 }
 
 var (
@@ -64,7 +67,7 @@ var (
 // ParseFilter normalizes and validates optional audit-log filters. Empty
 // values mean "no restriction". Invalid filters are rejected instead of being
 // silently ignored, so a typed filter can never widen a query by accident.
-func ParseFilter(action, resourceType, result, actor string) (Filter, error) {
+func ParseFilter(action, resourceType, result, actor, from, to string) (Filter, error) {
 	filter := Filter{
 		Action:       strings.ToLower(strings.TrimSpace(action)),
 		ResourceType: strings.ToLower(strings.TrimSpace(resourceType)),
@@ -93,7 +96,32 @@ func ParseFilter(action, resourceType, result, actor string) (Filter, error) {
 			}
 		}
 	}
+	fromTime, err := parseAuditTime("起始时间", from)
+	if err != nil {
+		return Filter{}, err
+	}
+	toTime, err := parseAuditTime("结束时间", to)
+	if err != nil {
+		return Filter{}, err
+	}
+	if fromTime != nil && toTime != nil && !fromTime.Before(*toTime) {
+		return Filter{}, fmt.Errorf("起始时间必须早于结束时间")
+	}
+	filter.From, filter.To = fromTime, toTime
 	return filter, nil
+}
+
+func parseAuditTime(label, raw string) (*time.Time, error) {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return nil, nil
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, value)
+	if err != nil {
+		return nil, fmt.Errorf("%s需为 RFC3339 时间", label)
+	}
+	utc := parsed.UTC()
+	return &utc, nil
 }
 
 func (f Filter) where() (string, []any) {
@@ -114,6 +142,14 @@ func (f Filter) where() (string, []any) {
 	if f.Actor != "" {
 		clauses = append(clauses, `LOWER(actor_email) LIKE ? ESCAPE '\'`)
 		args = append(args, "%"+likeEscaper.Replace(strings.ToLower(f.Actor))+"%")
+	}
+	if f.From != nil {
+		clauses = append(clauses, `created_at >= ?`)
+		args = append(args, *f.From)
+	}
+	if f.To != nil {
+		clauses = append(clauses, `created_at < ?`)
+		args = append(args, *f.To)
 	}
 	if len(clauses) == 0 {
 		return "", nil

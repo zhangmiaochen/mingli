@@ -142,7 +142,10 @@ func (h *handler) adminListAudit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := r.URL.Query()
-	filter, err := audit.ParseFilter(query.Get("action"), query.Get("resourceType"), query.Get("result"), query.Get("actor"))
+	filter, err := audit.ParseFilter(
+		query.Get("action"), query.Get("resourceType"), query.Get("result"), query.Get("actor"),
+		query.Get("from"), query.Get("to"),
+	)
 	if err != nil {
 		httpx.WriteError(w, r, http.StatusUnprocessableEntity, "validation_failed", err.Error(), nil)
 		return

@@ -28,13 +28,15 @@ func testDB(t *testing.T) *sqlx.DB {
 func TestLeaseRecoveryAndRetry(t *testing.T) {
 	db := testDB(t)
 	ctx := context.Background()
-	now := time.Now().UTC()
 	enqueued, created, err := Enqueue(ctx, db, EnqueueInput{
 		Type: "system.echo", Payload: map[string]any{"message": "retry"}, MaxAttempts: 3, Timeout: 30 * time.Second,
 	})
 	if err != nil || !created || enqueued.Status != "queued" {
 		t.Fatalf("enqueue: task=%+v created=%v err=%v", enqueued, created, err)
 	}
+	// Enqueue stamps available_at with its own current time. Anchoring the test
+	// clock to that value avoids a claim slightly before available_at under load.
+	now := enqueued.AvailableAt.UTC()
 	claimed, err := Claim(ctx, db, "sqlite", "worker-a", now)
 	if err != nil || claimed == nil || claimed.Attempts != 1 {
 		t.Fatalf("first claim: task=%+v err=%v", claimed, err)

@@ -82,6 +82,8 @@ describe('AuditPage filters', () => {
   it('applies trimmed filters to the query and keeps them while paging, then resets', async () => {
     const ruleLog = makeLog({ action: 'rule.published', resourceType: 'rule_version', resourceId: 'rule-1' })
     const pageTwoLog = makeLog({ id: 'audit-2', action: 'rule.created', resourceType: 'rule_version', resourceId: 'rule-2' })
+    const fromIso = new Date(2026, 11, 30, 0, 0, 0, 0).toISOString()
+    const toIso = new Date(2026, 11, 31, 0, 0, 0, 0).toISOString()
     vi.mocked(adminApi.auditLogs)
       .mockResolvedValueOnce(pageOf([makeLog()]))
       .mockResolvedValueOnce(pageOf([ruleLog], 60))
@@ -94,6 +96,8 @@ describe('AuditPage filters', () => {
     await wrapper.get('[data-testid="audit-filter-resource"]').setValue('rule_version')
     await wrapper.get('[data-testid="audit-filter-result"]').setValue('success')
     await wrapper.get('[data-testid="audit-filter-actor"]').setValue(' root@example.test ')
+    await wrapper.get('[data-testid="audit-filter-from"]').setValue('2026-12-30')
+    await wrapper.get('[data-testid="audit-filter-to"]').setValue('2026-12-30')
     await wrapper.get('[data-testid="audit-filter-form"]').trigger('submit')
     await flushPromises()
 
@@ -104,10 +108,13 @@ describe('AuditPage filters', () => {
       resourceType: 'rule_version',
       result: 'success',
       actor: 'root@example.test',
+      from: fromIso,
+      to: toIso,
     })
     expect(wrapper.get('[data-testid="audit-filter-summary"]').text()).toContain('当前筛选')
     expect(wrapper.get('[data-testid="audit-filter-summary"]').text()).toContain('动作含“rule.”')
     expect(wrapper.get('[data-testid="audit-filter-summary"]').text()).toContain('资源：规则版本')
+    expect(wrapper.get('[data-testid="audit-filter-summary"]').text()).toContain('日期：2026-12-30 至 2026-12-30')
     expect(wrapper.get('[data-testid="audit-total"]').text()).toContain('筛选后共 60 条留痕')
     expect(wrapper.get('[data-audit-action="rule.published"]').text()).toContain('发布规则版本')
 
@@ -122,6 +129,8 @@ describe('AuditPage filters', () => {
       resourceType: 'rule_version',
       result: 'success',
       actor: 'root@example.test',
+      from: fromIso,
+      to: toIso,
     })
 
     await wrapper.get('[data-testid="audit-reset-filters"]').trigger('click')
@@ -131,6 +140,8 @@ describe('AuditPage filters', () => {
     expect(wrapper.get('[data-testid="audit-total"]').text()).toContain('共 1 条留痕')
     expect((wrapper.get('[data-testid="audit-filter-action"]').element as HTMLInputElement).value).toBe('')
     expect((wrapper.get('[data-testid="audit-filter-actor"]').element as HTMLInputElement).value).toBe('')
+    expect((wrapper.get('[data-testid="audit-filter-from"]').element as HTMLInputElement).value).toBe('')
+    expect((wrapper.get('[data-testid="audit-filter-to"]').element as HTMLInputElement).value).toBe('')
   })
 
   it('rejects an invalid action locally without replacing the visible list', async () => {
@@ -152,6 +163,21 @@ describe('AuditPage filters', () => {
     expect(adminApi.auditLogs).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[data-testid="audit-filter-error"]').exists()).toBe(false)
     expect(adminApi.auditLogs).toHaveBeenLastCalledWith({ limit: 50, offset: 0, action: 'rule.' })
+  })
+
+  it('rejects an inverted date range locally without changing the query', async () => {
+    vi.mocked(adminApi.auditLogs).mockResolvedValue(pageOf([makeLog()]))
+    const wrapper = mount(AuditPage)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="audit-filter-from"]').setValue('2026-12-31')
+    await wrapper.get('[data-testid="audit-filter-to"]').setValue('2026-12-30')
+    await wrapper.get('[data-testid="audit-filter-form"]').trigger('submit')
+    await flushPromises()
+    expect(adminApi.auditLogs).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('[data-testid="audit-filter-error"]').text()).toContain('起始日期不能晚于结束日期')
+    expect(wrapper.find('[data-audit-action="data.record.reviewed"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="audit-filter-summary"]').exists()).toBe(false)
   })
 
   it('shows a specific 422 state and can clear the rejected filter', async () => {

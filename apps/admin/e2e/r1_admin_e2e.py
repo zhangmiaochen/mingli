@@ -7,9 +7,10 @@ Run from the repository root after starting the five-service Docker stack
 
 The script seeds synthetic sources/records, one skipped-row import batch that it
 rolls back, and a sample rule draft through the real API. It then verifies the
-Data and Rules pages in headless Chromium and writes screenshots plus
-r1-e2e-results.json under apps/admin/docs/. It requires a fresh stack because it
-creates fixed synthetic rule version 1.0.4. No production data is used.
+Data, Rules, validation-centre and audit pages in headless Chromium and writes
+screenshots plus r1-e2e-results.json under apps/admin/docs/. It requires a fresh
+stack because it creates fixed synthetic rule version 1.0.4. No production data
+is used.
 """
 import csv
 import http.cookiejar
@@ -23,6 +24,8 @@ import sys
 import traceback
 import uuid
 
+from datetime import date, timedelta
+
 from playwright.sync_api import sync_playwright, expect
 
 BASE = os.environ.get("ADMIN_E2E_BASE_URL", "http://127.0.0.1:13001")
@@ -35,6 +38,8 @@ REVIEWER_EMAIL = "reviewer2@example.test"
 REVIEWER_PASSWORD = "ReviewerPassw0rd-2026!"
 RULE_NAME = "Admin UI 浏览器验证 C"
 RULE_VERSION = "1.0.4"
+AUDIT_RANGE_FROM = (date.today() - timedelta(days=1)).isoformat()
+AUDIT_RANGE_TO = date.today().isoformat()
 
 results = []
 console_errors = []
@@ -524,6 +529,8 @@ def main():
         page.select_option('[data-testid="audit-filter-resource"]', "rule_version")
         page.select_option('[data-testid="audit-filter-result"]', "success")
         page.fill('[data-testid="audit-filter-actor"]', "reviewer2@example.test")
+        page.fill('[data-testid="audit-filter-from"]', AUDIT_RANGE_FROM)
+        page.fill('[data-testid="audit-filter-to"]', AUDIT_RANGE_TO)
         with page.expect_response(
             lambda response: "/api/v1/admin/audit-logs" in response.url and "action=rule." in response.url,
             timeout=15000,
@@ -535,6 +542,7 @@ def main():
         summary = page.locator('[data-testid="audit-filter-summary"]').inner_text()
         assert "动作含“rule.”" in summary and "资源：规则版本" in summary, summary
         assert "结果：成功" in summary and "操作者含“reviewer2@example.test”" in summary, summary
+        assert f"日期：{AUDIT_RANGE_FROM} 至 {AUDIT_RANGE_TO}" in summary, summary
         expect(page.locator('.audit-table tr[data-audit-action]:not([data-audit-action^="rule."])')).to_have_count(0, timeout=15000)
         page.wait_for_selector('.audit-table tbody tr[data-audit-action="rule.published"]', timeout=15000)
         assert page.locator('.audit-table tr[data-audit-action]').count() >= 1
@@ -543,7 +551,10 @@ def main():
         # Let transient publish/login toasts auto-dismiss so the audit evidence is unobstructed.
         expect(page.locator(".toast")).to_have_count(0, timeout=10000)
         shot(page, "admin-ui-real-14-audit-filters.png")
-        note("audit filters applied through UI", "action=rule. + resource=rule_version + result=success + actor=reviewer2; only matching rows returned")
+        note(
+            "audit filters applied through UI",
+            f"action=rule. + resource=rule_version + result=success + actor=reviewer2 + local dates {AUDIT_RANGE_FROM}..{AUDIT_RANGE_TO}; only matching rows returned",
+        )
 
         # Local validation rejects malformed action input without discarding the current rows.
         page.fill('[data-testid="audit-filter-action"]', "bad action")

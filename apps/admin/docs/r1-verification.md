@@ -10,14 +10,14 @@
 | 门禁 | 命令 | 结果 |
 |---|---|---|
 | 严格类型检查 | `pnpm --filter @mingli/admin typecheck` | exit 0 |
-| 单元/组件测试 | `pnpm --filter @mingli/admin test` | **14 个文件、146 个用例全部通过**（原 R0 86 + R1 新增 60，其中审计筛选与标签 18） |
-| 生产构建 | `pnpm --filter @mingli/admin build` | exit 0；1822 modules；JS 388.39 kB（gzip 115.63 kB）、CSS 101.25 kB（gzip 17.63 kB） |
+| 单元/组件测试 | `pnpm --filter @mingli/admin test` | **14 个文件、150 个用例全部通过**（原 R0 86 + R1 新增 64，其中审计筛选/标签/日期 22） |
+| 生产构建 | `pnpm --filter @mingli/admin build` | exit 0；1822 modules；JS 390.48 kB（gzip 116.33 kB）、CSS 101.47 kB（gzip 17.65 kB） |
 
 新增/修改的测试域：
 
-- `DataPage.spec.ts`（9）、`RulesPage.spec.ts`（7）、`AppNavigation.spec.ts`（2）、`dataApi.spec.ts`（7）、`dataCenter.spec.ts`（17）、`AuditPage.spec.ts`（4）；`audit.spec.ts` 扩至 29 个用例；`permissions.spec.ts` 更新页序并增加 `data.read` / `rules.read` 断言。
+- `DataPage.spec.ts`（9）、`RulesPage.spec.ts`（7）、`AppNavigation.spec.ts`（2）、`dataApi.spec.ts`（7）、`dataCenter.spec.ts`（17）、`AuditPage.spec.ts`（5）；`audit.spec.ts` 扩至 32 个用例；`permissions.spec.ts` 更新页序并增加 `data.read` / `rules.read` 断言。
 - 覆盖权限门禁、只读隐藏写入口、动态字段表单与 JSON 校验、导入预览/映射/错误行/摘要、批次回滚、规则草稿校验、审批门禁、验证运行、影响分析、回滚/停用入口。
-- 审计：33 个 R0/R1 动作中文映射、12 类资源标签、过滤输入校验；四条件筛选正确传入查询与分页、非法输入不替换旧列表、422 时可清除筛选重试。
+- 审计：33 个 R0/R1 动作中文映射、12 类资源标签、过滤输入校验；本机自然日到 UTC 边界的日期换算、五条件筛选正确传入查询与分页、日期倒置本地拦截、非法输入不替换旧列表、422 时可清除筛选重试。
 
 ## 2. 真实全栈浏览器 E2E
 
@@ -43,7 +43,7 @@
 | 验证中心 | 通过；算法清单、8 个验证类别（2 个可运行 + 6 个规划）、运行历史与逐用例 expected/actual 可见 |
 | 验证中心运行 calendar | 通过；选择“历法计算（calendar）/0.1.0”并运行，UI 显示“通过 9/9 / 失败 0”，逐用例列出 C-01 至 C-09；C-09 行显示“冬至”规范名称及上海/檀香山当地日期，expected 与 actual 一致 |
 | 审计标签 | 通过；`data.record.reviewed` 显示“审核资料记录 / 资料记录”，`rule.published` 显示“发布规则版本 / 规则版本” |
-| 审计四条件筛选 | 通过；输入动作 `rule.`、资源 `rule_version`、结果 `success`、操作者 `reviewer2@example.test`，只返回匹配行（`rule.reviewed/retired/published`，共 3 条），筛选摘要与“筛选后共 3 条留痕”一致 |
+| 审计五条件筛选（含日期范围） | 通过；输入动作 `rule.`、资源 `rule_version`、结果 `success`、操作者 `reviewer2@example.test`、本机日期范围（昨日–今日），只返回匹配行（`rule.reviewed/retired/published`，共 3 条），筛选摘要包含“日期：… 至 …”且与“筛选后共 3 条留痕”一致 |
 | 审计非法筛选输入 | 通过；输入非法动作 `bad action` 被前端就地拒绝，显示“动作代码仅支持…”且保留上一次筛选结果，不发起错误请求 |
 | 审计筛选重置 | 通过；重置后筛选摘要消失，列表恢复未筛选数据（含资料与规则动作） |
 | 审计响应式 | 通过；390px 视口下筛选控件换行可见，页面横向溢出 `scrollWidth - innerWidth = 0px` |
@@ -60,7 +60,7 @@
 - `validation_runs`：`sample 0.1.0 passed 3/3` 与 `calendar 0.1.0 passed 9/9`（均由 E2E 实际运行）；系统基线种子不伪造验证运行，日历基线未伪造运行记录。
 - 补验创建 2 条合成出生版本（v1 精确 08:30、v2 未知时间）：两行均有 `enc:v1:` 加密 `calendar_snapshot_encrypted`、算法 `0.1.0`、规则键 `calendar.baseline`、规则版本 `1.0.0`、数据版本 `builtin:github.com/6tail/lunar-go@v1.4.9`；未知时间 v2 无 instant 且保留警告。对系统基线 `calendar.baseline 1.0.0` 的 impact 直接返回 `versionTracked=true`、`recordCount=2`、`versionReferences=2`、`ruleKeyReferences=2`。
 - `audit_logs` 可见 `source.created`、`data.record.created/submitted/reviewed/updated`、`data.import.applied/rolled_back`、`rule.created/submitted/reviewed/published/retired`、`validation.run`。
-- 审计筛选经真实 PostgreSQL 栈与浏览器验证：`action=rule.&resourceType=rule_version&result=success&actor=reviewer2` 只返回匹配的 3 条；独立 PostgreSQL 集成测试另外验证了大小写不敏感的操作者、组合筛选、筛选后 total、`%` 按字面转义与空结果。
+- 审计筛选经真实 PostgreSQL 栈与浏览器验证：`action=rule.&resourceType=rule_version&result=success&actor=reviewer2` 加本机日期 `from`/`to`（前端换算为 UTC 边界）只返回匹配的 3 条；独立 PostgreSQL 集成测试另外验证了大小写不敏感的操作者、组合筛选、筛选后 total、`%` 按字面转义与空结果。
 
 ### 2.3 截图
 
@@ -79,7 +79,7 @@
 - [验证中心](screenshots/r1-admin-ui-real-11-validation-center.png)
 - [验证中心运行 calendar 9/9](screenshots/r1-admin-ui-real-16-calendar-validation.png)
 - [C-09 冬至规范名称与当地日期逐用例结果](screenshots/r1-admin-ui-real-17-calendar-c09.png)
-- [审计日志四条件筛选](screenshots/r1-admin-ui-real-14-audit-filters.png)
+- [审计日志五条件筛选（含日期范围）](screenshots/r1-admin-ui-real-14-audit-filters.png)
 - [审计筛选 390px 响应式](screenshots/r1-admin-ui-real-15-audit-filters-mobile.png)
 
 ### 2.4 记录表单与审核的补充浏览器校验
@@ -104,7 +104,7 @@
 - API 启动时为尚无版本历史的规则键初始化代码系统基线（`calendar.baseline@1.0.0`、`sample.formula@1.0.0`），创建/发布人为 system、不可编辑、不伪造验证运行；后续版本仍必须经过提交、验证与双人审批。
 - 规则参数只是 JSON 数据，后台不能上传代码或脚本；算法版本清单只读。
 - 影响分析不自动重算历史；日历模块按出生版本固化快照的规则键/版本统计，`versionTracked=true`，`recordCount` 仍为全部 `birth_infos`（升级前旧行只计入总数）。
-- 审计查询：`action` 与 `actor` 为大小写不敏感的包含匹配，`resourceType` 与 `result` 为精确匹配；筛选条件同时作用于列表与 `total`，分页保留筛选；非法动作/资源/结果/操作者输入返回 422 `validation_failed`。查询参数全部绑定，`LIKE` 中的 `%`、`_` 与 `\` 按字面转义。
+- 审计查询：`action` 与 `actor` 为大小写不敏感的包含匹配，`resourceType` 与 `result` 为精确匹配；`from` 为包含下界、`to` 为排他上界，均为 RFC3339 时间并按 UTC 比较；管理端日期输入按浏览器本机时区的自然日换算，包含起止日期。筛选条件同时作用于列表与 `total`，分页保留筛选；非法动作/资源/结果/操作者或日期输入、起止时间倒置返回 422 `validation_failed`。查询参数全部绑定，`LIKE` 中的 `%`、`_` 与 `\` 按字面转义。
 
 ## 4. 未在浏览器内逐项覆盖
 

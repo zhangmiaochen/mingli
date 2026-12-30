@@ -28,6 +28,9 @@ export interface AuditLogFilters {
   resourceType?: string
   result?: string
   actor?: string
+  /** Inclusive lower / exclusive upper RFC3339 instants, converted from local calendar dates by the page. */
+  from?: string
+  to?: string
 }
 
 export const adminApi = {

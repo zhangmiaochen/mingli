@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   auditActionLabel,
+  auditDateRangeToIso,
   auditDetailsCount,
   auditFilterError,
   auditResourceLabel,
@@ -91,6 +92,34 @@ describe('audit filter validation', () => {
     expect(auditFilterError({ action: 'a'.repeat(65), actor: '' })).toContain('动作代码仅支持')
     expect(auditFilterError({ action: '', actor: 'a'.repeat(255) })).toContain('最多 254')
     expect(auditFilterError({ action: '', actor: 'root\u0000@example.test' })).toContain('控制字符')
+  })
+
+  it('accepts a same-day range and rejects inverted or impossible dates', () => {
+    expect(auditFilterError({ action: '', actor: '', from: '2026-12-30', to: '2026-12-30' })).toBe('')
+    expect(auditFilterError({ action: '', actor: '', from: '2026-12-31', to: '2026-12-30' })).toContain('不能晚于')
+    expect(auditFilterError({ action: '', actor: '', from: '2026-02-30', to: '' })).toContain('起始日期格式不正确')
+    expect(auditFilterError({ action: '', actor: '', from: '', to: '2026-13-01' })).toContain('结束日期格式不正确')
+  })
+})
+
+describe('audit date range conversion', () => {
+  it('maps inclusive local dates to [start of first day, start of day after last)', () => {
+    const range = auditDateRangeToIso('2026-12-30', '2026-12-31')
+    expect(range.from).toBe(new Date(2026, 11, 30, 0, 0, 0, 0).toISOString())
+    expect(range.to).toBe(new Date(2027, 0, 1, 0, 0, 0, 0).toISOString())
+  })
+
+  it('supports open-ended ranges and ignores malformed dates', () => {
+    expect(auditDateRangeToIso('', '')).toEqual({})
+    expect(auditDateRangeToIso('2026-12-31', '')).toEqual({
+      from: new Date(2026, 11, 31, 0, 0, 0, 0).toISOString(),
+    })
+    expect(auditDateRangeToIso('', '2026-12-31')).toEqual({
+      to: new Date(2027, 0, 1, 0, 0, 0, 0).toISOString(),
+    })
+    expect(auditDateRangeToIso('not-a-date', '2026-12-31')).toEqual({
+      to: new Date(2027, 0, 1, 0, 0, 0, 0).toISOString(),
+    })
   })
 })
 

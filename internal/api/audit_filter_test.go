@@ -1,17 +1,22 @@
 package api_test
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"mingli.local/platform/internal/modules/audit"
 )
 
 type auditListItem struct {
 	ActorEmail   string `json:"actorEmail"`
 	Action       string `json:"action"`
 	ResourceType string `json:"resourceType"`
+	ResourceID   string `json:"resourceId"`
 	Result       string `json:"result"`
 }
 
@@ -21,6 +26,10 @@ type auditListPage struct {
 }
 
 func auditLogsURL(action, resourceType, result, actor string, limit, offset int) string {
+	return auditLogsURLWithRange(action, resourceType, result, actor, "", "", limit, offset)
+}
+
+func auditLogsURLWithRange(action, resourceType, result, actor, from, to string, limit, offset int) string {
 	query := url.Values{}
 	query.Set("limit", strconv.Itoa(limit))
 	query.Set("offset", strconv.Itoa(offset))
@@ -35,6 +44,12 @@ func auditLogsURL(action, resourceType, result, actor string, limit, offset int)
 	}
 	if actor != "" {
 		query.Set("actor", actor)
+	}
+	if from != "" {
+		query.Set("from", from)
+	}
+	if to != "" {
+		query.Set("to", to)
 	}
 	return "/api/v1/admin/audit-logs?" + query.Encode()
 }
@@ -158,11 +173,70 @@ func TestAuditLogFiltersRejectInvalidInput(t *testing.T) {
 		{"result invalid", auditLogsURL("", "", "success!", "", 50, 0)},
 		{"actor control character", auditLogsURL("", "", "", "root\x00@example.test", 50, 0)},
 		{"actor too long", auditLogsURL("", "", "", strings.Repeat("a", 255), 50, 0)},
+		{"from invalid", auditLogsURLWithRange("", "", "", "", "2026-01-01", "", 50, 0)},
+		{"to invalid", auditLogsURLWithRange("", "", "", "", "", "not-a-time", 50, 0)},
+		{"from equals to", auditLogsURLWithRange("", "", "", "", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", 50, 0)},
+		{"from after to", auditLogsURLWithRange("", "", "", "", "2026-01-02T00:00:00Z", "2026-01-01T00:00:00Z", 50, 0)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			status, body := env.do(admin, http.MethodGet, tc.path, nil, "", nil)
 			expectError(t, status, body, http.StatusUnprocessableEntity, "validation_failed")
 		})
+	}
+}
+
+func TestAuditLogDateRangeFilters(t *testing.T) {
+	env := newTestEnv(t)
+	admin, _ := env.adminLogin()
+	ctx := context.Background()
+	entries := []struct {
+		id string
+		at time.Time
+	}{
+		{"before", time.Date(2025, 12, 31, 23, 59, 59, 0, time.UTC)},
+		{"at-start", time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)},
+		{"noon", time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)},
+		{"at-end", time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)},
+		{"after", time.Date(2026, 1, 2, 0, 0, 1, 0, time.UTC)},
+	}
+	for _, entry := range entries {
+		if err := audit.Record(ctx, env.db, audit.Entry{
+			Action: "test.audit.time", ResourceType: "test_range", ResourceID: entry.id,
+			CreatedAt: entry.at, Details: map[string]any{"marker": entry.id},
+		}); err != nil {
+			t.Fatalf("record audit %s: %v", entry.id, err)
+		}
+	}
+	rangeURL := func(from, to string) string {
+		return auditLogsURLWithRange("test.audit.time", "test_range", "", "", from, to, 100, 0)
+	}
+
+	// From is inclusive and To is exclusive; rows are newest first.
+	day := fetchAuditPage(t, env, admin, rangeURL("2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z"))
+	if day.Total != 2 || len(day.Items) != 2 || day.Items[0].ResourceID != "noon" || day.Items[1].ResourceID != "at-start" {
+		t.Fatalf("date range filter wrong: %+v", day)
+	}
+	// Offsets are normalized to the same UTC instants.
+	offsetDay := fetchAuditPage(t, env, admin, rangeURL("2026-01-01T08:00:00+08:00", "2026-01-02T08:00:00+08:00"))
+	if offsetDay.Total != 2 || len(offsetDay.Items) != 2 ||
+		offsetDay.Items[0].ResourceID != "noon" || offsetDay.Items[1].ResourceID != "at-start" {
+		t.Fatalf("offset date range filter wrong: %+v", offsetDay)
+	}
+	// An open-ended From includes the exclusive boundary and later entries.
+	fromOnly := fetchAuditPage(t, env, admin, rangeURL("2026-01-01T12:00:00Z", ""))
+	if fromOnly.Total != 3 || len(fromOnly.Items) != 3 ||
+		fromOnly.Items[0].ResourceID != "after" || fromOnly.Items[2].ResourceID != "noon" {
+		t.Fatalf("from-only filter wrong: %+v", fromOnly)
+	}
+	// An open-ended To excludes the boundary itself and everything after it.
+	toOnly := fetchAuditPage(t, env, admin, rangeURL("", "2026-01-02T00:00:00Z"))
+	if toOnly.Total != 3 || len(toOnly.Items) != 3 ||
+		toOnly.Items[0].ResourceID != "noon" || toOnly.Items[2].ResourceID != "before" {
+		t.Fatalf("to-only filter wrong: %+v", toOnly)
+	}
+	empty := fetchAuditPage(t, env, admin, rangeURL("2026-02-01T00:00:00Z", "2026-02-02T00:00:00Z"))
+	if empty.Total != 0 || len(empty.Items) != 0 {
+		t.Fatalf("empty date range should return no rows: %+v", empty)
 	}
 }

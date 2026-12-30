@@ -87,11 +87,42 @@ export function auditResourceLabel(resourceType: string): string {
 export interface AuditFilterInput {
   action: string
   actor: string
+  from?: string
+  to?: string
+}
+
+function parseLocalDate(value: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (match === null) return null
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const date = new Date(year, month - 1, day, 0, 0, 0, 0)
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return null
+  return date
 }
 
 /**
- * Mirrors the backend filter validation so an obviously malformed action or
- * actor query is caught before it replaces the currently visible list.
+ * Converts inclusive local calendar dates (`YYYY-MM-DD`) into the RFC3339
+ * instants expected by the audit API: [start of from-day, start of the day
+ * after to-day). This keeps the admin's "today" aligned with displayed local
+ * timestamps, including DST days whose local length is not 24 hours.
+ */
+export function auditDateRangeToIso(fromDate: string, toDate: string): { from?: string; to?: string } {
+  const range: { from?: string; to?: string } = {}
+  const from = parseLocalDate(fromDate.trim())
+  if (from !== null) range.from = from.toISOString()
+  const toStart = parseLocalDate(toDate.trim())
+  if (toStart !== null) {
+    const toExclusive = new Date(toStart.getFullYear(), toStart.getMonth(), toStart.getDate() + 1, 0, 0, 0, 0)
+    range.to = toExclusive.toISOString()
+  }
+  return range
+}
+
+/**
+ * Mirrors the backend filter validation so an obviously malformed action,
+ * actor or date-range query is caught before it replaces the visible list.
  */
 export function auditFilterError(input: AuditFilterInput): string {
   const action = input.action.trim().toLowerCase()
@@ -105,6 +136,11 @@ export function auditFilterError(input: AuditFilterInput): string {
   if (/[\u0000-\u001f\u007f]/.test(actor)) {
     return '操作者邮箱筛选不能包含控制字符'
   }
+  const from = (input.from ?? '').trim()
+  const to = (input.to ?? '').trim()
+  if (from !== '' && parseLocalDate(from) === null) return '起始日期格式不正确'
+  if (to !== '' && parseLocalDate(to) === null) return '结束日期格式不正确'
+  if (from !== '' && to !== '' && from > to) return '起始日期不能晚于结束日期'
   return ''
 }
 
