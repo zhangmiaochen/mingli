@@ -29,6 +29,8 @@ export interface RuleListParams {
   module?: string
   status?: string
   query?: string
+  /** Exact rule key: returns every version of one rule family. */
+  ruleKey?: string
   limit: number
   offset: number
 }
@@ -337,6 +339,7 @@ export const rulesApi = {
         module: params.module === undefined || params.module === '' ? undefined : params.module,
         status: params.status === undefined || params.status === '' ? undefined : params.status,
         query: params.query === undefined || params.query.trim() === '' ? undefined : params.query.trim(),
+        ruleKey: params.ruleKey === undefined || params.ruleKey.trim() === '' ? undefined : params.ruleKey.trim(),
         limit: params.limit,
         offset: params.offset,
       },
@@ -351,6 +354,11 @@ export const rulesApi = {
   async rule(id: string): Promise<RuleVersion> {
     const response = await apiFetch<unknown>(`${BASE}/${encodeURIComponent(id)}`)
     return normalizeRule(response)
+  },
+  /** All versions of the requested rule's ruleKey, newest first. */
+  async versions(id: string): Promise<RuleVersion[]> {
+    const response = await apiFetch<unknown>(`${BASE}/${encodeURIComponent(id)}/versions`)
+    return listFrom(response, 'rules', 'versions').items.map(normalizeRule)
   },
   async updateRule(id: string, input: Partial<RuleVersionInput>): Promise<RuleVersion> {
     const response = await apiFetch<unknown>(`${BASE}/${encodeURIComponent(id)}`, {

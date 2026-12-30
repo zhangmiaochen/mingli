@@ -32,6 +32,12 @@ import SlideOver from '../SlideOver.vue'
 import StatePanel from '../StatePanel.vue'
 import StatusBadge from '../StatusBadge.vue'
 import { describeErrorDetails } from '../../lib/apiErrors'
+import { changeValueText, type RecordFieldChangeKind } from '../../lib/recordDiff'
+import {
+  diffRuleVersions,
+  previousRuleVersion,
+  type RuleVersionDiff,
+} from '../../lib/ruleDiff'
 import { formatDateTime } from '../../lib/format'
 import {
   categoryLabel,
@@ -63,6 +69,9 @@ const emit = defineEmits<{
 }>()
 
 const rule = ref<RuleVersion | null>(null)
+const siblings = ref<RuleVersion[]>([])
+const versionsLoading = ref(false)
+const versionsError = ref<ApiError | null>(null)
 const runs = ref<ValidationRun[]>([])
 const lastRun = ref<ValidationRun | null>(null)
 const loading = ref(false)
@@ -139,6 +148,15 @@ const isSelfReviewer = computed(() => {
   )
 })
 const paramsText = computed(() => JSON.stringify(rule.value?.params ?? {}, null, 2))
+const previousVersion = computed<RuleVersion | null>(() =>
+  rule.value === null ? null : previousRuleVersion(rule.value, siblings.value),
+)
+const versionDiff = computed<RuleVersionDiff | null>(() => {
+  const current = rule.value
+  const previous = previousVersion.value
+  if (current === null || previous === null) return null
+  return diffRuleVersions(current, previous)
+})
 const ruleAlgorithm = computed(() => {
   const current = rule.value
   if (current === null) return undefined
@@ -214,8 +232,34 @@ const impactRaw = computed(() =>
     : '',
 )
 
+const DIFF_KIND_LABELS: Record<RecordFieldChangeKind, string> = {
+  added: '新增',
+  removed: '移除',
+  changed: '修改',
+}
+const META_FIELD_LABELS: Record<string, string> = {
+  name: '名称',
+  module: '模块',
+  algorithmVersion: '算法版本',
+  scope: '适用范围',
+  description: '规则说明',
+  dataRefs: '引用数据集',
+  affectedFields: '影响字段',
+}
+
+function diffKindLabel(kind: RecordFieldChangeKind): string {
+  return DIFF_KIND_LABELS[kind]
+}
+
+function metaFieldLabel(field: string): string {
+  return META_FIELD_LABELS[field] ?? field
+}
+
 function resetState(): void {
   rule.value = null
+  siblings.value = []
+  versionsLoading.value = false
+  versionsError.value = null
   runs.value = []
   lastRun.value = null
   loadError.value = null
@@ -255,6 +299,28 @@ async function loadRuns(current: RuleVersion): Promise<void> {
   }
 }
 
+async function loadVersions(current: RuleVersion): Promise<void> {
+  versionsLoading.value = true
+  versionsError.value = null
+  try {
+    const items = await rulesApi.versions(current.id)
+    if (disposed || props.ruleId !== current.id || rule.value?.id !== current.id) return
+    // Trust the exact ruleKey even if a tolerant backend returned extra rows.
+    siblings.value = items.filter((item) => item.ruleKey === current.ruleKey)
+  } catch (caught) {
+    if (disposed || props.ruleId !== current.id || rule.value?.id !== current.id) return
+    const apiError = toApiError(caught)
+    if (apiError.status !== 401) versionsError.value = apiError
+  } finally {
+    if (!disposed && props.ruleId === current.id) versionsLoading.value = false
+  }
+}
+
+function retryVersions(): void {
+  const current = rule.value
+  if (current !== null && !versionsLoading.value) void loadVersions(current)
+}
+
 async function loadRule(): Promise<void> {
   const id = props.ruleId
   if (id === null || id === '') return
@@ -264,6 +330,9 @@ async function loadRule(): Promise<void> {
     const current = await rulesApi.rule(id)
     if (disposed) return
     rule.value = current
+    // Sibling versions load in the background so a slow history request never
+    // blocks viewing, validating or approving the current version.
+    void loadVersions(current)
     if (current.status === 'in_review') await loadRuns(current)
   } catch (caught) {
     if (disposed) return
@@ -574,6 +643,96 @@ onBeforeUnmount(() => {
         <p v-if="paramsNotConsumed" class="section-note section-note--warning" data-testid="rule-params-not-consumed">
           当前 R1 引擎尚未读取上述参数：发布或回滚本版本的参数不会改变现有计算行为。本版本目前仅作为受治理的规则元数据；R2 引擎完成参数级验证与消费后才会生效。
         </p>
+      </section>
+
+      <section class="detail-section" data-testid="rule-version-diff">
+        <div class="section-head">
+          <h3>与上一版本对比</h3>
+          <span v-if="versionsLoading" class="version-diff-status" data-testid="rule-version-diff-loading">加载历史版本…</span>
+        </div>
+        <div
+          v-if="versionsError !== null"
+          class="alert alert--warning"
+          role="status"
+          data-testid="rule-version-diff-error"
+        >
+          <CircleAlert :size="16" aria-hidden="true" />
+          <div class="alert__body">
+            <p class="alert__title">历史版本加载失败：{{ versionsError.message }}</p>
+            <p>不影响当前版本的查看、验证与审批；可重试加载对比。</p>
+          </div>
+          <button
+            type="button"
+            class="btn btn--secondary btn--sm"
+            data-testid="rule-version-diff-retry"
+            @click="retryVersions"
+          >
+            重试
+          </button>
+        </div>
+        <template v-else-if="!versionsLoading">
+          <p
+            v-if="previousVersion === null || versionDiff === null"
+            class="section-note"
+            data-testid="rule-version-diff-none"
+          >
+            该 ruleKey 没有更早的语义版本可对比（当前版本为该规则键的首个版本）。
+          </p>
+          <template v-else>
+            <p class="section-note" data-testid="rule-version-diff-previous">
+              对比基准：上一版本 v{{ previousVersion.version }}（{{ ruleStatusMeta(previousVersion.status).label }}）；按同 ruleKey 的语义版本选取，仅比较参数与治理字段，不改变任何版本内容。
+            </p>
+            <p
+              v-if="versionDiff.paramChanges.length === 0 && versionDiff.metaChanges.length === 0"
+              class="section-note"
+              data-testid="rule-version-diff-same"
+            >
+              参数与治理字段与上一版本相同。
+            </p>
+            <template v-else>
+              <div class="rule-diff-group" data-testid="rule-param-diff">
+                <h4>参数变化 <span class="rule-diff-count">{{ versionDiff.paramChanges.length }}</span></h4>
+                <p v-if="versionDiff.paramChanges.length === 0" class="section-note">参数与上一版本相同。</p>
+                <ul v-else class="rule-diff-list">
+                  <li v-for="change in versionDiff.paramChanges" :key="change.field" class="rule-diff-item">
+                    <span class="rule-diff-kind" :class="`rule-diff-kind--${change.kind}`">{{ diffKindLabel(change.kind) }}</span>
+                    <code class="rule-diff-code">{{ change.field }}</code>
+                    <span class="rule-diff-values">
+                      <template v-if="change.kind !== 'added'">
+                        <code class="rule-diff-before">{{ changeValueText(change, 'before') }}</code>
+                      </template>
+                      <template v-if="change.kind === 'changed'"> → </template>
+                      <template v-if="change.kind !== 'removed'">
+                        <code class="rule-diff-after">{{ changeValueText(change, 'after') }}</code>
+                      </template>
+                    </span>
+                  </li>
+                </ul>
+              </div>
+              <div class="rule-diff-group" data-testid="rule-meta-diff">
+                <h4>治理字段变化 <span class="rule-diff-count">{{ versionDiff.metaChanges.length }}</span></h4>
+                <p v-if="versionDiff.metaChanges.length === 0" class="section-note">
+                  名称、模块、算法版本、适用范围、规则说明、引用数据集与影响字段均与上一版本相同。
+                </p>
+                <ul v-else class="rule-diff-list">
+                  <li v-for="change in versionDiff.metaChanges" :key="change.field" class="rule-diff-item">
+                    <span class="rule-diff-kind" :class="`rule-diff-kind--${change.kind}`">{{ diffKindLabel(change.kind) }}</span>
+                    <span class="rule-diff-field">{{ metaFieldLabel(change.field) }}</span>
+                    <span class="rule-diff-values">
+                      <template v-if="change.kind !== 'added'">
+                        <code class="rule-diff-before">{{ changeValueText(change, 'before') }}</code>
+                      </template>
+                      <template v-if="change.kind === 'changed'"> → </template>
+                      <template v-if="change.kind !== 'removed'">
+                        <code class="rule-diff-after">{{ changeValueText(change, 'after') }}</code>
+                      </template>
+                    </span>
+                  </li>
+                </ul>
+              </div>
+            </template>
+          </template>
+        </template>
       </section>
 
       <section class="detail-section">
@@ -1524,6 +1683,113 @@ onBeforeUnmount(() => {
   background: #f8fafb;
   border: 1px dashed #d5dee5;
   border-radius: 5px;
+}
+
+.version-diff-status {
+  color: #7a8c9c;
+  font-size: 11px;
+}
+
+.rule-diff-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: #f8fafb;
+  border: 1px solid #e6edf2;
+  border-radius: 6px;
+}
+
+.rule-diff-group h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: #43586b;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.rule-diff-count {
+  padding: 1px 5px;
+  color: #4f6679;
+  font-size: 10px;
+  font-weight: 600;
+  background: #eef3f7;
+  border-radius: 999px;
+}
+
+.rule-diff-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rule-diff-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 7px;
+  margin: 0;
+  color: #4e6274;
+  font-size: 11.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.rule-diff-kind {
+  padding: 1px 7px;
+  color: #2f5c70;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: #eef4f8;
+  border-radius: 999px;
+}
+
+.rule-diff-kind--added {
+  color: #1c684a;
+  background: #eaf7f0;
+}
+
+.rule-diff-kind--removed {
+  color: #a13a3a;
+  background: #fdf0ef;
+}
+
+.rule-diff-kind--changed {
+  color: #8a6216;
+  background: #fdf6e7;
+}
+
+.rule-diff-code {
+  padding: 1px 4px;
+  color: #20364b;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  background: #f2f5f8;
+  border-radius: 3px;
+}
+
+.rule-diff-field {
+  color: #2f5c70;
+  font-weight: 600;
+}
+
+.rule-diff-before {
+  color: #a13a3a;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  word-break: break-word;
+}
+
+.rule-diff-after {
+  color: #1c684a;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  word-break: break-word;
 }
 
 @media (max-width: 640px) {

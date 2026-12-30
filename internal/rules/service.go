@@ -351,8 +351,11 @@ type ListFilter struct {
 	Module string
 	Status string
 	Query  string
-	Limit  int
-	Offset int
+	// RuleKey restricts the list to one rule key (all versions of a rule
+	// family), used for version comparison and exact lookups.
+	RuleKey string
+	Limit   int
+	Offset  int
 }
 
 type ruleFields struct {
@@ -686,6 +689,13 @@ func (s *Service) ListRules(ctx context.Context, filter ListFilter) ([]RuleVersi
 		}
 		where = append(where, "status = ?")
 		args = append(args, status)
+	}
+	if ruleKey := strings.ToLower(strings.TrimSpace(filter.RuleKey)); ruleKey != "" {
+		if err := validateRuleKey(ruleKey); err != nil {
+			return nil, 0, err
+		}
+		where = append(where, "rule_key = ?")
+		args = append(args, ruleKey)
 	}
 	if query := strings.ToLower(strings.TrimSpace(filter.Query)); query != "" {
 		if utf8.RuneCountInString(query) > maxListQueryRunes {

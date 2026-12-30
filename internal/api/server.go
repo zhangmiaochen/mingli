@@ -155,6 +155,7 @@ func NewHandler(deps Dependencies) http.Handler {
 			r.With(h.requirePermission(identity.PermRulesManage), h.requireCSRF).Post("/admin/rules", h.createRuleVersion)
 			r.With(h.requirePermission(identity.PermRulesManage), h.requireCSRF).Post("/admin/rules/validations/run", h.runValidation)
 			r.With(h.requirePermission(identity.PermRulesRead)).Get("/admin/rules/{id}", h.getRuleVersion)
+			r.With(h.requirePermission(identity.PermRulesRead)).Get("/admin/rules/{id}/versions", h.listRuleVersionSiblings)
 			r.With(h.requirePermission(identity.PermRulesRead)).Get("/admin/rules/{id}/impact", h.ruleVersionImpact)
 			r.With(h.requirePermission(identity.PermRulesManage), h.requireCSRF).Patch("/admin/rules/{id}", h.updateRuleVersion)
 			r.With(h.requirePermission(identity.PermRulesManage), h.requireCSRF).Post("/admin/rules/{id}/submit", h.submitRuleVersion)

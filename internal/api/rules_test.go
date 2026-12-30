@@ -584,6 +584,69 @@ func TestRulesCreateValidationAndEdit(t *testing.T) {
 	expectError(t, status, raw, http.StatusConflict, "conflict")
 }
 
+func TestRulesListByRuleKeyAndVersionSiblings(t *testing.T) {
+	env := newTestEnv(t)
+	root, rootCSRF := env.adminLogin()
+	v100 := rulesCreate(t, env, root, rootCSRF, rulesSampleBody("1.0.0", "版本列表规则 1.0.0", map[string]any{"coefficient": 3}))
+	v101 := rulesCreate(t, env, root, rootCSRF, rulesSampleBody("1.0.1", "版本列表规则 1.0.1", map[string]any{"coefficient": 4}))
+	calendar := rulesCreate(t, env, root, rootCSRF, rulesCalendarBody("1.0.0"))
+
+	// ruleKey is an exact filter and combines with the other list filters.
+	status, raw := env.do(root, http.MethodGet, "/api/v1/admin/rules?ruleKey=sample.formula&limit=10", nil, "", nil)
+	if status != http.StatusOK {
+		t.Fatalf("ruleKey list: %d %s", status, raw)
+	}
+	byKey := decode[rulePage](t, raw)
+	if byKey.Total != 2 || len(byKey.Items) != 2 {
+		t.Fatalf("ruleKey list wrong: %s", raw)
+	}
+	seen := map[string]bool{}
+	for _, item := range byKey.Items {
+		if item.RuleKey != "sample.formula" {
+			t.Fatalf("ruleKey list returned %q", item.RuleKey)
+		}
+		seen[item.ID] = true
+	}
+	if !seen[v100.ID] || !seen[v101.ID] {
+		t.Fatalf("ruleKey list missing a sample.formula version: %s", raw)
+	}
+	status, raw = env.do(root, http.MethodGet, "/api/v1/admin/rules?ruleKey=calendar.baseline&limit=10", nil, "", nil)
+	if page := decode[rulePage](t, raw); status != http.StatusOK || page.Total != 1 || len(page.Items) != 1 || page.Items[0].ID != calendar.ID {
+		t.Fatalf("ruleKey calendar list wrong: %d %s", status, raw)
+	}
+	status, raw = env.do(root, http.MethodGet, "/api/v1/admin/rules?ruleKey=sample.formula&query=1.0.1&limit=10", nil, "", nil)
+	if page := decode[rulePage](t, raw); status != http.StatusOK || page.Total != 1 || len(page.Items) != 1 || page.Items[0].ID != v101.ID {
+		t.Fatalf("ruleKey combined with query wrong: %d %s", status, raw)
+	}
+	status, raw = env.do(root, http.MethodGet, "/api/v1/admin/rules?ruleKey=Bad%20Key", nil, "", nil)
+	expectError(t, status, raw, http.StatusUnprocessableEntity, "validation_failed")
+
+	// The sibling endpoint returns every version of the requested rule's key,
+	// including versions that are not in the current page, and nothing else.
+	status, raw = env.do(root, http.MethodGet, "/api/v1/admin/rules/"+v100.ID+"/versions", nil, "", nil)
+	if status != http.StatusOK {
+		t.Fatalf("rule siblings: %d %s", status, raw)
+	}
+	siblings := decode[rulePage](t, raw)
+	if siblings.Total != 2 || len(siblings.Items) != 2 {
+		t.Fatalf("rule siblings wrong: %s", raw)
+	}
+	siblingIDs := map[string]bool{}
+	for _, item := range siblings.Items {
+		if item.RuleKey != "sample.formula" {
+			t.Fatalf("rule siblings returned %q", item.RuleKey)
+		}
+		siblingIDs[item.ID] = true
+	}
+	if !siblingIDs[v100.ID] || !siblingIDs[v101.ID] || siblingIDs[calendar.ID] {
+		t.Fatalf("rule siblings mismatch: %s", raw)
+	}
+	status, raw = env.do(root, http.MethodGet, "/api/v1/admin/rules/does-not-exist/versions", nil, "", nil)
+	expectError(t, status, raw, http.StatusNotFound, "not_found")
+	status, raw = env.do(newClient(t), http.MethodGet, "/api/v1/admin/rules/"+v100.ID+"/versions", nil, "", nil)
+	expectError(t, status, raw, http.StatusUnauthorized, "unauthenticated")
+}
+
 func TestRulesSelfReviewAndPublishGate(t *testing.T) {
 	env := newTestEnv(t)
 	root, rootCSRF := env.adminLogin()

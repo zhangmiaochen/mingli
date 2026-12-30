@@ -80,7 +80,7 @@ apps/admin/
 
 ```bash
 pnpm --filter @mingli/admin typecheck   # vue-tsc -b
-pnpm --filter @mingli/admin test        # vitest run，14 个文件 / 164 个用例
+pnpm --filter @mingli/admin test        # vitest run，14 个文件 / 168 个用例
 pnpm --filter @mingli/admin build       # vue-tsc -b && vite build
 ```
 
@@ -91,7 +91,7 @@ pnpm --filter @mingli/admin build       # vue-tsc -b && vite build
 - **任务状态与提交**（`tasks.spec.ts`、`TasksPage.spec.ts`）：5 种状态标签/tone、未知状态兜底、1–500 字（含 Unicode 码点与去空白）、幂等键、错误提示、4 秒轮询与卸载清理、403 空态、echo 提交/成功展示/列表刷新、超长校验、只读权限隐藏表单。
 - **用户表单**（`userForm.spec.ts`）：邮箱、显示名、密码 12 字符 / 72 字节 / 字母数字 / 不含邮箱账号部分（含 4 字符以下豁免与 72 字节边界）、角色必选、payload 规范化、409 `last_super_admin` 与 422 提示。
 - **审计映射与筛选**（`audit.spec.ts`、`AuditPage.spec.ts`）：34 个 R0/R1 动作中文映射、13 类资源标签、未知动作兜底、成功/失败结果、details 折叠格式化；动作/操作者/请求编号/日期范围输入校验（请求编号允许大小写并统一小写、拒绝空格/通配符/超 64 字符）、本地自然日到 UTC 边界的换算、筛选条件（含 `requestId`）传递给查询与分页、请求编号进入筛选摘要并在重置时清空、非法输入保留旧列表、422 错误可清除筛选重试。**审计导出**：`buildAuditExportUrl` 序列化已应用筛选（动作/资源/结果/操作者/请求编号/起止时间），组件测试断言导出通过同源下载触发、使用已应用筛选（URL 携带 requestId）、空结果时按钮禁用且不触发下载；请求编号精确/大小写不敏感/多动作请求/组合/导出同步、5000 上限、空/超限/非法 422、公式注入前缀与 `audit.exported` 由 Go API 测试覆盖，运行栈实时验证了按 requestId 过滤导出 3 行。
-- **规则与验证**（`RulesPage.spec.ts`）：列表/详情、审批门禁、验证运行、影响分析、退役/回滚、验证中心运行；当算法能力标记 `parametersConsumed=false` 时在规则列表、参数区和验证中心显示 R1 计算边界提示，标记为 `true` 时隐藏提示。浏览器 E2E 覆盖停用已发布版本（备注必填）与基于已停用版本起草回滚草稿（备注必填、参数复制、草稿未自动发布）。
+- **规则与验证**（`RulesPage.spec.ts`，12 例）：列表/详情、审批门禁、验证运行、影响分析、退役/回滚、验证中心运行；当算法能力标记 `parametersConsumed=false` 时在规则列表、参数区和验证中心显示 R1 计算边界提示，标记为 `true` 时隐藏提示。**版本对比**：`ruleDiff` 按语义版本选取同 ruleKey 的上一版本，参数按结构比较（对象键序不敏感、数组顺序敏感），治理字段比较名称/模块/算法版本/适用范围/说明/引用数据集/影响字段，排除版本号、状态、生命周期时间与变更备注；详情抽屉在参数区下方显示“与上一版本对比”、新增/移除/修改标签及前后值；历史加载失败只显示警告并可重试，不阻塞当前版本的查看/审批；组件测试覆盖差异渲染、无更早版本、加载失败与重试，`versions(id)` 精确调用。浏览器 E2E 覆盖 1.0.4 对 1.0.1 的差异（`multiplier` 新增、`formula`/`note` 移除、治理字段变化）与 1.0.5 回滚草稿对 1.0.4 无参数/治理字段变化，并覆盖停用已发布版本（备注必填）与基于已停用版本起草回滚草稿（备注必填、参数复制、草稿未自动发布）。
 - **基础资料影响分析**（`DataPage.spec.ts`、`dataApi.spec.ts`）：数据集影响接口归一化规则引用/模块/字段/历史边界；资料记录页按当前数据集展示“变更前影响分析”、`自动重算：否`、规则引用或空态、R1 历史结果引用不可统计；切换数据集刷新，影响加载失败不阻塞记录查看；导入预览响应中的 `dataImpact` 在确认写入前显示“变更前规则影响”；导入成功后选择新文件或回滚当前批次会清除旧的成功卡片；首次预览的过期判定不受服务端 `mapping` 键序影响。
 - **数据变更联动**（`DataPage.spec.ts`）：记录创建与导入应用后同时重载数据集与来源，来源表“引用 N 条记录”随最新数据刷新；来源表单授权门禁、编码不可变与记录停用/启用操作由组件测试与浏览器 E2E 共同覆盖。
 - **导入模板**（`DataPage.spec.ts`、`dataApi.spec.ts`）：导入面板按当前数据集通过同源 GET 下载 CSV/XLSX 模板（仅表头与字段说明，不预置数据），只读账号不显示模板入口；浏览器 E2E 校验下载内容，并验证未填写的空模板被后端以 `422 empty_file` 拒绝。
@@ -104,7 +104,7 @@ pnpm --filter @mingli/admin build       # vue-tsc -b && vite build
 
 `e2e/e2e_smoke.py` 使用本机 Python Playwright 驱动无头 Chromium，对真实 API + worker + Vite 做 34 项检查并截图。它**不属于** `pnpm test`，也不在 `package.json` 中新增依赖。
 
-R1 浏览器验收脚本（`r1_admin_e2e.py`、`r1_record_form_e2e.py`、`r1_record_review_e2e.py`）与用户端 `apps/web/e2e/r1_ui_e2e.py` 已接入 GitHub Actions 的 `compose-smoke` 作业；主流程 37 步，含导入模板下载/空模板拒绝、浏览器内上传 CSV→预览（校验与 `dataImpact`）→错误行拦截/勾选跳过/忽略映射→重新预览→确认导入→批次详情回滚、预览错误行报告与批次跳过行报告下载（CSV，核对错误条数、行号、记录键与字段）、JSON/XLSX 上传预览（仅预览不写库）、CSV/JSON/XLSX 导出下载、来源引用计数刷新、来源授权门禁/创建/编辑、记录停用/启用与版本差异、记录审核驳回后重新提交、规则停用与基于已停用版本起草回滚草稿、审计请求编号精确筛选（首行编号大写输入命中 1/47、逐行 requestId 一致、重置恢复）、审计 CSV 导出（未筛选 47 行与页面总数一致、11 列表头），截图 25 张；详见 [管理端 R1 验证记录](docs/r1-verification.md)。脚本生成合成 XLSX 需要 Python `openpyxl`（CI 固定 `openpyxl==3.1.5`）。
+R1 浏览器验收脚本（`r1_admin_e2e.py`、`r1_record_form_e2e.py`、`r1_record_review_e2e.py`）与用户端 `apps/web/e2e/r1_ui_e2e.py` 已接入 GitHub Actions 的 `compose-smoke` 作业；主流程 38 步，含导入模板下载/空模板拒绝、浏览器内上传 CSV→预览（校验与 `dataImpact`）→错误行拦截/勾选跳过/忽略映射→重新预览→确认导入→批次详情回滚、预览错误行报告与批次跳过行报告下载（CSV，核对错误条数、行号、记录键与字段）、JSON/XLSX 上传预览（仅预览不写库）、CSV/JSON/XLSX 导出下载、来源引用计数刷新、来源授权门禁/创建/编辑、记录停用/启用与版本差异、记录审核驳回后重新提交、规则版本差异对比（1.0.4 对 1.0.1 参数与治理字段、1.0.5 对 1.0.4 无变化）、规则停用与基于已停用版本起草回滚草稿、审计请求编号精确筛选（首行编号大写输入命中 1/47、逐行 requestId 一致、重置恢复）、审计 CSV 导出（未筛选 47 行与页面总数一致、11 列表头），截图 26 张；详见 [管理端 R1 验证记录](docs/r1-verification.md)。脚本生成合成 XLSX 需要 Python `openpyxl`（CI 固定 `openpyxl==3.1.5`）。
 
 ```bash
 # 1) 启动 API（示例）

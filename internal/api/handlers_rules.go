@@ -127,13 +127,42 @@ func (h *handler) listRuleVersions(w http.ResponseWriter, r *http.Request) {
 	}
 	items, total, err := h.rules.ListRules(r.Context(), rules.ListFilter{
 		Module: r.URL.Query().Get("module"), Status: r.URL.Query().Get("status"),
-		Query: r.URL.Query().Get("query"), Limit: limit, Offset: offset,
+		Query: r.URL.Query().Get("query"), RuleKey: r.URL.Query().Get("ruleKey"), Limit: limit, Offset: offset,
 	})
 	if err != nil {
 		h.writeRulesError(w, r, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, pageResponse[rules.RuleVersion]{Items: items, Total: total})
+}
+
+// listRuleVersionSiblings returns every version sharing the rule key of the
+// requested version, newest first. The rule detail drawer uses it to compare
+// the displayed version with the preceding semantic version without guessing
+// from a paginated list. Pages of 100 are stitched until the reported total is
+// reached, so no version is omitted for long-lived rule keys.
+func (h *handler) listRuleVersionSiblings(w http.ResponseWriter, r *http.Request) {
+	current, err := h.rules.GetRule(r.Context(), routeParam(r, "id"))
+	if err != nil {
+		h.writeRulesError(w, r, err)
+		return
+	}
+	const pageSize = 100
+	items := make([]rules.RuleVersion, 0, 4)
+	for offset := 0; ; offset += pageSize {
+		page, total, err := h.rules.ListRules(r.Context(), rules.ListFilter{
+			RuleKey: current.RuleKey, Limit: pageSize, Offset: offset,
+		})
+		if err != nil {
+			h.writeRulesError(w, r, err)
+			return
+		}
+		items = append(items, page...)
+		if len(page) == 0 || len(items) >= total {
+			break
+		}
+	}
+	httpx.WriteJSON(w, http.StatusOK, pageResponse[rules.RuleVersion]{Items: items, Total: len(items)})
 }
 
 func (h *handler) createRuleVersion(w http.ResponseWriter, r *http.Request) {

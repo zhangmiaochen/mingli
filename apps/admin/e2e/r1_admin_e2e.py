@@ -905,6 +905,23 @@ def main():
         page.wait_for_selector('[data-testid="rule-detail"]', timeout=15000)
         page.wait_for_selector('[data-testid="rule-submit"]', timeout=10000)
         expect(page.locator('[data-testid="rule-params-not-consumed"]')).to_contain_text("尚未读取上述参数")
+        # The drawer compares the displayed version with its preceding semantic
+        # version within the same ruleKey (1.0.4 vs the seeded 1.0.1 draft).
+        page.wait_for_selector('[data-testid="rule-version-diff-previous"]', timeout=15000)
+        assert "上一版本 v1.0.1" in page.locator('[data-testid="rule-version-diff-previous"]').inner_text()
+        param_diff_text = page.locator('[data-testid="rule-param-diff"]').inner_text()
+        assert "multiplier" in param_diff_text and "新增" in param_diff_text, param_diff_text
+        assert "formula" in param_diff_text and "移除" in param_diff_text, param_diff_text
+        meta_diff_text = page.locator('[data-testid="rule-meta-diff"]').inner_text()
+        assert "名称" in meta_diff_text and "引用数据集" in meta_diff_text, meta_diff_text
+        expect(page.locator(".toast")).to_have_count(0, timeout=12000)
+        page.locator('[data-testid="rule-version-diff"]').scroll_into_view_if_needed()
+        page.wait_for_timeout(250)
+        shot(page, "admin-ui-real-26-rule-version-diff.png")
+        note(
+            "rule version diff shown",
+            "1.0.4 vs previous 1.0.1: multiplier added, formula/note removed, governance fields changed",
+        )
         page.click('[data-testid="rule-submit"]')
         page.wait_for_selector('[data-testid="rule-run-validation"]', timeout=15000)
         note("draft submitted", "status in_review")
@@ -1005,6 +1022,11 @@ def main():
 
         new_draft_row.get_by_role("button", name="查看").click()
         page.wait_for_selector('[data-testid="rule-detail"]', timeout=15000)
+        page.wait_for_selector('[data-testid="rule-version-diff-previous"]', timeout=15000)
+        assert "上一版本 v1.0.4" in page.locator('[data-testid="rule-version-diff-previous"]').inner_text()
+        expect(page.locator('[data-testid="rule-version-diff-same"]')).to_contain_text(
+            "参数与治理字段与上一版本相同", timeout=10000
+        )
         params_text = page.locator('[data-testid="rule-params-view"]').inner_text()
         assert "multiplier" in params_text and "4" in params_text, params_text[:200]
         expect(page.locator('[data-testid="rule-detail"]')).to_contain_text("草稿", timeout=10000)

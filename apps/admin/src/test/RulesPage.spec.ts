@@ -19,6 +19,7 @@ vi.mock('../api/rules', () => ({
     rules: vi.fn(),
     createRule: vi.fn(),
     rule: vi.fn(),
+    versions: vi.fn(),
     updateRule: vi.fn(),
     submitRule: vi.fn(),
     reviewRule: vi.fn(),
@@ -33,6 +34,7 @@ vi.mock('../api/rules', () => ({
 
 import { ApiError } from '../api/client'
 import { rulesApi } from '../api/rules'
+import { compareRuleSemver, diffRuleVersions, previousRuleVersion } from '../lib/ruleDiff'
 import RulesPage from '../pages/RulesPage.vue'
 import { authState } from '../stores/auth'
 import { toasts } from '../stores/toast'
@@ -260,6 +262,7 @@ beforeEach(() => {
   resetMocks()
   vi.mocked(rulesApi.algorithms).mockResolvedValue(algorithms)
   vi.mocked(rulesApi.rules).mockResolvedValue({ items: [ruleDraft], total: 1 })
+  vi.mocked(rulesApi.versions).mockResolvedValue([ruleDraft])
   vi.mocked(rulesApi.validations).mockResolvedValue(validationCategories)
   vi.mocked(rulesApi.validationRuns).mockResolvedValue({ items: [], total: 0 })
 })
@@ -383,6 +386,122 @@ describe('RulesPage · list, detail & impact', () => {
     expect(rulesApi.rules).not.toHaveBeenCalled()
 
     wrapper.unmount()
+  })
+})
+
+describe('RulesPage · version comparison', () => {
+  it('orders semantic versions and selects the previous version of the same rule key', () => {
+    expect(compareRuleSemver('1.0.0', '1.0.1')).toBeLessThan(0)
+    expect(compareRuleSemver('1.0.9', '1.1.0')).toBeLessThan(0)
+    expect(compareRuleSemver('2.0.0', '1.9.9')).toBeGreaterThan(0)
+    expect(compareRuleSemver('1.0.4', '1.0.4')).toBe(0)
+    expect(previousRuleVersion(ruleDraft, [ruleDraft, ruleInReview])).toBeNull()
+    expect(previousRuleVersion(ruleInReview, [ruleInReview, ruleDraft])?.id).toBe('rule-draft-1')
+    const otherKey: RuleVersion = { ...ruleDraft, id: 'rule-other-key', ruleKey: 'other.formula', version: '1.0.2' }
+    expect(previousRuleVersion(rulePublished, [ruleDraft, otherKey, ruleInReview, rulePublished])?.id).toBe('rule-in-review')
+  })
+
+  it('diffs parameters structurally and reports only governance metadata changes', () => {
+    const previous: RuleVersion = {
+      ...ruleDraft,
+      id: 'rule-previous',
+      version: '1.0.0',
+      name: '旧版规则',
+      params: { multiplier: 1, legacy: { b: 2, a: 1 } },
+      affectedFields: ['result'],
+      status: 'retired',
+      changeNote: '旧版本备注',
+    }
+    const current: RuleVersion = {
+      ...ruleDraft,
+      params: { multiplier: 2, legacy: { a: 1, b: 2 } },
+      changeNote: '新版本备注',
+    }
+    const diff = diffRuleVersions(current, previous)
+    expect(diff.paramChanges).toContainEqual({ field: 'multiplier', kind: 'changed', before: 1, after: 2 })
+    // Nested object key order is not a semantic parameter change.
+    expect(diff.paramChanges.some((change) => change.field === 'legacy')).toBe(false)
+    expect(diff.metaChanges).toContainEqual({
+      field: 'name',
+      kind: 'changed',
+      before: '旧版规则',
+      after: '工程验证样例公式',
+    })
+    expect(diff.metaChanges).toContainEqual({
+      field: 'affectedFields',
+      kind: 'changed',
+      before: ['result'],
+      after: ['sample.result'],
+    })
+    expect(
+      diff.metaChanges.some((change) => ['version', 'status', 'changeNote'].includes(change.field)),
+    ).toBe(false)
+    const same = diffRuleVersions(ruleDraft, {
+      ...ruleDraft,
+      id: 'rule-same',
+      version: '1.0.0',
+      status: 'retired',
+      changeNote: '仅备注不同',
+    })
+    expect(same.paramChanges).toEqual([])
+    expect(same.metaChanges).toEqual([])
+  })
+
+  it('shows parameter and governance changes against the previous semantic version', async () => {
+    const previous: RuleVersion = {
+      ...ruleDraft,
+      id: 'rule-previous',
+      version: '1.0.0',
+      name: '旧版规则',
+      params: { multiplier: 1, legacy: true },
+      affectedFields: ['result'],
+      status: 'retired',
+    }
+    vi.mocked(rulesApi.rules).mockResolvedValue({ items: [ruleInReview], total: 1 })
+    vi.mocked(rulesApi.rule).mockResolvedValue(ruleInReview)
+    vi.mocked(rulesApi.versions).mockResolvedValue([previous, ruleInReview])
+
+    const wrapper = mountPage()
+    await settle()
+    await wrapper.get('[data-testid="rule-detail-rule-in-review"]').trigger('click')
+    await settle()
+
+    expect(rulesApi.versions).toHaveBeenCalledWith('rule-in-review')
+    expect(wrapper.get('[data-testid="rule-version-diff-previous"]').text()).toContain('上一版本 v1.0.0')
+    const paramDiff = wrapper.get('[data-testid="rule-param-diff"]').text()
+    expect(paramDiff).toContain('multiplier')
+    expect(paramDiff).toContain('修改')
+    expect(paramDiff).toContain('legacy')
+    expect(paramDiff).toContain('移除')
+    const metaDiff = wrapper.get('[data-testid="rule-meta-diff"]').text()
+    expect(metaDiff).toContain('名称')
+    expect(metaDiff).toContain('旧版规则')
+    expect(metaDiff).toContain('影响字段')
+  })
+
+  it('keeps the rule usable when version history fails and retries the comparison', async () => {
+    vi.mocked(rulesApi.rules).mockResolvedValue({ items: [ruleInReview], total: 1 })
+    vi.mocked(rulesApi.rule).mockResolvedValue(ruleInReview)
+    vi.mocked(rulesApi.versions)
+      .mockRejectedValueOnce(
+        new ApiError({ status: 500, code: 'internal_error', message: '历史版本加载失败（测试）', requestId: 'req-diff' }),
+      )
+      .mockResolvedValueOnce([ruleDraft, ruleInReview])
+
+    const wrapper = mountPage()
+    await settle()
+    await wrapper.get('[data-testid="rule-detail-rule-in-review"]').trigger('click')
+    await settle()
+
+    expect(wrapper.get('[data-testid="rule-version-diff-error"]').text()).toContain('历史版本加载失败（测试）')
+    expect(wrapper.get('[data-testid="rule-params-view"]').text()).toContain('multiplier')
+    expect(wrapper.find('[data-testid="rule-version-diff-previous"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="rule-version-diff-retry"]').trigger('click')
+    await settle()
+    expect(rulesApi.versions).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[data-testid="rule-version-diff-previous"]').text()).toContain('上一版本 v1.0.1')
+    expect(wrapper.find('[data-testid="rule-version-diff-error"]').exists()).toBe(false)
   })
 })
 
