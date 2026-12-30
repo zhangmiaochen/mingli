@@ -117,6 +117,16 @@ type Profile struct {
 	CurrentBirth   BirthInfo `json:"currentBirth"`
 }
 
+// ProfileExport is the owner-scoped, decrypted export view of one profile:
+// every immutable birth version (including calendar snapshots) and the shares
+// the owner has granted. Profiles merely shared *with* the exporting user are
+// never included.
+type ProfileExport struct {
+	Profile    Profile     `json:"profile"`
+	BirthInfos []BirthInfo `json:"birthInfos"`
+	Shares     []Share     `json:"shares"`
+}
+
 type Share struct {
 	GranteeUserID string    `db:"grantee_user_id" json:"granteeUserId"`
 	Email         string    `db:"email" json:"email"`
@@ -257,6 +267,38 @@ func (s *Service) List(ctx context.Context, userID string) ([]Profile, error) {
 		result = append(result, item)
 	}
 	return result, nil
+}
+
+// ExportOwned returns the complete exportable data for profiles owned by
+// userID. Shared-in profiles are filtered out even though List can see them,
+// and every nested read is re-authorized through the normal service methods.
+func (s *Service) ExportOwned(ctx context.Context, userID string) ([]ProfileExport, error) {
+	if err := s.requireBox(); err != nil {
+		return nil, err
+	}
+	profiles, err := s.List(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	exports := make([]ProfileExport, 0, len(profiles))
+	for _, profile := range profiles {
+		if profile.Access != AccessOwner {
+			continue
+		}
+		births, err := s.ListBirthInfos(ctx, userID, profile.ID)
+		if err != nil {
+			return nil, err
+		}
+		shares, err := s.ListShares(ctx, userID, profile.ID)
+		if err != nil {
+			return nil, err
+		}
+		if shares == nil {
+			shares = []Share{}
+		}
+		exports = append(exports, ProfileExport{Profile: profile, BirthInfos: births, Shares: shares})
+	}
+	return exports, nil
 }
 
 func (s *Service) Get(ctx context.Context, userID, profileID string) (Profile, error) {

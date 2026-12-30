@@ -146,6 +146,28 @@ func (s *Service) List(ctx context.Context, userID string, limit, offset int) ([
 	return items, total, nil
 }
 
+// ExportAllForUser returns every immutable technical-sample record owned by
+// userID, oldest first. It intentionally has no pagination limit because the
+// account data export must be complete; R1 volumes are small and the caller
+// streams the result as a single JSON download.
+func (s *Service) ExportAllForUser(ctx context.Context, userID string) ([]Calculation, error) {
+	query := s.db.Rebind(`SELECT id, user_id, input_json, output_json, algorithm_version, rule_version, created_at
+		FROM sample_calculations WHERE user_id = ? ORDER BY created_at ASC, id ASC`)
+	var rows []record
+	if err := s.db.SelectContext(ctx, &rows, query, userID); err != nil {
+		return nil, fmt.Errorf("list sample calculations for export: %w", err)
+	}
+	items := make([]Calculation, 0, len(rows))
+	for _, row := range rows {
+		item, err := decodeRecord(row)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, nil
+}
+
 func decodeRecord(row record) (Calculation, error) {
 	var input core.Input
 	var output core.Output

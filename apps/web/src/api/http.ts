@@ -49,6 +49,11 @@ export interface RequestOptions {
   timeoutMs?: number
 }
 
+export interface DownloadedFile {
+  blob: Blob
+  filename: string
+}
+
 type UnauthorizedHandler = () => void
 
 let unauthorizedHandler: UnauthorizedHandler | null = null
@@ -235,6 +240,106 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       })
     }
     return payload as T
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+function filenameFromDisposition(header: string | null, fallback: string): string {
+  if (header === null) return fallback
+  const match = /filename\s*=\s*"?([^";]+)"?/i.exec(header)
+  if (match === null) return fallback
+  let name = (match[1] ?? '').trim()
+  try {
+    name = decodeURIComponent(name)
+  } catch {
+    return fallback
+  }
+  if (name === '' || name.includes('/') || name.includes('\\') || name.includes('..')) return fallback
+  return name
+}
+
+/**
+ * GETs a same-origin attachment with cookies and returns its blob plus the
+ * server-provided filename. Error envelopes follow the same ApiError and
+ * 401-session rules as apiRequest. Used for user data exports.
+ */
+export async function apiDownload(
+  path: string,
+  fallbackFilename: string,
+  options: { timeoutMs?: number } = {},
+): Promise<DownloadedFile> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+  try {
+    let response: Response
+    try {
+      response = await fetch(`${API_BASE}${path}`, {
+        method: 'GET',
+        headers: new Headers({ Accept: 'application/json' }),
+        credentials: 'include',
+        signal: controller.signal,
+      })
+    } catch {
+      if (controller.signal.aborted) {
+        throw new ApiError({ status: 0, code: 'timeout', message: TIMEOUT_MESSAGE })
+      }
+      throw new ApiError({ status: 0, code: 'network_error', message: NETWORK_MESSAGE })
+    }
+
+    if (!response.ok) {
+      let raw = ''
+      try {
+        raw = await response.text()
+      } catch {
+        // A failed error-body read still maps to a readable status fallback.
+      }
+      let payload: unknown
+      if (raw.trim() !== '') {
+        try {
+          payload = JSON.parse(raw) as unknown
+        } catch {
+          payload = undefined
+        }
+      }
+      const info = parseErrorPayload(payload ?? null, response.status)
+      const error = new ApiError({
+        status: response.status,
+        code: info.code,
+        message: info.message,
+        requestId: info.requestId,
+        details: info.details,
+      })
+      if (response.status === 401) {
+        try {
+          unauthorizedHandler?.()
+        } catch {
+          // Preserve the original API error if a session handler fails.
+        }
+      }
+      throw error
+    }
+
+    const contentType = response.headers.get('Content-Type') ?? ''
+    if (!contentType.toLowerCase().includes('application/json')) {
+      throw new ApiError({ status: 0, code: 'invalid_response', message: INVALID_RESPONSE_MESSAGE })
+    }
+    let blob: Blob
+    try {
+      blob = await response.blob()
+    } catch {
+      if (controller.signal.aborted) {
+        throw new ApiError({ status: 0, code: 'timeout', message: TIMEOUT_MESSAGE })
+      }
+      throw new ApiError({ status: 0, code: 'network_error', message: NETWORK_MESSAGE })
+    }
+    if (blob.size === 0) {
+      throw new ApiError({ status: 0, code: 'invalid_response', message: INVALID_RESPONSE_MESSAGE })
+    }
+    return {
+      blob,
+      filename: filenameFromDisposition(response.headers.get('Content-Disposition'), fallbackFilename),
+    }
   } finally {
     clearTimeout(timer)
   }

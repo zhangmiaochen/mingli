@@ -3,12 +3,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Profile } from '@mingli/contracts'
 
 vi.mock('@/api/profiles', () => ({ listProfiles: vi.fn() }))
+vi.mock('@/api/export', () => ({ exportMyData: vi.fn() }))
 
 import { listProfiles } from '@/api/profiles'
+import { exportMyData } from '@/api/export'
+import { ApiError } from '@/api/http'
 import { resetRouterForTests, route } from '@/router'
 import ProfilesView from '@/views/ProfilesView.vue'
 
 const listMock = vi.mocked(listProfiles)
+const exportMock = vi.mocked(exportMyData)
 
 function makeProfile(overrides: Partial<Profile> = {}): Profile {
   const base: Profile = {
@@ -45,6 +49,7 @@ function makeProfile(overrides: Partial<Profile> = {}): Profile {
 beforeEach(() => {
   vi.clearAllMocks()
   listMock.mockReset()
+  exportMock.mockReset()
   resetRouterForTests('#/profiles')
 })
 
@@ -94,5 +99,33 @@ describe('ProfilesView', () => {
     await flushPromises()
     expect(failed.find('.empty-state').exists()).toBe(true)
     expect(failed.find('.empty-state').text()).toContain('新建第一个人物档案')
+  })
+
+  it('exports owned data on demand and shows a readable failure', async () => {
+    listMock.mockResolvedValue({ items: [makeProfile()], total: 1 })
+    exportMock.mockResolvedValueOnce('mingli-user-export-20261230T120000Z.json')
+    const wrapper = mount(ProfilesView)
+    await flushPromises()
+
+    expect(wrapper.find('.export-note').text()).toContain('不包含共享给本人的档案')
+    await wrapper.find('[data-testid="export-data"]').trigger('click')
+    await flushPromises()
+    expect(exportMock).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('[data-testid="export-error"]').exists()).toBe(false)
+
+    exportMock.mockRejectedValueOnce(
+      new ApiError({
+        status: 503,
+        code: 'profile_encryption_unavailable',
+        message: '人物档案加密尚未配置',
+        requestId: 'req-export-503',
+      }),
+    )
+    await wrapper.find('[data-testid="export-data"]').trigger('click')
+    await flushPromises()
+    const alert = wrapper.find('[data-testid="export-error"]')
+    expect(alert.text()).toContain('导出失败')
+    expect(alert.text()).toContain('人物档案加密尚未配置')
+    expect(alert.text()).toContain('req-export-503')
   })
 })

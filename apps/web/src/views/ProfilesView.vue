@@ -4,6 +4,7 @@ import type { Profile } from '@mingli/contracts'
 import {
   ArrowRight,
   CalendarClock,
+  Download,
   Plus,
   RefreshCw,
   Share2,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-vue-next'
 
 import { listProfiles } from '@/api/profiles'
+import { exportMyData } from '@/api/export'
 import { getErrorMessage, getRequestId } from '@/lib/errors'
 import { formatDate } from '@/lib/format'
 import {
@@ -30,6 +32,9 @@ const loading = ref(true)
 const error = ref('')
 const requestId = ref('')
 const loadedAt = ref('')
+const exporting = ref(false)
+const exportError = ref('')
+const exportRequestId = ref('')
 
 const ownerCount = computed(() => profiles.value.filter((item) => item.access === 'owner').length)
 const sharedCount = computed(() => profiles.value.filter((item) => item.access !== 'owner').length)
@@ -58,6 +63,21 @@ function openProfile(profile: Profile): void {
   navigate('profile-detail', { id: profile.id })
 }
 
+async function exportData(): Promise<void> {
+  if (exporting.value) return
+  exporting.value = true
+  exportError.value = ''
+  exportRequestId.value = ''
+  try {
+    await exportMyData()
+  } catch (cause) {
+    exportError.value = getErrorMessage(cause, '导出失败，请稍后重试。')
+    exportRequestId.value = getRequestId(cause)
+  } finally {
+    exporting.value = false
+  }
+}
+
 onMounted(() => {
   void load()
 })
@@ -74,6 +94,18 @@ onMounted(() => {
         </p>
       </div>
       <div class="page-head__actions">
+        <button
+          type="button"
+          class="btn btn--secondary"
+          :disabled="exporting"
+          :aria-busy="exporting"
+          data-testid="export-data"
+          title="导出本人拥有的档案、全部出生版本与历法快照、分享关系及工程记录；不包含共享给本人的档案。"
+          @click="exportData"
+        >
+          <Download :size="15" :stroke-width="1.9" :class="{ spin: exporting }" aria-hidden="true" />
+          {{ exporting ? '正在准备导出…' : '导出我的数据' }}
+        </button>
         <button type="button" class="btn btn--secondary" :disabled="loading" @click="load">
           <RefreshCw :size="15" :stroke-width="1.9" :class="{ spin: loading }" aria-hidden="true" />刷新
         </button>
@@ -82,6 +114,18 @@ onMounted(() => {
         </button>
       </div>
     </header>
+
+    <p class="export-note">
+      导出仅包含本人拥有的档案、全部出生版本与历法快照、已授予的分享关系和工程记录，不包含共享给本人的档案。文件为明文 JSON，请妥善保管。
+    </p>
+
+    <div v-if="exportError" class="alert alert--error" role="alert" data-testid="export-error">
+      <TriangleAlert :size="18" :stroke-width="1.9" aria-hidden="true" />
+      <div class="alert__body">
+        <strong>导出失败：</strong>{{ exportError }}
+        <span v-if="exportRequestId" class="alert__meta">请求编号 <code>{{ exportRequestId }}</code></span>
+      </div>
+    </div>
 
     <div class="profile-summary" aria-label="档案概览">
       <div class="summary-cell">
@@ -235,6 +279,14 @@ onMounted(() => {
   flex-wrap: wrap;
   flex: none;
   gap: 9px;
+}
+
+.export-note {
+  margin: -8px 0 18px;
+  max-width: 780px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-soft);
 }
 
 .profile-summary {

@@ -77,6 +77,7 @@ func NewHandler(deps Dependencies) http.Handler {
 			r.Get("/sample-calculations", h.listSampleCalculations)
 			r.With(h.requireCSRF).Post("/sample-calculations", h.createSampleCalculation)
 			r.Get("/sample-calculations/{id}", h.getSampleCalculation)
+			r.Get("/me/export", h.exportMyData)
 			r.Post("/calendar/convert", h.previewCalendar)
 			r.Get("/calendar/solar-terms", h.solarTerms)
 			r.Get("/profiles", h.listProfiles)
