@@ -370,6 +370,7 @@ describe('DataPage · records', () => {
     await settle()
     expect(wrapper.text()).toContain('仅可查看导入批次')
     expect(wrapper.find('[data-testid="import-preview"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="import-preview-result"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="import-apply"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="batch-rollback-batch-1"]').exists()).toBe(false)
 
@@ -581,7 +582,9 @@ const previewBase: ImportPreview = {
   format: 'csv',
   fileName: 'hanzi.csv',
   columns: ['汉字', '笔画', '备注'],
-  mapping: { 汉字: 'char', 笔画: 'strokeSystems', 备注: '' },
+  // Mirrors the server: Go marshals a mapping map with sorted source-column keys,
+  // which is not the file-column order the form uses when it rebuilds the mapping.
+  mapping: { 备注: '', 汉字: 'char', 笔画: 'strokeSystems' },
   totalRows: 2,
   validRows: 1,
   errorRows: 1,
@@ -685,6 +688,12 @@ describe('DataPage · imports', () => {
     expect(firstPreviewInput?.file).toBeInstanceOf(File)
 
     expect(wrapper.get('[data-testid="preview-summary"]').text()).toContain('2')
+    expect(wrapper.find('[data-testid="import-preview-result"]').exists()).toBe(true)
+    // The trigger button and the rendered result must stay separately addressable.
+    expect(wrapper.findAll('[data-testid="import-preview"]')).toHaveLength(1)
+    // A fresh preview must not be marked stale just because the server serialised
+    // mapping keys in a different order than the file columns.
+    expect(wrapper.find('[data-testid="import-stale-warning"]').exists()).toBe(false)
     const importImpact = wrapper.get('[data-testid="import-data-impact"]').text()
     expect(importImpact).toContain('变更前规则影响')
     expect(importImpact).toContain('自动重算：否')

@@ -11,7 +11,7 @@
 |---|---|---|
 | 严格类型检查 | `pnpm --filter @mingli/admin typecheck` | exit 0 |
 | 单元/组件测试 | `pnpm --filter @mingli/admin test` | **14 个文件、152 个用例全部通过**（原 R0 86 + R1 新增 66，其中审计筛选/标签/日期 22、规则参数边界 1、数据集影响接口 1） |
-| 生产构建 | `pnpm --filter @mingli/admin build` | exit 0；1822 modules；JS 396.58 kB（gzip 118.26 kB）、CSS 103.35 kB（gzip 17.93 kB） |
+| 生产构建 | `pnpm --filter @mingli/admin build` | exit 0；1822 modules；JS 396.66 kB（gzip 118.30 kB）、CSS 103.35 kB（gzip 17.93 kB） |
 
 新增/修改的测试域：
 
@@ -20,16 +20,17 @@
 - 审计：33 个 R0/R1 动作中文映射、12 类资源标签、过滤输入校验；本机自然日到 UTC 边界的日期换算、五条件筛选正确传入查询与分页、日期倒置本地拦截、非法输入不替换旧列表、422 时可清除筛选重试。
 - 规则与验证：`RulesPage.spec.ts` 新增能力标记场景，`parametersConsumed=false` 时在规则列表、详情参数区、验证中心显示边界提示，`true` 时隐藏；原有规则/验证交互断言保留。
 - 基础资料影响分析：`DataPage.spec.ts` 在资料记录页断言“变更前影响分析”展示规则引用/已发布数、受影响模块与字段、`自动重算：否`、R1 历史结果引用不可统计与不自动改写说明；切换数据集后更新为空态；导入预览断言“变更前规则影响”、规则列表与历史边界；`dataApi.spec.ts` 覆盖影响接口与预览 `dataImpact` 归一化。
+- 导入映射稳定性：`DataPage.spec.ts` 的预览夹具使用服务端（Go 排序）键序 `备注/汉字/笔画`，与文件列序不同，断言首次预览不出现“已过期”警告、可正常确认导入；`previewStale` 改为按列名排序后的“列→目标”对比较，修复服务端键序与文件列序不同时首次预览立即被判过期、确认导入被拦截的缺陷；预览按钮与结果容器分别使用 `import-preview` 与 `import-preview-result`，消除重复 `data-testid`。
 
 ## 2. 真实全栈浏览器 E2E
 
 运行环境：`docker compose --env-file .work/docker-smoke.env up -d --no-build`，PostgreSQL 17 + API + worker + web + admin；管理端入口 `http://127.0.0.1:13001`，API `http://127.0.0.1:18081`。脚本 [r1_admin_e2e.py](../e2e/r1_admin_e2e.py) 先通过真实 API 建立合成夹具，再用 Chromium 操作最终构建产物；结果文件 [r1-e2e-results.json](r1-e2e-results.json)。
 
-脚本运行：`python apps/admin/e2e/r1_admin_e2e.py`（需要干净栈；写入固定合成规则版本 `1.0.4`）。全部合成夹具明确标注 synthetic，不代表真实字典、典籍或命理规则。
+脚本运行：`python apps/admin/e2e/r1_admin_e2e.py`（需要干净栈；写入固定合成规则版本 `1.0.4`，并在浏览器内导入合成记录“辰”后再回滚）。全部合成夹具明确标注 synthetic，不代表真实字典、典籍或命理规则。
 
 CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言后安装 Python 3.11、Playwright 1.60.0 与 Chromium，并按 `r1_admin_e2e.py` → `r1_record_form_e2e.py` → `r1_record_review_e2e.py` → `apps/web/e2e/r1_ui_e2e.py` 顺序执行，分别上传管理端与用户端结果和截图。本轮已在本地按相同顺序（先运行 compose-smoke 的 API 断言，再在同一 Docker/PostgreSQL 栈运行管理端三组与用户端 E2E）复跑通过；GitHub 远端 Actions 尚未运行。
 
-### 2.1 步骤结果（19 项全通过）
+### 2.1 步骤结果（21 项全通过）
 
 | 步骤 | 结果 |
 |---|---|
@@ -37,6 +38,8 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 | 查看记录详情 | 通过；payload、授权来源徽章、不可变版本历史可见 |
 | 数据来源 | 通过；授权状态、许可名称与链接可见 |
 | 导入批次与回滚结果 | 通过；`mingli-import.csv` 状态“已回滚”，回滚结果“已恢复记录 1 / 停用（本批新建）0 / 版本冲突 0”，行明细含“已恢复”“已跳过”；seed 导入预览响应含 `dataImpact`（数据集 hanzi、`autoRecompute=false`、`history.supported=false`） |
+| 浏览器导入预览（上传 → 影响） | 通过；在导入面板选择 `hanzi` 与合成默认来源、上传临时 `browser-import.csv`（1 有效行），自动映射后预览结果展示“变更前规则影响”、`自动重算：否`、无规则引用空态、`历史结果引用：暂不可统计` 与 R1 引擎边界；首次预览无“已过期”警告、无拦截提示（映射键序回归） |
+| 浏览器确认导入与回滚 | 通过；点击“确认导入”生成批次并显示“导入 1 行”，浏览器内进入批次详情执行回滚，结果显示“停用（本批次新建）1 / 跳过 0”、`辰 → 版本 v2（停用）`，行明细为“新建 0 → 1、已停用 v2” |
 | 规则草稿创建（真实 API） | 通过；“Admin UI 浏览器验证 C”v1.0.4 成功创建；`params=[]` 被表单校验拦截；改为 JSON 对象后保存成功 |
 | 提交审核 | 通过；状态进入 `in_review` |
 | 验证门禁关闭 | 通过；显示“尚未满足发布门禁”，通过按钮禁用 |
@@ -57,14 +60,14 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 ### 2.2 PostgreSQL 侧证据（主 E2E 与同栈补验）
 
 - `schema_migrations`：**8 个迁移（0001–0008）**；Docker 运行的是重新构建的最终 API 镜像（含知识关联与笔画来源元数据 schema v3）。
-- 数据集：7 个；主 E2E 后 `hanzi` 2 条，补验新增合成记录“测”后 `hanzi` 共 3 条，其余数据集 0 条（无虚构业务数据）。`hanzi` schema v3 为 18 字段、`classics` schema v2 为 10 字段；`hanzi` 的 `strokeSystems` 条目可带 `sourceVersion`/`status`/`updatedAt`（DATA-02 来源版本、校验状态与更新时间）；另在冒烟栈上验证了含 `kangxiRadical`、`normLevel`、`compatibilityRisk`、分体系 `radical`/`extraStrokes` 与笔画来源元数据的合成记录及 `classics.licenseNote` 记录可写入、可读取，非法 `normLevel` 返回 422。
-- `reference_records`：`明 v3 approved active`、`地 v3 draft active`、`测 v4 approved active`；`reference_record_versions` 10 行（创建/编辑/提交/审核/导入/回滚均追加，不覆盖）。
-- `reference_import_batches`：`mingli-import.csv` 2 行（1 有效、1 错误）、1 应用、1 跳过、状态 `rolled_back`。
+- 数据集：7 个；主 E2E 后 `hanzi` 3 条（明、地、辰，其中浏览器导入的“辰”已回滚停用），补验新增合成记录“测”后 `hanzi` 共 4 条，其余数据集 0 条（无虚构业务数据）。`hanzi` schema v3 为 18 字段、`classics` schema v2 为 10 字段；`hanzi` 的 `strokeSystems` 条目可带 `sourceVersion`/`status`/`updatedAt`（DATA-02 来源版本、校验状态与更新时间）；另在冒烟栈上验证了含 `kangxiRadical`、`normLevel`、`compatibilityRisk`、分体系 `radical`/`extraStrokes` 与笔画来源元数据的合成记录及 `classics.licenseNote` 记录可写入、可读取，非法 `normLevel` 返回 422。
+- `reference_records`：`明 v3 approved active`、`地 v3 draft active`、`测 v4 approved active`、`辰 v2 draft inactive`（浏览器导入创建后由批次回滚停用）；`reference_record_versions` 12 行（创建/编辑/提交/审核/导入/回滚均追加，不覆盖）。
+- `reference_import_batches`：`mingli-import.csv` 2 行（1 有效、1 错误）、1 应用、1 跳过、状态 `rolled_back`；浏览器导入 `browser-import.csv` 1 行（1 有效、0 错误）、1 应用、0 跳过、状态 `rolled_back`。
 - `algorithm_versions`：`calendar 0.1.0`、`sample 0.1.0` 均为代码所有的 published 记录。
 - `rule_versions`：启动时系统种子 `calendar.baseline 1.0.0 published`、`sample.formula 1.0.0 published`（`created_by/published_by=system`）；E2E 预置 `sample.formula 1.0.1 draft`；E2E 发布 `sample.formula 1.0.4 published` 并自动将 `sample.formula 1.0.0` 置为 `retired`。基线由 API 启动幂等写入，不覆盖已有规则历史。
 - `validation_runs`：`sample 0.1.0 passed 3/3` 与 `calendar 0.1.0 passed 9/9`（均由 E2E 实际运行）；系统基线种子不伪造验证运行，日历基线未伪造运行记录。
 - 补验创建 2 条合成出生版本（v1 精确 08:30、v2 未知时间）：两行均有 `enc:v1:` 加密 `calendar_snapshot_encrypted`、算法 `0.1.0`、规则键 `calendar.baseline`、规则版本 `1.0.0`、数据版本 `builtin:github.com/6tail/lunar-go@v1.4.9`；未知时间 v2 无 instant 且保留警告。对系统基线 `calendar.baseline 1.0.0` 的 impact 直接返回 `versionTracked=true`、`recordCount=2`、`versionReferences=2`、`ruleKeyReferences=2`。
-- `audit_logs` 可见 `source.created`、`data.record.created/submitted/reviewed/updated`、`data.import.applied/rolled_back`、`rule.created/submitted/reviewed/published/retired`、`validation.run`。
+- `audit_logs` 可见 `source.created`、`data.record.created/submitted/reviewed/updated`、`data.import.applied/rolled_back`（各 2 次：种子导入与浏览器导入）、`rule.created/submitted/reviewed/published/retired`、`validation.run`。
 - 审计筛选经真实 PostgreSQL 栈与浏览器验证：`action=rule.&resourceType=rule_version&result=success&actor=reviewer2` 加本机日期 `from`/`to`（前端换算为 UTC 边界）只返回匹配的 3 条；独立 PostgreSQL 集成测试另外验证了大小写不敏感的操作者、组合筛选、筛选后 total、`%` 按字面转义与空结果。
 
 ### 2.3 截图
@@ -75,6 +78,8 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 - [记录详情与历史版本](screenshots/r1-admin-ui-real-02-record-detail.png)
 - [数据来源与授权登记](screenshots/r1-admin-ui-real-03-sources.png)
 - [导入批次回滚结果](screenshots/r1-admin-ui-real-04-batch-rollback.png)
+- [浏览器导入预览：变更前规则影响](screenshots/r1-admin-ui-real-18-browser-import-preview.png)
+- [浏览器导入后的批次回滚结果](screenshots/r1-admin-ui-real-19-browser-import-rollback.png)
 - [规则版本列表](screenshots/r1-admin-ui-real-05-rules-list.png)
 - [规则草稿创建](screenshots/r1-admin-ui-real-06-rule-created.png)
 - [待审核：验证门禁关闭](screenshots/r1-admin-ui-real-07-in-review-gate-closed.png)
@@ -114,7 +119,7 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 ## 4. 未在浏览器内逐项覆盖
 
 - 记录/来源的新建与编辑表单提交到真实后端：已由 API 夹具创建与前端 mock/提交逻辑测试覆盖；浏览器本轮覆盖了记录查看、来源查看与批次/规则全链路。
-- 导入向导的浏览器点击流程（上传、映射调整、错误行、apply）：UI 状态机由 `DataPage` 测试覆盖，导入/摘要/跳过/回滚由真实 API 夹具与本轮批次详情验证；未通过浏览器重新上传文件。
+- 导入向导的浏览器流程：本轮已通过浏览器真实上传 CSV、自动映射、预览（含 `dataImpact`）、确认导入与批次回滚；错误行、跳过错误行、手动调整映射与预览过期提示仍由 `DataPage` 组件测试与真实 API 测试覆盖，未在浏览器逐项点击。
 - 导出文件实际下载：UI 构造同源下载链接由测试覆盖，服务端 CSV/JSON/XLSX 导出由数据后端测试覆盖；本轮浏览器未点下载。
 - 规则停用与基于旧版本起草回滚：UI mock 测试与真实 API 测试覆盖，本轮浏览器未点；真实 API 测试与 `admin-ui` 的临时 curl 验证已覆盖。
 

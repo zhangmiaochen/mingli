@@ -7,10 +7,11 @@ Run from the repository root after starting the five-service Docker stack
 
 The script seeds synthetic sources/records, one skipped-row import batch that it
 rolls back, and a sample rule draft through the real API. It then verifies the
-Data, Rules, validation-centre and audit pages in headless Chromium and writes
-screenshots plus r1-e2e-results.json under apps/admin/docs/. It requires a fresh
-stack because it creates fixed synthetic rule version 1.0.4. No production data
-is used.
+Data, Rules, validation-centre and audit pages in headless Chromium, including a
+full browser import (upload -> preview with data impact -> apply -> rollback of
+the browser-created "辰" record), and writes screenshots plus r1-e2e-results.json
+under apps/admin/docs/. It requires a fresh stack because it creates fixed
+synthetic rule version 1.0.4 and imports "辰". No production data is used.
 """
 import csv
 import http.cookiejar
@@ -20,7 +21,9 @@ import urllib.parse
 import urllib.request
 import json
 import os
+import shutil
 import sys
+import tempfile
 import traceback
 import uuid
 
@@ -316,10 +319,11 @@ def seed_fixtures():
         )
         expect_status("create seed rule", status, body, {201, 409})
     print("SEED_OK: reviewer, authorized synthetic source, 明 approved, 地 + import/rollback, sample draft")
+    return source_id
 
 
 def main():
-    seed_fixtures()
+    source_id = seed_fixtures()
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         context = browser.new_context(viewport={"width": 1440, "height": 1000}, locale="zh-CN")
@@ -386,6 +390,73 @@ def main():
         note("batch rollback result rendered", rollback_text.replace("\n", " | ")[:160])
         page.locator(".slideover__close").click()
         page.wait_for_selector('[data-testid="rollback-result"]', state="detached", timeout=10000)
+
+        # Full browser import: upload -> preview with data impact -> apply -> rollback.
+        browser_import_dir = tempfile.mkdtemp(prefix="mingli-admin-e2e-")
+        browser_import_path = os.path.join(browser_import_dir, "browser-import.csv")
+        with open(browser_import_path, "w", encoding="utf-8", newline="") as handle:
+            writer = csv.writer(handle, lineterminator="\r\n")
+            writer.writerow(["key", "char", "strokeSystems", "categories", "wuxing", "nameUsage", "notes"])
+            writer.writerow(
+                [
+                    "辰",
+                    "辰",
+                    json.dumps(
+                        [
+                            {"system": "modern", "strokes": 7, "source": "合成笔画来源（现代规范）"},
+                            {"system": "kangxi", "strokes": 7, "source": "合成笔画来源（康熙）"},
+                        ],
+                        ensure_ascii=False,
+                    ),
+                    json.dumps(["general"], ensure_ascii=False),
+                    json.dumps(
+                        [{"method": "shape", "element": "土", "school": "合成测试流派", "source": "合成测试来源", "status": "verified"}],
+                        ensure_ascii=False,
+                    ),
+                    "suitable",
+                    "浏览器导入（合成）",
+                ]
+            )
+        try:
+            page.select_option('[data-testid="import-dataset"]', "hanzi")
+            page.select_option('[data-testid="import-source"]', source_id)
+            page.set_input_files('[data-testid="import-file"]', browser_import_path)
+            page.get_by_role("button", name="预览导入").click()
+            page.wait_for_selector('[data-testid="import-preview-result"]', timeout=15000)
+            preview_impact = page.locator('[data-testid="import-data-impact"]')
+            expect(preview_impact).to_contain_text("变更前规则影响", timeout=10000)
+            expect(preview_impact).to_contain_text("自动重算：否")
+            expect(preview_impact).to_contain_text("当前没有规则版本在 dataRefs 中引用该数据集")
+            expect(preview_impact).to_contain_text("历史结果引用：暂不可统计")
+            expect(preview_impact).to_contain_text("R1 计算引擎不消费基础资料")
+            expect(page.locator('[data-testid="preview-summary"]')).to_contain_text("总行数")
+            # Regression guard: the server serialises mapping keys in Go's sorted order,
+            # so a fresh preview must not be marked stale merely because the file columns
+            # are ordered differently.
+            assert page.locator('[data-testid="import-stale-warning"]').count() == 0, "fresh preview was reported stale"
+            assert page.locator('[data-testid="import-blocked"]').count() == 0, "fresh preview was blocked before apply"
+            expect(page.locator(".toast")).to_have_count(0, timeout=12000)
+            shot(page, "admin-ui-real-18-browser-import-preview.png")
+            note("browser import preview with data impact", "uploaded browser-import.csv -> preview result + dataImpact before apply")
+            page.get_by_role("button", name="确认导入").click()
+            page.wait_for_selector('[data-testid="import-applied"]', timeout=15000)
+            applied_text = page.locator('[data-testid="import-applied"]').inner_text()
+            assert "导入已完成" in applied_text and "导入 1 行" in applied_text, applied_text
+            page.click('[data-testid="import-applied-detail"]')
+            page.wait_for_selector('[data-testid="batch-detail"]', timeout=15000)
+            page.click('[data-testid="rollback-open"]')
+            page.wait_for_selector('[data-testid="rollback-confirm"]', timeout=10000)
+            page.click('[data-testid="rollback-confirm-button"]')
+            page.wait_for_selector('[data-testid="rollback-result"]', timeout=15000)
+            browser_rollback_text = page.locator('[data-testid="rollback-result"]').inner_text()
+            assert "已停用（本批次新建）" in browser_rollback_text and "辰" in browser_rollback_text, browser_rollback_text
+            expect(page.locator(".toast")).to_have_count(0, timeout=12000)
+            shot(page, "admin-ui-real-19-browser-import-rollback.png")
+            note("browser import applied and rolled back", "辰 imported by the browser, then retired with history kept")
+            page.locator(".slideover__close").click()
+            page.wait_for_selector('[data-testid="rollback-result"]', state="detached", timeout=10000)
+        finally:
+            shutil.rmtree(browser_import_dir, ignore_errors=True)
 
         # ---------------- Rules page: create -> submit -> validate -> self-review error ----------------
         page.locator(".nav-item", has_text="规则与验证").click()

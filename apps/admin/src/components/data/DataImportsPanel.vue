@@ -105,10 +105,21 @@ const compactMapping = (input: Record<string, string>): Record<string, string> =
   return out
 }
 
+// The API returns its mapping map with Go's sorted JSON keys while the form
+// rebuilds entries in file-column order. Compare by sorted column/target pairs
+// so an untouched fresh preview is never reported as dirty because of key order.
+function mappingKey(input: Record<string, string>): string {
+  return JSON.stringify(
+    Object.keys(input)
+      .filter((column) => input[column] !== '')
+      .sort()
+      .map((column) => [column, input[column]]),
+  )
+}
 const previewMappingKey = computed(() =>
-  preview.value === null ? '' : JSON.stringify(compactMapping(preview.value.mapping)),
+  preview.value === null ? '' : mappingKey(preview.value.mapping),
 )
-const currentMappingKey = computed(() => JSON.stringify(compactMapping(mapping)))
+const currentMappingKey = computed(() => mappingKey(mapping))
 const mappingDirty = computed(
   () => preview.value !== null && previewMappingKey.value !== currentMappingKey.value,
 )
@@ -545,7 +556,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <div v-if="preview !== null" class="preview" data-testid="import-preview">
+        <div v-if="preview !== null" class="preview" data-testid="import-preview-result">
           <div class="preview__head">
             <h3 class="preview__title">
               <CheckCircle2 :size="16" aria-hidden="true" />
