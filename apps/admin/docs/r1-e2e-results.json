@@ -40,7 +40,7 @@
     },
     {
       "step": "self-review rejected by backend and surfaced",
-      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：1664fc1cdc36eafb7d2b0307"
+      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：fb1afd870fd00fc44a8950c4"
     },
     {
       "step": "second admin approved through UI",
@@ -53,6 +53,10 @@
     {
       "step": "validation centre rendered",
       "detail": "algorithms + categories + run history + case results"
+    },
+    {
+      "step": "calendar golden suite run from UI",
+      "detail": "9/9 passed; C-09 canonical winter solstice name and local dates shown"
     },
     {
       "step": "audit labels include R1 data and rule actions",

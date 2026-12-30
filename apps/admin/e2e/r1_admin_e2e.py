@@ -482,6 +482,34 @@ def main():
         shot(page, "admin-ui-real-11-validation-center.png")
         note("validation centre rendered", "algorithms + categories + run history + case results")
 
+        # Run the calendar golden suite from the validation centre. This covers C-09
+        # (canonical winter solstice name and local dates) through the real UI/API/DB.
+        page.select_option('[data-testid="run-category"]', "calendar")
+        expect(page.locator('[data-testid="run-algorithmVersion"]')).to_have_value("0.1.0", timeout=10000)
+        with page.expect_response(
+            lambda response: "/api/v1/admin/rules/validations/run" in response.url
+            and response.request.method == "POST",
+            timeout=20000,
+        ) as calendar_run_response:
+            page.click('[data-testid="run-submit"]')
+        assert calendar_run_response.value.status == 201, calendar_run_response.value.status
+        expect(page.locator('[data-testid="run-result"]')).to_contain_text("通过 9/9", timeout=20000)
+        expect(page.locator('[data-testid="run-cases"] tbody tr')).to_have_count(9, timeout=15000)
+        c09_row = page.locator('[data-testid="run-cases"] tbody tr', has_text="C-09")
+        expect(c09_row).to_contain_text("冬至规范名称与当地日期", timeout=10000)
+        expect(c09_row).to_contain_text("冬至", timeout=10000)
+        expect(page.locator(".toast")).to_have_count(0, timeout=10000)
+        # The run-case table scrolls inside a max-height container, so capture a
+        # viewport overview plus the C-09 row itself (rather than a full-page
+        # screenshot that would clip rows C-05..C-09).
+        page.locator('[data-testid="run-result"]').scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=os.path.join(SHOT_DIR, "r1-admin-ui-real-16-calendar-validation.png"), full_page=False)
+        c09_row.scroll_into_view_if_needed()
+        page.wait_for_timeout(200)
+        c09_row.screenshot(path=os.path.join(SHOT_DIR, "r1-admin-ui-real-17-calendar-c09.png"))
+        note("calendar golden suite run from UI", "9/9 passed; C-09 canonical winter solstice name and local dates shown")
+
         # ---------------- Audit log filters (ADM-12) ----------------
         page.locator(".nav-item", has_text="审计日志").click()
         page.get_by_role("heading", name="审计日志", exact=True).wait_for()

@@ -10,7 +10,7 @@
 | 门禁 | 命令 | 结果 |
 |---|---|---|
 | 严格类型检查 | `pnpm --filter @mingli/admin typecheck` | exit 0 |
-| 单元/组件测试 | `pnpm --filter @mingli/admin test` | **14 个文件、146 个用例全部通过**（原 R0 86 + R1 新增 60，其中本轮审计 18） |
+| 单元/组件测试 | `pnpm --filter @mingli/admin test` | **14 个文件、146 个用例全部通过**（原 R0 86 + R1 新增 60，其中审计筛选与标签 18） |
 | 生产构建 | `pnpm --filter @mingli/admin build` | exit 0；1822 modules；JS 388.39 kB（gzip 115.63 kB）、CSS 101.25 kB（gzip 17.63 kB） |
 
 新增/修改的测试域：
@@ -25,7 +25,7 @@
 
 脚本运行：`python apps/admin/e2e/r1_admin_e2e.py`（需要干净栈；写入固定合成规则版本 `1.0.4`）。全部合成夹具明确标注 synthetic，不代表真实字典、典籍或命理规则。
 
-### 2.1 步骤结果（18 项全通过）
+### 2.1 步骤结果（19 项全通过）
 
 | 步骤 | 结果 |
 |---|---|
@@ -41,6 +41,7 @@
 | 第二位管理员审批 | 通过；`reviewer2`（data_admin + rule_admin）在浏览器内登录、填写备注并发布成功 |
 | 影响分析 | 通过；`autoRecompute=false`、同 `ruleKey` 当前发布版本、本版本引用与同 ruleKey 全部版本引用、历史只读说明均可见 |
 | 验证中心 | 通过；算法清单、8 个验证类别（2 个可运行 + 6 个规划）、运行历史与逐用例 expected/actual 可见 |
+| 验证中心运行 calendar | 通过；选择“历法计算（calendar）/0.1.0”并运行，UI 显示“通过 9/9 / 失败 0”，逐用例列出 C-01 至 C-09；C-09 行显示“冬至”规范名称及上海/檀香山当地日期，expected 与 actual 一致 |
 | 审计标签 | 通过；`data.record.reviewed` 显示“审核资料记录 / 资料记录”，`rule.published` 显示“发布规则版本 / 规则版本” |
 | 审计四条件筛选 | 通过；输入动作 `rule.`、资源 `rule_version`、结果 `success`、操作者 `reviewer2@example.test`，只返回匹配行（`rule.reviewed/retired/published`，共 3 条），筛选摘要与“筛选后共 3 条留痕”一致 |
 | 审计非法筛选输入 | 通过；输入非法动作 `bad action` 被前端就地拒绝，显示“动作代码仅支持…”且保留上一次筛选结果，不发起错误请求 |
@@ -56,7 +57,7 @@
 - `reference_import_batches`：`mingli-import.csv` 2 行（1 有效、1 错误）、1 应用、1 跳过、状态 `rolled_back`。
 - `algorithm_versions`：`calendar 0.1.0`、`sample 0.1.0` 均为代码所有的 published 记录。
 - `rule_versions`：启动时系统种子 `calendar.baseline 1.0.0 published`、`sample.formula 1.0.0 published`（`created_by/published_by=system`）；E2E 预置 `sample.formula 1.0.1 draft`；E2E 发布 `sample.formula 1.0.4 published` 并自动将 `sample.formula 1.0.0` 置为 `retired`。基线由 API 启动幂等写入，不覆盖已有规则历史。
-- `validation_runs`：仅 `sample 0.1.0 passed 3/3`（E2E 实际运行）；系统基线种子不伪造验证运行，日历基线未伪造运行记录。
+- `validation_runs`：`sample 0.1.0 passed 3/3` 与 `calendar 0.1.0 passed 9/9`（均由 E2E 实际运行）；系统基线种子不伪造验证运行，日历基线未伪造运行记录。
 - 补验创建 2 条合成出生版本（v1 精确 08:30、v2 未知时间）：两行均有 `enc:v1:` 加密 `calendar_snapshot_encrypted`、算法 `0.1.0`、规则键 `calendar.baseline`、规则版本 `1.0.0`、数据版本 `builtin:github.com/6tail/lunar-go@v1.4.9`；未知时间 v2 无 instant 且保留警告。对系统基线 `calendar.baseline 1.0.0` 的 impact 直接返回 `versionTracked=true`、`recordCount=2`、`versionReferences=2`、`ruleKeyReferences=2`。
 - `audit_logs` 可见 `source.created`、`data.record.created/submitted/reviewed/updated`、`data.import.applied/rolled_back`、`rule.created/submitted/reviewed/published/retired`、`validation.run`。
 - 审计筛选经真实 PostgreSQL 栈与浏览器验证：`action=rule.&resourceType=rule_version&result=success&actor=reviewer2` 只返回匹配的 3 条；独立 PostgreSQL 集成测试另外验证了大小写不敏感的操作者、组合筛选、筛选后 total、`%` 按字面转义与空结果。
@@ -76,6 +77,8 @@
 - [自审被后端拒绝](screenshots/r1-admin-ui-real-09-self-review-error.png)
 - [已发布规则的影响分析](screenshots/r1-admin-ui-real-10-published-impact.png)
 - [验证中心](screenshots/r1-admin-ui-real-11-validation-center.png)
+- [验证中心运行 calendar 9/9](screenshots/r1-admin-ui-real-16-calendar-validation.png)
+- [C-09 冬至规范名称与当地日期逐用例结果](screenshots/r1-admin-ui-real-17-calendar-c09.png)
 - [审计日志四条件筛选](screenshots/r1-admin-ui-real-14-audit-filters.png)
 - [审计筛选 390px 响应式](screenshots/r1-admin-ui-real-15-audit-filters-mobile.png)
 
