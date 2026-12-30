@@ -777,9 +777,52 @@ def main():
         shot(page, "admin-ui-real-10-published-impact.png")
         note("impact analysis rendered on published rule", "autoRecompute=false + history counts + currentPublished")
 
-        # ---------------- Validation centre ----------------
+        # Retire the published version, then draft a rollback from the retired one.
+        page.click('[data-testid="retire-open"]')
+        page.wait_for_selector('[data-testid="retire-confirm-box"]', timeout=10000)
+        page.click('[data-testid="retire-confirm"]')
+        page.wait_for_selector('[data-testid="retire-note-error"]', timeout=10000)
+        assert "停用备注" in page.locator('[data-testid="retire-note-error"]').inner_text()
+        page.fill('[data-testid="retire-note"]', "浏览器验证停用已发布版本（合成）")
+        page.click('[data-testid="retire-confirm"]')
+        expect(page.locator('[data-testid="rule-detail"]')).to_contain_text("已停用", timeout=15000)
+        assert page.locator('[data-testid="retire-box"]').count() == 0, "retired version must not offer retire again"
+        expect(page.locator('[data-testid="rule-lifecycle"]')).to_contain_text(
+            "浏览器验证停用已发布版本（合成）", timeout=10000
+        )
+        expect(page.locator('[data-testid="rule-rollback-box"]')).to_be_visible()
+        note("rule retired through browser", "published 1.0.4 -> 已停用; retire note required; rollback box still available")
+
+        page.click('[data-testid="rollback-open"]')
+        page.wait_for_selector('[data-testid="rollback-confirm-box"]', timeout=10000)
+        page.click('[data-testid="rollback-confirm"]')
+        page.wait_for_selector('[data-testid="rollback-note-error"]', timeout=10000)
+        assert "回滚备注" in page.locator('[data-testid="rollback-note-error"]').inner_text()
+        page.fill('[data-testid="rollback-note"]', "浏览器验证：基于已停用 v1.0.4 起草回滚草稿（合成）")
+        page.click('[data-testid="rollback-confirm"]')
+        page.wait_for_selector('[data-testid="rule-detail"]', state="detached", timeout=15000)
+        page.wait_for_selector('[data-testid="rules-table"] tbody tr[data-rule-id]', timeout=15000)
+        new_draft_row = page.locator('[data-testid="rules-table"] tbody tr', has_text=RULE_NAME).filter(has_text="1.0.5")
+        new_draft_row.wait_for(state="visible", timeout=15000)
+        assert "草稿" in new_draft_row.inner_text(), new_draft_row.inner_text()
+        retired_row = page.locator('[data-testid="rules-table"] tbody tr', has_text=RULE_NAME).filter(has_text="1.0.4")
+        assert "已停用" in retired_row.inner_text(), retired_row.inner_text()
+
+        new_draft_row.get_by_role("button", name="查看").click()
+        page.wait_for_selector('[data-testid="rule-detail"]', timeout=15000)
+        params_text = page.locator('[data-testid="rule-params-view"]').inner_text()
+        assert "multiplier" in params_text and "4" in params_text, params_text[:200]
+        expect(page.locator('[data-testid="rule-detail"]')).to_contain_text("草稿", timeout=10000)
+        expect(page.locator(".toast")).to_have_count(0, timeout=12000)
+        shot(page, "admin-ui-real-23-rule-rollback-draft.png")
+        note(
+            "rollback draft created from retired version",
+            "1.0.5 draft copies multiplier=4 and stays unpublished; 1.0.4 remains 已停用",
+        )
         page.locator(".slideover__close").click()
         page.wait_for_selector('[data-testid="rule-detail"]', state="detached", timeout=10000)
+
+        # ---------------- Validation centre ----------------
         page.click('[data-testid="rules-tab-validations"]')
         page.wait_for_selector('[data-testid="validation-categories"]', timeout=15000)
         page.wait_for_selector('[data-testid="runs-table"] tbody tr[data-run-id]', timeout=15000)

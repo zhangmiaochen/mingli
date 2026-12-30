@@ -72,7 +72,7 @@
     },
     {
       "step": "self-review rejected by backend and surfaced",
-      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：6d25dc4de6cd3c51cbe4716e"
+      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：de4de9befbc0fe2a8d5eb06c"
     },
     {
       "step": "second admin approved through UI",
@@ -81,6 +81,14 @@
     {
       "step": "impact analysis rendered on published rule",
       "detail": "autoRecompute=false + history counts + currentPublished"
+    },
+    {
+      "step": "rule retired through browser",
+      "detail": "published 1.0.4 -> 已停用; retire note required; rollback box still available"
+    },
+    {
+      "step": "rollback draft created from retired version",
+      "detail": "1.0.5 draft copies multiplier=4 and stays unpublished; 1.0.4 remains 已停用"
     },
     {
       "step": "validation centre rendered",
