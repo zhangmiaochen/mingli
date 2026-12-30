@@ -43,6 +43,18 @@
       "detail": "reference-hanzi-*.csv/json/xlsx downloaded in the browser; only active 明/地 exported, inactive 辰/宇 excluded"
     },
     {
+      "step": "sources reference count refreshed after imports",
+      "detail": "Admin UI 合成来源 shows 引用 4 条记录 after 明/地/辰/宇"
+    },
+    {
+      "step": "source form gates authorized and creates/edits through browser",
+      "detail": "missing licence evidence and invalid URL blocked locally; ui-synthetic second created, code disabled on edit, licence/version updated"
+    },
+    {
+      "step": "record retire and reactivate append immutable versions",
+      "detail": "地 v3 -> v4 已停用 -> v5 已启用, history kept"
+    },
+    {
       "step": "rules list rendered",
       "detail": "sample.formula real backend rows; R1 engine boundary note visible"
     },
@@ -60,7 +72,7 @@
     },
     {
       "step": "self-review rejected by backend and surfaced",
-      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：ee82a1eee298e08fbde4609c"
+      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：6d25dc4de6cd3c51cbe4716e"
     },
     {
       "step": "second admin approved through UI",

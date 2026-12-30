@@ -83,6 +83,12 @@ async function reloadDatasets(): Promise<void> {
   }
 }
 
+// Record and import changes move both dataset and per-source reference counts;
+// reload both so the sources tab never shows a pre-import count.
+async function reloadReferenceData(): Promise<void> {
+  await Promise.all([reloadSources(), reloadDatasets()])
+}
+
 function selectTab(next: DataTab): void {
   if (next === tab.value) return
   tab.value = next
@@ -183,7 +189,7 @@ onBeforeUnmount(() => {
           :sources="sources"
           :can-manage="canManage"
           @open-imports="selectTab('imports')"
-          @changed="reloadDatasets"
+          @changed="reloadReferenceData"
         />
         <DataSourcesPanel
           v-else-if="tab === 'sources'"
@@ -196,7 +202,7 @@ onBeforeUnmount(() => {
           :datasets="datasets"
           :sources="sources"
           :can-manage="canManage"
-          @imported="reloadDatasets"
+          @imported="reloadReferenceData"
         />
       </template>
     </template>

@@ -423,6 +423,8 @@ describe('DataPage · records', () => {
       },
     })
     expect(dataApi.records).toHaveBeenCalledTimes(2)
+    // Record mutations also refresh per-source reference counts in the sources tab.
+    expect(dataApi.sources).toHaveBeenCalledTimes(2)
     expect(toasts.some((toast) => toast.title === '记录已创建')).toBe(true)
 
     wrapper.unmount()
@@ -750,6 +752,8 @@ describe('DataPage · imports', () => {
     expect(applied).toContain('batch-1')
     expect(applied).toContain('已导入')
     expect(wrapper.get('[data-testid="batches-table"]').text()).toContain('hanzi.csv')
+    // Importing records refreshes both dataset and source reference counts.
+    expect(dataApi.sources).toHaveBeenCalledTimes(2)
 
     // Starting another import must not leave the previous success card on screen.
     await selectImportFile(wrapper, 'next.csv', '汉字\n明')

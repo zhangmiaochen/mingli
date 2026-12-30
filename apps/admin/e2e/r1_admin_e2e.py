@@ -599,6 +599,80 @@ def main():
         finally:
             shutil.rmtree(export_dir, ignore_errors=True)
 
+        # Sources tab: per-source reference counts must follow record/import changes.
+        page.click('[data-testid="data-tab-sources"]')
+        page.wait_for_selector('[data-testid="sources-table"]', timeout=15000)
+        primary_source_row = page.locator('[data-testid="sources-table"] tbody tr', has_text="Admin UI 合成来源").first
+        expect(primary_source_row).to_contain_text("引用 4 条记录", timeout=10000)
+        note("sources reference count refreshed after imports", "Admin UI 合成来源 shows 引用 4 条记录 after 明/地/辰/宇")
+
+        # Source form: an authorized source needs licence evidence; then create and edit a second source.
+        page.click('[data-testid="source-create"]')
+        page.wait_for_selector('[data-testid="source-code"]', timeout=10000)
+        page.fill('[data-testid="source-code"]', "ui-synthetic-second")
+        page.fill('[data-testid="source-name"]', "Admin UI 二次合成来源")
+        page.select_option('[data-testid="source-kind"]', "library")
+        page.select_option('[data-testid="source-auth"]', "authorized")
+        page.click('[data-testid="source-save"]')
+        expect(page.get_by_text("授权状态为“已授权”时必须填写许可名称").first).to_be_visible(timeout=10000)
+        expect(page.get_by_text("已授权来源必须填写许可链接，或在备注中写明授权依据").first).to_be_visible(timeout=10000)
+        assert page.locator('[data-testid="source-form-error"]').count() == 0, "local source gate must not call the API"
+        shot(page, "admin-ui-real-21-source-form-gate.png")
+        page.fill('[data-testid="source-licenseName"]', "CC BY 4.0 (synthetic second)")
+        page.fill('[data-testid="source-licenseUrl"]', "license.example.test")
+        page.click('[data-testid="source-save"]')
+        expect(page.get_by_text("许可链接需以 http:// 或 https:// 开头").first).to_be_visible(timeout=10000)
+        page.fill('[data-testid="source-licenseUrl"]', "https://example.test/synthetic-license-2")
+        page.fill('[data-testid="source-publisher"]', "R1 验收测试（合成）")
+        page.fill('[data-testid="source-version"]', "synthetic-v2")
+        page.fill('[data-testid="source-notes"]', "仅用于来源表单浏览器验收的合成来源")
+        page.click('[data-testid="source-save"]')
+        page.wait_for_selector('[data-testid="source-code"]', state="detached", timeout=15000)
+        second_source_row = page.locator('[data-testid="sources-table"] tbody tr', has_text="Admin UI 二次合成来源")
+        second_source_row.wait_for(state="visible", timeout=15000)
+        second_source_text = second_source_row.inner_text()
+        assert "ui-synthetic-second" in second_source_text, second_source_text
+        assert "已授权" in second_source_text and "CC BY 4.0 (synthetic second)" in second_source_text, second_source_text
+        assert "引用 0 条记录" in second_source_text and "synthetic-v2" in second_source_text, second_source_text
+
+        second_source_row.get_by_role("button", name="编辑").click()
+        page.wait_for_selector('[data-testid="source-code"]', timeout=10000)
+        assert page.locator('[data-testid="source-code"]').is_disabled(), "source code must be immutable in edit"
+        page.fill('[data-testid="source-licenseName"]', "CC BY 4.0 (synthetic second, updated)")
+        page.fill('[data-testid="source-version"]', "synthetic-v2.1")
+        page.click('[data-testid="source-save"]')
+        page.wait_for_selector('[data-testid="source-code"]', state="detached", timeout=15000)
+        expect(second_source_row).to_contain_text("CC BY 4.0 (synthetic second, updated)", timeout=10000)
+        expect(second_source_row).to_contain_text("synthetic-v2.1")
+        expect(second_source_row).to_contain_text("已授权")
+        assert "ui-synthetic-second" in second_source_row.inner_text()
+        note(
+            "source form gates authorized and creates/edits through browser",
+            "missing licence evidence and invalid URL blocked locally; ui-synthetic second created, code disabled on edit, licence/version updated",
+        )
+
+        # Record lifecycle: retire then reactivate 地 through the detail drawer.
+        page.click('[data-testid="data-tab-records"]')
+        page.wait_for_selector('[data-testid="records-table"] tbody tr[data-record-id]', timeout=15000)
+        page.locator('[data-testid="records-table"] tbody tr[data-record-id]', has_text="地").first.get_by_role(
+            "button", name="查看"
+        ).click()
+        page.wait_for_selector('[data-testid="record-detail"]', timeout=15000)
+        expect(page.locator(".detail-head__version")).to_have_text("v3", timeout=10000)
+        page.click('[data-testid="record-retire"]')
+        expect(page.locator(".detail-head__badges")).to_contain_text("已停用", timeout=10000)
+        expect(page.locator(".detail-head__version")).to_have_text("v4", timeout=10000)
+        expect(page.locator('[data-testid="record-reactivate"]')).to_be_visible()
+        expect(page.locator(".toast")).to_have_count(0, timeout=12000)
+        shot(page, "admin-ui-real-22-record-retired.png")
+        page.click('[data-testid="record-reactivate"]')
+        expect(page.locator(".detail-head__badges")).to_contain_text("已启用", timeout=10000)
+        expect(page.locator(".detail-head__version")).to_have_text("v5", timeout=10000)
+        expect(page.locator('[data-testid="record-retire"]')).to_be_visible()
+        note("record retire and reactivate append immutable versions", "地 v3 -> v4 已停用 -> v5 已启用, history kept")
+        page.locator(".slideover__close").click()
+        page.wait_for_selector('[data-testid="record-detail"]', state="detached", timeout=10000)
+
         # ---------------- Rules page: create -> submit -> validate -> self-review error ----------------
         page.locator(".nav-item", has_text="规则与验证").click()
         page.wait_for_selector('[data-testid="rules-list-panel"]', timeout=15000)
