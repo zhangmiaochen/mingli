@@ -50,6 +50,7 @@
 
 - `GET /api/v1/admin/data/datasets` → `{items:[Dataset], total}`，按 `sortOrder` 升序（`hanzi, dictionary, classics, astronomy, astrology, calendar, knowledge`）。
 - `GET /api/v1/admin/data/datasets/{key}` → `Dataset`；不存在 → 404。
+- `GET /api/v1/admin/data/datasets/{key}/impact` → 数据集影响分析（ADM-11，读权限）：`dataset` 为当前数据集（含记录数/字段），`rules` 为 `dataRefs` 精确匹配该 key 的全部规则版本（`id, ruleKey, name, module, version, status, affectedFields, dataRefs`），`modules`/`affectedFields` 为去重并排序的并集，`publishedRules` 仅统计已发布版本；`autoRecompute` 恒为 `false`；`history.supported=false` 并说明 R1 计算引擎不消费基础资料、暂无按数据版本统计的历史结果引用；`note` 说明不会自动改写历史。未知数据集 → 404。该接口只读、不触发重算，用于资料记录页“变更前影响分析”。
 - `Dataset`：`key, name, description, schemaVersion, fields, recordCount, activeRecordCount, sortOrder, createdAt, updatedAt`。
 - `FieldSchema`：`{key, label, type: text|textarea|number|select|json, required, help, options}`；`options` 恒为数组，元素 `{value,label}`。`select` 字段与 `hanzi.categories` 的允许值见下。JSON 字段在 CSV/XLSX 中为 JSON 字符串，在 JSON 中可为原生对象/数组。
 

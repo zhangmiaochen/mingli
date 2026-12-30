@@ -117,6 +117,7 @@ func NewHandler(deps Dependencies) http.Handler {
 
 			r.With(h.requirePermission(identity.PermDataRead)).Get("/admin/data/datasets", h.dataListDatasets)
 			r.With(h.requirePermission(identity.PermDataRead)).Get("/admin/data/datasets/{key}", h.dataGetDataset)
+			r.With(h.requirePermission(identity.PermDataRead)).Get("/admin/data/datasets/{key}/impact", h.dataDatasetImpact)
 
 			r.With(h.requirePermission(identity.PermDataRead)).Get("/admin/data/records", h.dataListRecords)
 			r.With(h.requirePermission(identity.PermDataManage), h.requireCSRF).Post("/admin/data/records", h.dataCreateRecord)

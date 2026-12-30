@@ -17,6 +17,8 @@ import type {
   DataSourceInput,
   DatasetFieldOption,
   DatasetFieldSchema,
+  DatasetImpact,
+  DatasetImpactRule,
   DatasetSchema,
   ImportBatch,
   ImportBatchRollback,
@@ -247,6 +249,38 @@ function normalizeDataset(raw: unknown): DatasetSchema {
       dataset.activeRecordCount === undefined ? undefined : num(dataset.activeRecordCount),
     createdAt: nullableStr(dataset.createdAt),
     updatedAt: nullableStr(dataset.updatedAt),
+  }
+}
+
+function normalizeDatasetImpactRule(raw: unknown): DatasetImpactRule {
+  const rule = asRecord(raw) ?? {}
+  return {
+    id: str(rule.id),
+    ruleKey: str(rule.ruleKey),
+    name: str(rule.name),
+    module: str(rule.module),
+    version: str(rule.version),
+    status: str(rule.status, 'draft'),
+    affectedFields: stringList(rule.affectedFields),
+    dataRefs: stringList(rule.dataRefs),
+  }
+}
+
+function normalizeDatasetImpact(raw: unknown): DatasetImpact {
+  const record = asRecord(unwrap(raw)) ?? {}
+  const history = asRecord(record.history) ?? {}
+  return {
+    dataset: normalizeDataset(record.dataset),
+    rules: asArray(record.rules).map(normalizeDatasetImpactRule),
+    modules: stringList(record.modules),
+    affectedFields: stringList(record.affectedFields),
+    publishedRules: num(record.publishedRules),
+    autoRecompute: bool(record.autoRecompute),
+    history: {
+      supported: bool(history.supported),
+      note: str(history.note),
+    },
+    note: str(record.note),
   }
 }
 
@@ -496,6 +530,10 @@ export const dataApi = {
   async dataset(key: string): Promise<DatasetSchema> {
     const response = await apiFetch<unknown>(`${BASE}/datasets/${encodeURIComponent(key)}`)
     return normalizeDataset(unwrap(response))
+  },
+  async datasetImpact(key: string): Promise<DatasetImpact> {
+    const response = await apiFetch<unknown>(`${BASE}/datasets/${encodeURIComponent(key)}/impact`)
+    return normalizeDatasetImpact(response)
   },
 
   async records(params: RecordListParams): Promise<Paginated<DataRecord>> {

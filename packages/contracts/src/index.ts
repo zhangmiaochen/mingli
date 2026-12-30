@@ -396,6 +396,36 @@ export interface DatasetSchema {
   updatedAt?: string;
 }
 
+/** 一个在 dataRefs 中引用当前数据集的规则版本（含未发布/已退役历史）。 */
+export interface DatasetImpactRule {
+  id: string;
+  ruleKey: string;
+  name: string;
+  module: string;
+  version: string;
+  status: string;
+  affectedFields: string[];
+  dataRefs: string[];
+}
+
+/** 基础资料变更对历史结果的影响。R1 引擎不消费资料，supported 为 false。 */
+export interface DatasetImpactHistory {
+  supported: boolean;
+  note: string;
+}
+
+/** ADM-11 只读数据集影响分析。不得据此自动重算历史结果。 */
+export interface DatasetImpact {
+  dataset: DatasetSchema;
+  rules: DatasetImpactRule[];
+  modules: string[];
+  affectedFields: string[];
+  publishedRules: number;
+  autoRecompute: boolean;
+  history: DatasetImpactHistory;
+  note: string;
+}
+
 export interface DataRecord {
   id: string;
   /** 后端字段为 `datasetId`；`dataset` 是保留给页面的别名（由 API 归一化层同步填充）。 */

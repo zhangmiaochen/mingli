@@ -24,7 +24,8 @@
 - 第二十批：新增 [数据库设计](database-design.md)（DATA-09）：迁移 `0001`–`0006` 的 22 张根库表、8 张桌面本地表逐表字段/键/索引/删除语义、7 个数据集字段 schema、R2+ 逻辑实体映射与未实现边界；新增根库与桌面两个一致性测试，校验文档表清单与真实迁移/本地 schema 一致
 - 第二十一批：ADM-08 知识关联落地——迁移 `0007` 为 `knowledge` 增加 `relatedEntries`（schema v3），严格校验目标数据集/key、可选关系名/备注、重复与自指；API/服务/导入导出沿用通用版本、审核、回滚路径；补充 SQLite/PostgreSQL 迁移与 API/校验测试，重建镜像并在 7 迁移栈重跑容器冒烟、管理端与用户端 E2E，更新数据库设计与资料中心文档
 - 第二十二批：DATA-02 笔画来源元数据——迁移 `0008` 将 `hanzi` 升为 schema v3，每条 `strokeSystems` 来源可记录 `sourceVersion`、`status`、`updatedAt`；校验类型/长度/枚举/RFC3339 并归一 UTC，旧条目兼容；补充单元/API/SQLite/PostgreSQL 测试，重建镜像并在 8 迁移栈重跑容器冒烟与三端 E2E 证据，同步数据库设计与资料中心文档
-- 第二十三批（本轮）：新增迁移升级路径回归测试 `TestSchemaUpgradePreservesLegacyReferenceRows`——先应用 0001–0006 并写入旧 schema 下的 `hanzi`/`knowledge` 记录与来源，再走生产 `database.Migrate` 升级到 0008，验证迁移账本、schema v3、`fields_json` 合法且含新帮助字段、旧 payload 与来源数据不变；同时修复桌面数据包历史与历法记录在相同时间戳下依赖随机 UUID 排序的偶发缺陷，改用插入顺序（`rowid`）作为并列次序并用固定时钟回归
+- 第二十三批：新增迁移升级路径回归测试 `TestSchemaUpgradePreservesLegacyReferenceRows`——先应用 0001–0006 并写入旧 schema 下的 `hanzi`/`knowledge` 记录与来源，再走生产 `database.Migrate` 升级到 0008，验证迁移账本、schema v3、`fields_json` 合法且含新帮助字段、旧 payload 与来源数据不变；同时修复桌面数据包历史与历法记录在相同时间戳下依赖随机 UUID 排序的偶发缺陷，改用插入顺序（`rowid`）作为并列次序并用固定时钟回归
+- 第二十四批（本轮）：ADM-11 基础资料变更前影响分析——新增只读数据集影响接口 `GET /api/v1/admin/data/datasets/{key}/impact`（按规则 `dataRefs` 精确匹配，返回全部状态引用规则、已发布数、模块/字段、`autoRecompute=false` 与 R1 历史结果引用不可统计边界）；管理端资料记录页展示“变更前影响分析”；补齐规则/API/组件/接口归一化测试与浏览器 E2E 断言；重建镜像并在 8 迁移栈重跑容器冒烟、管理端（152 用例）与用户端 E2E
 - 结论：**上述可运行范围均已完成并通过本地、PostgreSQL 集成与真实浏览器验证；R1 全阶段与 G1 尚未通过，不标记完成。**
 
 ## 1. 第一批已交付（a313cd1）
@@ -61,7 +62,7 @@
 - **批次回滚**：仅处理本批次且记录当前版本仍等于 `afterVersion` 的行；后续批次/人工修改进入 `version_conflict` 跳过，不覆盖。更新恢复 before 快照并追加版本；本批次新建记录置停用并追加版本，保留历史；重复回滚 409。其他批次不受影响。
 - **导出**：当前 active 记录的 CSV/JSON/XLSX；JSON/Csv/XLSX 均可回导，导入作为新草稿版本，不携带旧审核结论。
 - **权限与审计**：读 `data.read`；写/导入/回滚 `data.manage` + CSRF；`source.created/updated`、`data.record.*`、`data.import.applied/rolled_back` 全量审计。
-- **管理端页面**：资料记录（动态表单/详情/版本历史/审核/停用启用）、数据来源、导入批次（上传→预览→映射→重新预览→错误行→确认→批次详情→回滚）、导出；只读隐藏写入口。契约详见 [基础资料中心 README](../internal/modules/datacenter/README.md)。
+- **管理端页面**：资料记录（动态表单/详情/版本历史/审核/停用启用、**变更前影响分析**）、数据来源、导入批次（上传→预览→映射→重新预览→错误行→确认→批次详情→回滚）、导出；只读隐藏写入口。契约详见 [基础资料中心 README](../internal/modules/datacenter/README.md)。
 
 ### 2.2 规则、算法与验证中心（ADM-05/10/11、ENG-01..05、R1-05/08 基础流程）
 
@@ -106,7 +107,7 @@
 | `go test ./... -count=1` | 全部通过：api、rules、datacenter、profiles、tasks、database、calendar、samplecalc 等 |
 | `govulncheck ./...` | `No vulnerabilities found`（含 excelize 新依赖） |
 | Web `typecheck/test/build` | 通过；18 文件、155 用例；生产构建成功 |
-| Admin `typecheck/test/build` | 通过；14 文件、**151 用例**；生产构建通过 |
+| Admin `typecheck/test/build` | 通过；14 文件、**152 用例**；生产构建通过 |
 | 桌面 `go vet ./...` / `govulncheck ./...` / `go test -count=1 ./...` | 均通过；`govulncheck` 输出 `No vulnerabilities found.`；默认 **65 个顶层测试函数**（另有 2 个测试辅助函数；本轮新增 1 个数据库设计一致性测试；`e2e` 标签另增 1 个桥接测试，共 66）；根包 `gofmt` 无输出。此前文档的“66”把辅助函数计入且两行分行计数多计 1，已按 `go test -list '^Test'` 更正 |
 | 桌面前端 `typecheck/build` | 通过；1797 modules，JS 211.35 kB、CSS 67.74 kB |
 | 桌面 Wails | `wails3 build` exit 0；桌面历史排序修复后重建的 `bin/mingli-desktop.exe` 16,816,640 字节，SHA-256 `1F0B9B34…EB8CEBF`，版本 0.2.0，go1.26.12；新 exe 的隔离 v1 旧库启动冒烟通过并保留 R0 诊断（schema v2、8 张表、自动 `desktop.key`）；重建后 63/63 无头 E2E 与 63/63 真实窗口 WebView2 E2E 通过 |
@@ -116,6 +117,7 @@
 | 管理端浏览器 E2E（最终 Docker 构建产物 + 容器 API/PostgreSQL 17 + Chromium） | **19 步全通过**；记录/详情/来源/导入批次回滚/规则草稿/验证门禁/自审 403/第二位管理员发布/影响分析/验证中心；规则列表、详情参数区与验证中心显示 R1 引擎参数消费边界提示；从 UI 运行 calendar 黄金用例 9/9 并显示 C-09 冬至规范名称与当地日期；审计标签、五条件筛选（含昨日–今日日期范围）、非法筛选本地拦截、重置与 390px 无横向溢出；补验记录表单创建/编辑与双管理员审核；无预期外 console error 或 pageerror；脚本 `apps/admin/e2e/r1_admin_e2e.py`，结果 `apps/admin/docs/r1-e2e-results.json`，17 张截图在 `apps/admin/docs/screenshots/r1-*.png` |
 | 管理端 E2E PostgreSQL 证据 | **8 个迁移（0001–0008）**；7 数据集（主 E2E 后 hanzi 2 条，补验“测”后 3 条，其余空；`hanzi` schema v3/18 字段，`knowledge` schema v3/7 字段、0 条）；`明` v3 approved、`地` v3 draft、`测` v4 approved；10 条记录版本；导入批次 2 行（1 有效/1 错误/1 跳过）已回滚；规则：启动种子 `calendar.baseline 1.0.0 published`、`sample.formula 1.0.0` 后被 1.0.4 自动退役，sample 1.0.1 draft、1.0.4 published；验证 sample 3/3（基线种子未伪造验证运行）；审计含 source/data/import/rule/validation 动作 |
 | 规则系统基线与影响分析 | 单元测试：新库幂等种子 2 条系统基线、已有规则键历史不被覆盖、不伪造 validation_runs；Docker/PostgreSQL 实测启动即写入 `calendar.baseline 1.0.0` 与 `sample.formula 1.0.0`，sample 基线在 1.0.4 发布后自动 retired；系统日历基线 impact 对 2 条固化出生版本返回 `versionTracked=true`、`recordCount=2`、`versionReferences=2`、`ruleKeyReferences=2` |
+| 基础资料影响分析（ADM-11） | `rules.ImpactForDataRef` 仅按 `dataRefs` 精确匹配数据集 key，返回全部状态的规则引用、已发布数量、模块与字段；`autoRecompute=false`、历史结果引用 `supported=false` 并说明 R1 引擎不消费基础资料；`TestImpactForDataRef` 覆盖 draft/published、空引用、精确匹配与空 dataset 校验；API `TestDataCenterDatasetImpact` 覆盖 401/403、200、未知数据集 404 与响应形状；管理端资料记录页展示面板，组件/接口归一化测试与浏览器 E2E 断言通过 |
 | 历法快照与影响分析 | `TestProfileCalendarSnapshotPersistedAndImmutable` 通过：新版本加密快照、版本字段齐全、历史返回、哨兵快照读取不重算、版本列篡改 500、旧行兼容；`TestRulesImpactCounts`、规则包测试与 PostgreSQL 集成测试通过；Docker 实测 2 条出生版本均加密固化并在 calendar 规则 impact 中真实计数为 2，旧行兼容不计版本 |
 | 数据 schema v2 | `hanzi` 18 字段 / `classics` 10 字段的迁移 0006 在 SQLite 与 PostgreSQL 均通过；校验覆盖分体系 `radical`/`extraStrokes`、`normLevel` 枚举、`compatibilityRisk` 数组与 CSV/JSON/XLSX 导出字段顺序；零真实记录、零预置来源 |
 | 知识关联 schema v3（ADM-08） | 迁移 0007 在 SQLite 与 PostgreSQL 17 均通过（`schema_migrations` 含 0007，`knowledge` schema v3/7 字段）；`TestKnowledgeRelatedEntriesValidation` 覆盖合法归一化与 15 类错误（容器/项类型、缺失/非法数据集、缺失/非法/空 key、hanzi 目标校验、未知字段、relation/note 类型与长度、重复、自指）；API `TestDataCenterKnowledgeRelatedEntries` 验证合法写入、声明式目标不要求已存在、非法目标 422、字段列表/详情；无真实记录或关联数据 |
@@ -135,7 +137,7 @@
 | CI 桌面 E2E 接入 | `.github/workflows/ci.yml` 的 `desktop` Windows 作业（改名 `Wails desktop build + browser E2E`）在构建前运行 `gofmt` 检查、`go vet ./...`、`go vet -tags windowtest ./...`（仅编译真实窗口测试接缝）、`govulncheck ./...`、`go test -count=1 ./...`；`wails3 build` 与 exe 上传后清理旧证据、运行 `scripts/desktop-e2e.ps1`、以 `if: always()` 上传 `desktop-r1-browser-e2e`（`r1-e2e-results.json` + `r1-*.png`）；默认 `go test ./...` 不编译桥接，`e2e` 标签才启用；真实窗口脚本不进入 CI。本地按相同作业顺序完整执行：gofmt/vet/govulncheck/test 通过 → `wails3 build` 重建 exe（新哈希见桌面 Wails 行）→ 脚本 63/63；**GitHub 远端 Actions 尚未运行，不宣称 CI 已通过** |
 | Docker 镜像重建 | API（114MB）、Web（74.4MB）、Admin（74.3MB）均由最终 Dockerfile 成功构建并参与上述验证；Web/Admin 使用 npm 安装 pnpm 12 以规避 Corepack 首次原生二进制下载卡顿 |
 | 桌面真实 exe 冒烟 | 旧 v1 库启动后 schema v2、8 张本地表、R0 诊断保留、自动 `desktop.key` 生成；进程 Responding；验证后已结束；无残留 |
-| 管理端 R1 API/UI 自动化 | Admin 151 用例（R1 新增 65，其中审计 22、规则参数边界 1）；数据后端/API 测试、规则包/API 测试覆盖权限、CSRF、自审、来源授权与许可证据、导入摘要/跳过、批次回滚冲突、发布门禁、回滚与影响真实计数；审计映射、筛选输入校验、日期范围换算、筛选查询/分页/总数与 422 恢复；规则能力标记与三处边界提示展示/隐藏；详见 [管理端 R1 验证记录](../apps/admin/docs/r1-verification.md) |
+| 管理端 R1 API/UI 自动化 | Admin 152 用例（R1 新增 66，其中审计 22、规则参数边界 1、影响接口 1）；数据后端/API 测试、规则包/API 测试覆盖权限、CSRF、自审、来源授权与许可证据、导入摘要/跳过、批次回滚冲突、发布门禁、回滚与影响真实计数；基础资料影响接口/面板；审计映射、筛选输入校验、日期范围换算、筛选查询/分页/总数与 422 恢复；规则能力标记与三处边界提示展示/隐藏；详见 [管理端 R1 验证记录](../apps/admin/docs/r1-verification.md) |
 
 > 本机 Windows 的 `go test -race` 受运行库 `0xc0000139` 限制，未作为本地证据；CI 在 Ubuntu 配置 `-race`。PostgreSQL 的独立集成测试由 `POSTGRES_TEST_DSN`（R0 基础 + 出生历法快照插入）与 `DATACENTER_POSTGRES_TEST_DSN`（资料中心，会清空给定测试库 public schema）开启；Docker 验证中的 PostgreSQL 17 已实际运行 0001–0008 迁移与完整 E2E。规则发布/验证时间顺序由规则模块的进程内严格单调时钟生成，R1 按单 API 实例部署假设；多实例时钟偏差场景需后续改造。
 

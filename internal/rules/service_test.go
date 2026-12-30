@@ -75,6 +75,70 @@ func TestEnsureAlgorithmsIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestImpactForDataRef(t *testing.T) {
+	service, _ := newTestService(t)
+	ctx := testContext()
+	root := Actor{UserID: "user-root", Email: "root@example.test", RequestID: "req-root", IP: "127.0.0.1"}
+	second := Actor{UserID: "user-second", Email: "second@example.test", RequestID: "req-second", IP: "127.0.0.1"}
+
+	draft, err := service.CreateRule(ctx, root, sampleDraft("1.0.0", `{"coefficient":3,"offset":7}`))
+	if err != nil {
+		t.Fatalf("create draft: %v", err)
+	}
+	impact, err := service.ImpactForDataRef(ctx, " hanzi ")
+	if err != nil {
+		t.Fatalf("impact for hanzi: %v", err)
+	}
+	if impact.Dataset != "hanzi" || impact.AutoRecompute || impact.PublishedRules != 0 ||
+		len(impact.Rules) != 1 || impact.Rules[0].ID != draft.ID || impact.Rules[0].Status != StatusDraft ||
+		impact.Rules[0].Module != ModuleSample || impact.Rules[0].Version != "1.0.0" ||
+		len(impact.Rules[0].AffectedFields) != 2 || impact.Rules[0].AffectedFields[0] != "result" ||
+		impact.Rules[0].AffectedFields[1] != "formula" || impact.Rules[0].DataRefs[0] != "hanzi" {
+		t.Fatalf("unexpected draft impact: %+v", impact)
+	}
+	if len(impact.Modules) != 1 || impact.Modules[0] != ModuleSample ||
+		len(impact.AffectedFields) != 2 || impact.AffectedFields[0] != "formula" || impact.AffectedFields[1] != "result" {
+		t.Fatalf("unexpected impact modules/fields: %+v", impact)
+	}
+	if impact.History.Supported || !strings.Contains(impact.History.Note, "R1 计算引擎不消费基础资料") || !strings.Contains(impact.Note, "不会自动改写历史计算结果") {
+		t.Fatalf("impact must disclose the R1 data-consumption boundary: %+v", impact)
+	}
+
+	// Exact dataRefs matching: another dataset must not inherit the reference,
+	// and dataRefs entries are not prefix/substring matched.
+	for _, other := range []string{"classics", "hanzi.extra"} {
+		empty, err := service.ImpactForDataRef(ctx, other)
+		if err != nil {
+			t.Fatalf("impact for %s: %v", other, err)
+		}
+		if len(empty.Rules) != 0 || len(empty.Modules) != 0 || len(empty.AffectedFields) != 0 || empty.PublishedRules != 0 {
+			t.Fatalf("dataset %s must have no rule impact: %+v", other, empty)
+		}
+	}
+	if _, err := service.ImpactForDataRef(ctx, "  "); err == nil {
+		t.Fatal("empty dataset must fail validation")
+	} else {
+		mustValidation(t, err)
+	}
+
+	if _, err := service.SubmitRule(ctx, root, draft.ID); err != nil {
+		t.Fatalf("submit: %v", err)
+	}
+	if _, err := service.RunValidation(ctx, root, ModuleSample, samplecalc.AlgorithmVersion); err != nil {
+		t.Fatalf("run validation: %v", err)
+	}
+	if _, err := service.ReviewRule(ctx, second, draft.ID, "approve", "数据影响测试通过"); err != nil {
+		t.Fatalf("approve: %v", err)
+	}
+	publishedImpact, err := service.ImpactForDataRef(ctx, "hanzi")
+	if err != nil {
+		t.Fatalf("impact after publish: %v", err)
+	}
+	if publishedImpact.PublishedRules != 1 || len(publishedImpact.Rules) != 1 || publishedImpact.Rules[0].Status != StatusPublished {
+		t.Fatalf("published rule was not counted: %+v", publishedImpact)
+	}
+}
+
 func TestEnsureBaselineRulesSeedsPublishedBaselinesIdempotently(t *testing.T) {
 	service, db := newTestService(t)
 	ctx := testContext()

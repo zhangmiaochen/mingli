@@ -1308,6 +1308,40 @@ type Impact struct {
 	AffectedProfileFields []string      `json:"affectedProfileFields"`
 }
 
+// DataImpactRule is one rule version whose dataRefs name the dataset being
+// analysed. Every status is included so draft/future references stay visible.
+type DataImpactRule struct {
+	ID             string   `json:"id"`
+	RuleKey        string   `json:"ruleKey"`
+	Name           string   `json:"name"`
+	Module         string   `json:"module"`
+	Version        string   `json:"version"`
+	Status         string   `json:"status"`
+	AffectedFields []string `json:"affectedFields"`
+	DataRefs       []string `json:"dataRefs"`
+}
+
+// DataImpactHistory reports whether historical result references can be
+// counted for a base-data change. R1 engines do not consume reference records,
+// so this stays explicitly unsupported rather than inventing a count.
+type DataImpactHistory struct {
+	Supported bool   `json:"supported"`
+	Note      string `json:"note"`
+}
+
+// DataImpact is the read-only ADM-11 analysis for changing a base dataset. It
+// never triggers recomputation and never rewrites historical results.
+type DataImpact struct {
+	Dataset        string            `json:"dataset"`
+	Rules          []DataImpactRule  `json:"rules"`
+	Modules        []string          `json:"modules"`
+	AffectedFields []string          `json:"affectedFields"`
+	PublishedRules int               `json:"publishedRules"`
+	AutoRecompute  bool              `json:"autoRecompute"`
+	History        DataImpactHistory `json:"history"`
+	Note           string            `json:"note"`
+}
+
 // calendarAffectedProfileFields are the read-derived calendar fields of a
 // profile's birth information that a calendar rule/algorithm change can alter.
 var calendarAffectedProfileFields = []string{
@@ -1392,5 +1426,78 @@ func (s *Service) Impact(ctx context.Context, id string) (Impact, error) {
 	default:
 		return Impact{}, fmt.Errorf("unsupported rule module %q", rule.Module)
 	}
+	return impact, nil
+}
+
+// ImpactForDataRef reports the rule versions whose dataRefs contain the given
+// dataset key. Matching is exact against trimmed entries; all rule statuses
+// are returned while publishedRules counts only published versions. R1 engines
+// do not consume reference records, so no historical result count is claimed.
+func (s *Service) ImpactForDataRef(ctx context.Context, dataset string) (DataImpact, error) {
+	dataset = strings.TrimSpace(dataset)
+	if dataset == "" {
+		return DataImpact{}, validation("dataset 为必填项")
+	}
+	query := s.db.Rebind(`SELECT ` + ruleColumns + ` FROM rule_versions ORDER BY rule_key, version`)
+	var rows []ruleRecord
+	if err := s.db.SelectContext(ctx, &rows, query); err != nil {
+		return DataImpact{}, fmt.Errorf("list rule versions for data impact: %w", err)
+	}
+	impact := DataImpact{
+		Dataset: dataset, Rules: []DataImpactRule{}, Modules: []string{}, AffectedFields: []string{},
+		AutoRecompute: false,
+		History: DataImpactHistory{
+			Supported: false,
+			Note:      "R1 计算引擎不消费基础资料或数据包，暂无按数据版本统计的历史结果引用；R2 引擎接入后必须补齐数据版本引用与重算统计。",
+		},
+		Note: "基础资料变更不会自动改写历史计算结果；重算必须创建新记录并保留旧版。规则影响来自各规则版本的 dataRefs（按数据集 key 精确匹配），包含 draft、in_review、published、rejected、retired 全部状态。",
+	}
+	modules := map[string]bool{}
+	fields := map[string]bool{}
+	for _, row := range rows {
+		rule, err := decodeRuleRecord(row)
+		if err != nil {
+			return DataImpact{}, err
+		}
+		matched := false
+		for _, ref := range rule.DataRefs {
+			if strings.TrimSpace(ref) == dataset {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			continue
+		}
+		impact.Rules = append(impact.Rules, DataImpactRule{
+			ID: rule.ID, RuleKey: rule.RuleKey, Name: rule.Name, Module: rule.Module,
+			Version: rule.Version, Status: rule.Status,
+			AffectedFields: append([]string{}, rule.AffectedFields...),
+			DataRefs:       append([]string{}, rule.DataRefs...),
+		})
+		if rule.Status == StatusPublished {
+			impact.PublishedRules++
+		}
+		modules[rule.Module] = true
+		for _, field := range rule.AffectedFields {
+			if trimmed := strings.TrimSpace(field); trimmed != "" {
+				fields[trimmed] = true
+			}
+		}
+	}
+	sort.SliceStable(impact.Rules, func(i, j int) bool {
+		if impact.Rules[i].RuleKey == impact.Rules[j].RuleKey {
+			return impact.Rules[i].Version < impact.Rules[j].Version
+		}
+		return impact.Rules[i].RuleKey < impact.Rules[j].RuleKey
+	})
+	for module := range modules {
+		impact.Modules = append(impact.Modules, module)
+	}
+	for field := range fields {
+		impact.AffectedFields = append(impact.AffectedFields, field)
+	}
+	sort.Strings(impact.Modules)
+	sort.Strings(impact.AffectedFields)
 	return impact, nil
 }

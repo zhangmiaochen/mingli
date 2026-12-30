@@ -4,6 +4,7 @@ import type {
   DataRecord,
   DataRecordVersion,
   DataSource,
+  DatasetImpact,
   DatasetSchema,
   ImportBatch,
   ImportPreview,
@@ -20,6 +21,7 @@ vi.mock('../api/data', () => ({
   dataApi: {
     datasets: vi.fn(),
     dataset: vi.fn(),
+    datasetImpact: vi.fn(),
     sources: vi.fn(),
     createSource: vi.fn(),
     updateSource: vi.fn(),
@@ -218,11 +220,31 @@ beforeEach(() => {
   vi.mocked(dataApi.datasets).mockResolvedValue(datasets)
   vi.mocked(dataApi.sources).mockResolvedValue([authorizedSource, pendingSource])
   vi.mocked(dataApi.records).mockResolvedValue({ items: [draftRecord], total: 1 })
+  vi.mocked(dataApi.datasetImpact).mockImplementation(async (key) => {
+    const dataset = datasets.find((item) => item.key === key) ?? hanziDataset
+    return emptyImpact(dataset)
+  })
   vi.mocked(dataApi.imports).mockResolvedValue({ items: [], total: 0 })
   vi.mocked(dataApi.exportUrl).mockImplementation(
     (dataset, format) => `/api/v1/admin/data/export?dataset=${dataset}&format=${format}`,
   )
 })
+
+function emptyImpact(dataset: DatasetSchema): DatasetImpact {
+  return {
+    dataset,
+    rules: [],
+    modules: [],
+    affectedFields: [],
+    publishedRules: 0,
+    autoRecompute: false,
+    history: {
+      supported: false,
+      note: 'R1 计算引擎不消费基础资料或数据包，暂无按数据版本统计的历史结果引用；R2 引擎接入后必须补齐数据版本引用与重算统计。',
+    },
+    note: '基础资料变更不会自动改写历史计算结果；重算必须创建新记录并保留旧版。',
+  }
+}
 
 afterEach(() => {
   authState.status = 'checking'
@@ -236,6 +258,28 @@ describe('DataPage · records', () => {
     vi.mocked(dataApi.records).mockImplementation(async (params) =>
       params.dataset === 'hanzi' ? { items: [draftRecord], total: 1 } : { items: [], total: 0 },
     )
+    vi.mocked(dataApi.datasetImpact).mockImplementation(async (key) => {
+      const dataset = datasets.find((item) => item.key === key) ?? hanziDataset
+      if (key !== 'hanzi') return emptyImpact(dataset)
+      return {
+        ...emptyImpact(dataset),
+        rules: [
+          {
+            id: 'rule-impact-1',
+            ruleKey: 'sample.formula',
+            name: '合成影响规则',
+            module: 'sample',
+            version: '1.0.0',
+            status: 'published',
+            affectedFields: ['result'],
+            dataRefs: ['hanzi'],
+          },
+        ],
+        modules: ['sample'],
+        affectedFields: ['result'],
+        publishedRules: 1,
+      }
+    })
 
     const wrapper = mountPage()
     await settle()
@@ -255,6 +299,17 @@ describe('DataPage · records', () => {
     expect(datasetSelect.findAll('option')).toHaveLength(7)
     expect(datasetSelect.text()).toContain('dictionary')
     expect(datasetSelect.text()).toContain('knowledge')
+    expect(dataApi.datasetImpact).toHaveBeenCalledWith('hanzi')
+    const impact = wrapper.get('[data-testid="records-impact-panel"]').text()
+    expect(impact).toContain('变更前影响分析')
+    expect(impact).toContain('自动重算：否')
+    expect(impact).toContain('引用该数据集的规则版本：1 个（已发布 1 个）')
+    expect(impact).toContain('sample.formula@1.0.0（published · sample）')
+    expect(impact).toContain('受影响模块：sample')
+    expect(impact).toContain('受影响字段：result')
+    expect(impact).toContain('历史结果引用：暂不可统计')
+    expect(impact).toContain('R1 计算引擎不消费基础资料')
+    expect(impact).toContain('不会自动改写历史计算结果')
 
     const table = wrapper.get('[data-testid="records-table"]').text()
     expect(table).toContain('明')
@@ -267,6 +322,10 @@ describe('DataPage · records', () => {
     await settle()
     expect(vi.mocked(dataApi.records).mock.calls[1]?.[0]).toMatchObject({ dataset: 'dictionary', offset: 0 })
     expect(wrapper.text()).toContain('暂无资料记录')
+    expect(dataApi.datasetImpact).toHaveBeenCalledWith('dictionary')
+    const emptyImpactText = wrapper.get('[data-testid="records-impact-panel"]').text()
+    expect(emptyImpactText).toContain('引用该数据集的规则版本：0 个（已发布 0 个）')
+    expect(emptyImpactText).toContain('当前没有规则版本在 dataRefs 中引用该数据集')
 
     wrapper.unmount()
   })

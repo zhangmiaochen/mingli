@@ -228,4 +228,56 @@ describe('admin data API client', () => {
 
     expect(dataApi.exportUrl('hanzi', 'xlsx')).toBe('/api/v1/admin/data/export?dataset=hanzi&format=xlsx')
   })
+
+  it('loads the read-only dataset impact and normalises rule references', async () => {
+    const mock = vi.fn(async () =>
+      jsonResponse({
+        dataset: {
+          key: 'hanzi',
+          name: '汉字资料',
+          schemaVersion: '3',
+          fields: [{ key: 'char', label: '汉字', type: 'text', required: true }],
+          recordCount: 2,
+          activeRecordCount: 1,
+        },
+        rules: [
+          {
+            id: 'rule-impact-1',
+            ruleKey: 'sample.formula',
+            name: '合成影响规则',
+            module: 'sample',
+            version: '1.0.0',
+            status: 'published',
+            affectedFields: ['result'],
+            dataRefs: ['hanzi'],
+          },
+        ],
+        modules: ['sample'],
+        affectedFields: ['result'],
+        publishedRules: 1,
+        autoRecompute: false,
+        history: { supported: false, note: 'R1 计算引擎不消费基础资料' },
+        note: '基础资料变更不会自动改写历史计算结果',
+      }),
+    )
+    vi.stubGlobal('fetch', mock)
+
+    const impact = await dataApi.datasetImpact('hanzi')
+    const { url } = fetchCall(mock)
+    expect(url).toContain('/api/v1/admin/data/datasets/hanzi/impact')
+    expect(impact.dataset).toMatchObject({ key: 'hanzi', schemaVersion: '3', recordCount: 2, activeRecordCount: 1 })
+    expect(impact.rules[0]).toMatchObject({
+      ruleKey: 'sample.formula',
+      status: 'published',
+      affectedFields: ['result'],
+      dataRefs: ['hanzi'],
+    })
+    expect(impact.modules).toEqual(['sample'])
+    expect(impact.affectedFields).toEqual(['result'])
+    expect(impact.publishedRules).toBe(1)
+    expect(impact.autoRecompute).toBe(false)
+    expect(impact.history.supported).toBe(false)
+    expect(impact.history.note).toContain('R1 计算引擎不消费基础资料')
+    expect(impact.note).toContain('不会自动改写')
+  })
 })

@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/csv"
 	"encoding/json"
 	"io"
@@ -14,6 +15,8 @@ import (
 	"github.com/xuri/excelize/v2"
 
 	"mingli.local/platform/internal/modules/datacenter"
+	"mingli.local/platform/internal/rules"
+	core "mingli.local/platform/pkg/core/samplecalc"
 )
 
 // All fixtures in this file are synthetic (keys such as 明/地/甲 and fake
@@ -35,6 +38,17 @@ type dcImportErrorDetails struct {
 	ValidRows int                     `json:"validRows"`
 	ErrorRows int                     `json:"errorRows"`
 	Errors    []datacenter.FieldError `json:"errors"`
+}
+
+type dcDatasetImpact struct {
+	Dataset        datacenter.Dataset      `json:"dataset"`
+	Rules          []rules.DataImpactRule  `json:"rules"`
+	Modules        []string                `json:"modules"`
+	AffectedFields []string                `json:"affectedFields"`
+	PublishedRules int                     `json:"publishedRules"`
+	AutoRecompute  bool                    `json:"autoRecompute"`
+	History        rules.DataImpactHistory `json:"history"`
+	Note           string                  `json:"note"`
 }
 
 type dcSourceAuthDetails struct {
@@ -544,6 +558,67 @@ func TestDataCenterSeededDatasets(t *testing.T) {
 	if !strings.Contains(string(body), `"total":0`) {
 		t.Fatalf("hanzi dataset must have zero records: %s", body)
 	}
+}
+
+func TestDataCenterDatasetImpact(t *testing.T) {
+	env := newTestEnv(t)
+	admin, csrf := env.adminLogin()
+	reviewer, _ := env.createReviewer(admin, csrf, "impact-reviewer@example.test", "ImpactReviewerPassw0rd-2026!")
+	env.createUser(admin, csrf, "impact-ruleadmin@example.test", "ImpactRuleAdminPassw0rd-2026!", "规则管理员", []string{"rule_admin"})
+	ruleAdmin, _ := env.userLogin("impact-ruleadmin@example.test", "ImpactRuleAdminPassw0rd-2026!", "admin")
+	anon := newClient(t)
+
+	ctx := context.Background()
+	ruleService, err := rules.NewService(ctx, env.db)
+	if err != nil {
+		t.Fatalf("rules service: %v", err)
+	}
+	draft, err := ruleService.CreateRule(ctx,
+		rules.Actor{UserID: "impact-rule-root", Email: "impact-rule-root@example.test", RequestID: "req-impact", IP: "127.0.0.1"},
+		rules.RuleDraftInput{
+			RuleKey: rules.RuleKeySample, Name: "合成数据影响规则", Module: rules.ModuleSample, Version: "9.9.9",
+			AlgorithmVersion: core.AlgorithmVersion, Scope: "数据影响测试", Description: "仅用于数据影响分析的合成规则",
+			Params: json.RawMessage(`{"coefficient":3,"offset":7}`), DataRefs: []string{"hanzi"},
+			AffectedFields: []string{"result", "formula"}, ChangeNote: "数据影响分析测试",
+		})
+	if err != nil {
+		t.Fatalf("create draft rule: %v", err)
+	}
+
+	// Anonymous and admin roles without admin.data.read cannot read this view.
+	status, body := env.do(anon, http.MethodGet, "/api/v1/admin/data/datasets/hanzi/impact", nil, "", nil)
+	expectError(t, status, body, http.StatusUnauthorized, "unauthenticated")
+	status, body = env.do(ruleAdmin, http.MethodGet, "/api/v1/admin/data/datasets/hanzi/impact", nil, "", nil)
+	expectError(t, status, body, http.StatusForbidden, "forbidden")
+
+	status, body = env.do(reviewer, http.MethodGet, "/api/v1/admin/data/datasets/hanzi/impact", nil, "", nil)
+	mustStatus(t, status, body, http.StatusOK)
+	impact := decode[dcDatasetImpact](t, body)
+	if impact.Dataset.Key != "hanzi" || impact.Dataset.SchemaVersion != "3" || len(impact.Dataset.Fields) != 18 {
+		t.Fatalf("unexpected dataset detail in impact: %+v", impact.Dataset)
+	}
+	if len(impact.Rules) != 1 || impact.Rules[0].ID != draft.ID || impact.Rules[0].Status != rules.StatusDraft ||
+		impact.Rules[0].Module != rules.ModuleSample || impact.Rules[0].Version != "9.9.9" {
+		t.Fatalf("unexpected impacted rules: %+v", impact.Rules)
+	}
+	if impact.PublishedRules != 0 || impact.AutoRecompute ||
+		len(impact.Modules) != 1 || impact.Modules[0] != rules.ModuleSample ||
+		len(impact.AffectedFields) != 2 || impact.AffectedFields[0] != "formula" || impact.AffectedFields[1] != "result" {
+		t.Fatalf("unexpected impact summary: %+v", impact)
+	}
+	if impact.History.Supported || !strings.Contains(impact.History.Note, "R1 计算引擎不消费基础资料") ||
+		!strings.Contains(impact.Note, "不会自动改写历史计算结果") {
+		t.Fatalf("data impact must disclose the R1 boundary: %+v", impact)
+	}
+
+	status, body = env.do(reviewer, http.MethodGet, "/api/v1/admin/data/datasets/classics/impact", nil, "", nil)
+	mustStatus(t, status, body, http.StatusOK)
+	empty := decode[dcDatasetImpact](t, body)
+	if len(empty.Rules) != 0 || len(empty.Modules) != 0 || len(empty.AffectedFields) != 0 || empty.PublishedRules != 0 || empty.Dataset.Key != "classics" {
+		t.Fatalf("classics should have no dataRefs impact: %+v", empty)
+	}
+	status, body = env.do(reviewer, http.MethodGet, "/api/v1/admin/data/datasets/does-not-exist/impact", nil, "", nil)
+	expectError(t, status, body, http.StatusNotFound, "not_found")
 }
 
 func TestDataCenterRecordLifecycleReviewAndAudit(t *testing.T) {

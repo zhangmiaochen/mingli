@@ -338,6 +338,11 @@ def main():
         # Source name was seeded over the API; the ASCII prefix is enough to identify it.
         assert "Admin UI" in records_text, records_text[:300]
         assert "已授权" in records_text, records_text[:300]
+        impact_panel = page.locator('[data-testid="records-impact-panel"]')
+        expect(impact_panel).to_contain_text("变更前影响分析", timeout=10000)
+        expect(impact_panel).to_contain_text("自动重算：否")
+        expect(impact_panel).to_contain_text("当前没有规则版本在 dataRefs 中引用该数据集")
+        expect(impact_panel).to_contain_text("R1 计算引擎不消费基础资料")
         shot(page, "admin-ui-real-01-records.png")
         note("data records rendered", "明 / 已通过 / Admin UI 合成来源")
 

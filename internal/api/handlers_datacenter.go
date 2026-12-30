@@ -10,6 +10,7 @@ import (
 
 	"mingli.local/platform/internal/infrastructure/httpx"
 	"mingli.local/platform/internal/modules/datacenter"
+	"mingli.local/platform/internal/rules"
 )
 
 // maxImportRequestBytes leaves room for multipart boundaries and the small
@@ -117,6 +118,39 @@ func (h *handler) dataGetDataset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, dataset)
+}
+
+// dataDatasetImpactResponse mirrors the read-only ADM-11 data impact view:
+// dataset counts plus rule references by dataRefs, modules and fields. The
+// history block stays explicitly unsupported while R1 engines do not consume
+// reference records.
+type dataDatasetImpactResponse struct {
+	Dataset        datacenter.Dataset      `json:"dataset"`
+	Rules          []rules.DataImpactRule  `json:"rules"`
+	Modules        []string                `json:"modules"`
+	AffectedFields []string                `json:"affectedFields"`
+	PublishedRules int                     `json:"publishedRules"`
+	AutoRecompute  bool                    `json:"autoRecompute"`
+	History        rules.DataImpactHistory `json:"history"`
+	Note           string                  `json:"note"`
+}
+
+func (h *handler) dataDatasetImpact(w http.ResponseWriter, r *http.Request) {
+	dataset, err := h.data.GetDataset(r.Context(), routeParam(r, "key"))
+	if err != nil {
+		h.writeDataError(w, r, err)
+		return
+	}
+	impact, err := h.rules.ImpactForDataRef(r.Context(), dataset.Key)
+	if err != nil {
+		h.writeRulesError(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, dataDatasetImpactResponse{
+		Dataset: dataset, Rules: impact.Rules, Modules: impact.Modules,
+		AffectedFields: impact.AffectedFields, PublishedRules: impact.PublishedRules,
+		AutoRecompute: impact.AutoRecompute, History: impact.History, Note: impact.Note,
+	})
 }
 
 // ------------------------------------------------------------------ records

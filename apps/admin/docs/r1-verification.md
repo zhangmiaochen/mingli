@@ -10,15 +10,16 @@
 | 门禁 | 命令 | 结果 |
 |---|---|---|
 | 严格类型检查 | `pnpm --filter @mingli/admin typecheck` | exit 0 |
-| 单元/组件测试 | `pnpm --filter @mingli/admin test` | **14 个文件、151 个用例全部通过**（原 R0 86 + R1 新增 65，其中审计筛选/标签/日期 22、规则参数边界 1） |
-| 生产构建 | `pnpm --filter @mingli/admin build` | exit 0；1822 modules；JS 392.07 kB（gzip 116.90 kB）、CSS 101.63 kB（gzip 17.69 kB） |
+| 单元/组件测试 | `pnpm --filter @mingli/admin test` | **14 个文件、152 个用例全部通过**（原 R0 86 + R1 新增 66，其中审计筛选/标签/日期 22、规则参数边界 1、数据集影响接口 1） |
+| 生产构建 | `pnpm --filter @mingli/admin build` | exit 0；1822 modules；JS 394.96 kB（gzip 117.70 kB）、CSS 102.50 kB（gzip 17.84 kB） |
 
 新增/修改的测试域：
 
-- `DataPage.spec.ts`（9）、`RulesPage.spec.ts`（8）、`AppNavigation.spec.ts`（2）、`dataApi.spec.ts`（7）、`dataCenter.spec.ts`（17）、`AuditPage.spec.ts`（5）；`audit.spec.ts` 扩至 32 个用例；`permissions.spec.ts` 更新页序并增加 `data.read` / `rules.read` 断言。
+- `DataPage.spec.ts`（9）、`RulesPage.spec.ts`（8）、`AppNavigation.spec.ts`（2）、`dataApi.spec.ts`（8）、`dataCenter.spec.ts`（17）、`AuditPage.spec.ts`（5）；`audit.spec.ts` 扩至 32 个用例；`permissions.spec.ts` 更新页序并增加 `data.read` / `rules.read` 断言。
 - 覆盖权限门禁、只读隐藏写入口、动态字段表单与 JSON 校验、导入预览/映射/错误行/摘要、批次回滚、规则草稿校验、审批门禁、验证运行、影响分析、回滚/停用入口。
 - 审计：33 个 R0/R1 动作中文映射、12 类资源标签、过滤输入校验；本机自然日到 UTC 边界的日期换算、五条件筛选正确传入查询与分页、日期倒置本地拦截、非法输入不替换旧列表、422 时可清除筛选重试。
 - 规则与验证：`RulesPage.spec.ts` 新增能力标记场景，`parametersConsumed=false` 时在规则列表、详情参数区、验证中心显示边界提示，`true` 时隐藏；原有规则/验证交互断言保留。
+- 基础资料影响分析：`DataPage.spec.ts` 在资料记录页断言“变更前影响分析”展示规则引用/已发布数、受影响模块与字段、`自动重算：否`、R1 历史结果引用不可统计与不自动改写说明；切换数据集后更新为空态；`dataApi.spec.ts` 覆盖影响接口归一化。
 
 ## 2. 真实全栈浏览器 E2E
 
@@ -32,7 +33,7 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 
 | 步骤 | 结果 |
 |---|---|
-| root 登录、进入“基础资料” | 通过；7 个数据集动态加载，资料列表出现“明 / 已通过 / Admin UI 合成来源 / 已授权” |
+| root 登录、进入“基础资料” | 通过；7 个数据集动态加载，资料列表出现“明 / 已通过 / Admin UI 合成来源 / 已授权”；资料记录页显示“变更前影响分析”、`自动重算：否`、无规则引用空态与 R1 历史结果引用不可统计边界 |
 | 查看记录详情 | 通过；payload、授权来源徽章、不可变版本历史可见 |
 | 数据来源 | 通过；授权状态、许可名称与链接可见 |
 | 导入批次与回滚结果 | 通过；`mingli-import.csv` 状态“已回滚”，回滚结果“已恢复记录 1 / 停用（本批新建）0 / 版本冲突 0”，行明细含“已恢复”“已跳过” |
@@ -107,7 +108,7 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 - 规则发布必须先提交，且提交后有同一模块/算法版本的最新通过与验证运行；审核人不得为创建人或提交人。发布新版本自动退役同 ruleKey 原线上版本，历史版本保留。
 - API 启动时为尚无版本历史的规则键初始化代码系统基线（`calendar.baseline@1.0.0`、`sample.formula@1.0.0`），创建/发布人为 system、不可编辑、不伪造验证运行；后续版本仍必须经过提交、验证与双人审批。
 - 规则参数只是 JSON 数据，后台不能上传代码或脚本；算法版本清单只读。算法清单的 `parametersConsumed` 由代码目录派生；R1 的 `calendar`/`sample` 为 `false`，管理端在列表、详情参数区与验证中心显示“发布/回滚不会改变当前计算”的边界提示，避免把版本治理误读为参数已生效。
-- 影响分析不自动重算历史；日历模块按出生版本固化快照的规则键/版本统计，`versionTracked=true`，`recordCount` 仍为全部 `birth_infos`（升级前旧行只计入总数）。
+- 影响分析不自动重算历史；日历模块按出生版本固化快照的规则键/版本统计，`versionTracked=true`，`recordCount` 仍为全部 `birth_infos`（升级前旧行只计入总数）。基础资料影响分析为只读视图：按规则 `dataRefs` 精确匹配数据集 key，列出全部状态规则及其已发布数量、模块与字段；R1 引擎不消费基础资料，历史结果引用明确标注不可统计，不虚构数量，也不触发重算。
 - 审计查询：`action` 与 `actor` 为大小写不敏感的包含匹配，`resourceType` 与 `result` 为精确匹配；`from` 为包含下界、`to` 为排他上界，均为 RFC3339 时间并按 UTC 比较；管理端日期输入按浏览器本机时区的自然日换算，包含起止日期。筛选条件同时作用于列表与 `total`，分页保留筛选；非法动作/资源/结果/操作者或日期输入、起止时间倒置返回 422 `validation_failed`。查询参数全部绑定，`LIKE` 中的 `%`、`_` 与 `\` 按字面转义。
 
 ## 4. 未在浏览器内逐项覆盖

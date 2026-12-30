@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import type { DataRecord, DataSource, DatasetSchema } from '@mingli/contracts'
+import { computed, onMounted, ref, watch } from 'vue'
+import type { DataRecord, DataSource, DatasetImpact, DatasetSchema } from '@mingli/contracts'
 import {
+  Activity,
   CircleAlert,
   Database,
   Download,
@@ -55,8 +56,12 @@ const formMode = ref<'create' | 'edit'>('create')
 const formRecord = ref<DataRecord | null>(null)
 const detailOpen = ref(false)
 const detailId = ref<string | null>(null)
+const impact = ref<DatasetImpact | null>(null)
+const impactLoading = ref(false)
+const impactError = ref<ApiError | null>(null)
 
 let loadSequence = 0
+let impactSequence = 0
 
 const currentSchema = computed(
   () => props.datasets.find((dataset) => dataset.key === selectedDataset.value) ?? null,
@@ -124,6 +129,29 @@ async function load(): Promise<void> {
   }
 }
 
+async function loadImpact(): Promise<void> {
+  const dataset = selectedDataset.value
+  const sequence = ++impactSequence
+  impactError.value = null
+  if (dataset === '') {
+    impact.value = null
+    impactLoading.value = false
+    return
+  }
+  impactLoading.value = true
+  try {
+    const response = await dataApi.datasetImpact(dataset)
+    if (sequence !== impactSequence) return
+    impact.value = response
+  } catch (caught) {
+    if (sequence !== impactSequence) return
+    impact.value = null
+    impactError.value = toApiError(caught)
+  } finally {
+    if (sequence === impactSequence) impactLoading.value = false
+  }
+}
+
 watch(
   [selectedDataset, activeFilter, reviewFilter],
   () => {
@@ -138,6 +166,11 @@ watch(selectedDataset, () => {
   queryInput.value = ''
   detailOpen.value = false
   detailId.value = null
+  void loadImpact()
+})
+
+onMounted(() => {
+  void loadImpact()
 })
 
 watch(queryInput, () => {
@@ -166,6 +199,7 @@ function resetFilters(): void {
 
 function refresh(): void {
   void load()
+  void loadImpact()
 }
 
 function changePage(next: number): void {
@@ -349,6 +383,49 @@ const EXPORTS: { format: 'csv' | 'json' | 'xlsx'; label: string }[] = [
       </div>
       <span class="export-bar__hint">同源 GET 下载，依赖管理员 Cookie；仅导出 active 记录。</span>
     </div>
+
+    <section class="impact-bar" data-testid="records-impact-panel" aria-live="polite">
+      <div class="impact-bar__head">
+        <span class="impact-bar__title">
+          <Activity :size="14" aria-hidden="true" />
+          变更前影响分析
+        </span>
+        <span class="impact-bar__badge">自动重算：否</span>
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm"
+          :disabled="impactLoading"
+          data-testid="records-impact-refresh"
+          @click="loadImpact"
+        >
+          <RefreshCw :size="13" :class="{ spin: impactLoading }" aria-hidden="true" />
+          刷新影响
+        </button>
+      </div>
+      <p v-if="impactLoading && impact === null" class="impact-bar__text">正在加载影响分析…</p>
+      <p v-else-if="impactError !== null" class="impact-bar__text impact-bar__text--error">
+        影响分析加载失败：{{ impactError.message }}（不阻塞记录查看）
+      </p>
+      <template v-else-if="impact !== null">
+        <p class="impact-bar__text">
+          引用该数据集的规则版本：{{ impact.rules.length }} 个（已发布 {{ impact.publishedRules }} 个）
+          <template v-if="impact.modules.length > 0"> · 受影响模块：{{ impact.modules.join('、') }}</template>
+          <template v-if="impact.affectedFields.length > 0"> · 受影响字段：{{ impact.affectedFields.join('、') }}</template>
+        </p>
+        <p v-if="impact.rules.length === 0" class="impact-bar__text impact-bar__text--muted">
+          当前没有规则版本在 dataRefs 中引用该数据集。
+        </p>
+        <ul v-else class="impact-bar__rules">
+          <li v-for="rule in impact.rules" :key="rule.id">
+            {{ rule.ruleKey }}@{{ rule.version }}（{{ rule.status }} · {{ rule.module }}）
+          </li>
+        </ul>
+        <p class="impact-bar__text">
+          历史结果引用：{{ impact.history.supported ? impact.history.note : '暂不可统计。' + impact.history.note }}
+        </p>
+        <p class="impact-bar__text impact-bar__text--muted">{{ impact.note }}</p>
+      </template>
+    </section>
 
     <div
       v-if="loadError !== null && records.length > 0"
@@ -587,6 +664,67 @@ const EXPORTS: { format: 'csv' | 'json' | 'xlsx'; label: string }[] = [
   color: #8595a3;
   font-size: 11px;
   line-height: 1.5;
+}
+
+.impact-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 11px 20px;
+  border-bottom: 1px solid #edf1f4;
+  background: #f6fafb;
+}
+
+.impact-bar__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.impact-bar__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #2f5c70;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.impact-bar__badge {
+  border-radius: 999px;
+  padding: 2px 8px;
+  background: #edf5f8;
+  color: #2f5c70;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.impact-bar__text {
+  margin: 0;
+  color: #4e6274;
+  font-size: 11.5px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.impact-bar__text--muted {
+  color: #7a8c9b;
+}
+
+.impact-bar__text--error {
+  color: #9a5b13;
+}
+
+.impact-bar__rules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0;
+  padding-left: 16px;
+  color: #3f5566;
+  font-size: 11.5px;
+  line-height: 1.6;
 }
 
 .table-alert {
