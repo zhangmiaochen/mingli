@@ -1,15 +1,22 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
-// R1 desktop E2E: real Go PlatformService over a minimal Wails RPC bridge,
-// real SQLite/crypto, generated bindings and the production Vue bundle.
-// Run scripts/desktop-e2e.ps1 (or start the e2e-tagged bridge first, see
-// apps/desktop/README.md); paths below resolve relative to this script.
+// R1 desktop E2E supports two transports for the same UI checks:
+// - headless-edge-bridge (default): headless Edge against the e2e-tagged Go
+//   bridge, which serves the production bundle and a minimal Wails RPC.
+// - real-window-webview2: attach over CDP to the embedded WebView2 of a real
+//   windowtest desktop binary (scripts/desktop-window-e2e.ps1), exercising the
+//   actual Wails runtime, embedded assets and Go bindings.
+// Run scripts/desktop-e2e.ps1 or scripts/desktop-window-e2e.ps1; paths below
+// resolve relative to this script.
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const BASE = process.env.MINGLI_DESKTOP_E2E_BASE ?? "http://127.0.0.1:18765";
+const CDP_URL = process.env.MINGLI_DESKTOP_E2E_CDP ?? "";
+const MODE = CDP_URL === "" ? "headless-edge-bridge" : "real-window-webview2";
 const SHOTS = process.env.MINGLI_DESKTOP_E2E_SHOT_DIR ?? path.resolve(HERE, "../docs/screenshots");
 const RESULT_PATH = process.env.MINGLI_DESKTOP_E2E_RESULT ?? path.resolve(HERE, "../docs/r1-e2e-results.json");
 const EDGE_CANDIDATES = [
@@ -23,6 +30,8 @@ const pageErrors = [];
 const failedRequests = [];
 let browser = null;
 let page = null;
+let packageServer = null;
+let packageUrl = process.env.MINGLI_DESKTOP_E2E_PACKAGE_URL ?? "";
 
 function check(name, condition, detail = "") {
   results.push({ name, pass: Boolean(condition), detail });
@@ -55,13 +64,23 @@ function classifyErrors() {
 }
 
 async function start() {
-  const executablePath = EDGE_CANDIDATES.find((candidate) => fs.existsSync(candidate));
-  browser = await chromium.launch({
-    ...(executablePath ? { executablePath } : { channel: "msedge" }),
-    headless: true,
-    args: ["--no-sandbox", "--disable-gpu"],
-  });
-  page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+  if (CDP_URL !== "") {
+    browser = await chromium.connectOverCDP(CDP_URL);
+    const pages = browser.contexts().flatMap((context) => context.pages());
+    page = pages.find((item) => item.url().startsWith(BASE)) ?? null;
+    if (page === null) {
+      throw new Error(`no real-window page matching ${BASE} at ${CDP_URL} (pages: ${pages.map((item) => item.url()).join(", ")})`);
+    }
+    await page.setViewportSize({ width: 1280, height: 820 });
+  } else {
+    const executablePath = EDGE_CANDIDATES.find((candidate) => fs.existsSync(candidate));
+    browser = await chromium.launch({
+      ...(executablePath ? { executablePath } : { channel: "msedge" }),
+      headless: true,
+      args: ["--no-sandbox", "--disable-gpu"],
+    });
+    page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+  }
   page.on("console", (message) => {
     if (message.type() === "error") consoleErrors.push(message.text());
   });
@@ -70,6 +89,61 @@ async function start() {
   page.on("response", (response) => {
     if (response.status() >= 400) failedRequests.push(`${response.status()} ${response.url()}`);
   });
+}
+
+// The real window serves only the embedded production bundle, so its data
+// package URL must come from a separate loopback HTTP server owned by this
+// script. The headless bridge keeps serving /e2e/package.json itself.
+function syntheticPackageBytes() {
+  const pkg = {
+    schemaVersion: "mingli.data-package/v1",
+    packageVersion: "e2e-2026.12.30",
+    createdAt: "2026-12-30T00:00:00Z",
+    source: "合成测试来源（非真实资料）",
+    license: "CC0-1.0 合成测试许可",
+    datasets: [
+      {
+        key: "calendar-notes",
+        records: [
+          { key: "note-001", payload: { title: "合成资料一", tags: ["a", "b"] } },
+          { key: "note-002", payload: { title: "合成资料二", count: 2 } },
+        ],
+      },
+      {
+        key: "glossary",
+        records: [{ key: "term-001", payload: { term: "合成术语", note: "仅用于本地数据包测试" } }],
+      },
+    ],
+    goldenExamples: [
+      { id: "金样例-1", expected: "合成" },
+      { id: "金样例-2", expected: "合成" },
+    ],
+  };
+  return Buffer.from(JSON.stringify(pkg), "utf8");
+}
+
+async function ensurePackageUrl() {
+  if (packageUrl !== "") return packageUrl;
+  if (CDP_URL === "") {
+    packageUrl = `${BASE}/e2e/package.json`;
+    return packageUrl;
+  }
+  const body = syntheticPackageBytes();
+  packageServer = http.createServer((request, response) => {
+    if (request.url !== "/e2e/package.json") {
+      response.statusCode = 404;
+      response.end("not found");
+      return;
+    }
+    response.setHeader("Content-Type", "application/json");
+    response.end(body);
+  });
+  await new Promise((resolve, reject) => {
+    packageServer.once("error", reject);
+    packageServer.listen(0, "127.0.0.1", resolve);
+  });
+  packageUrl = `http://127.0.0.1:${packageServer.address().port}/e2e/package.json`;
+  return packageUrl;
 }
 
 async function bodyText() {
@@ -95,9 +169,14 @@ async function scrollTop() {
 async function main() {
   fs.mkdirSync(SHOTS, { recursive: true });
   await start();
+  await ensurePackageUrl();
 
   // ---------------------------------------------------------------- overview
-  await page.goto(`${BASE}/`, { waitUntil: "load" });
+  // The real window is already on the embedded page; navigating again could
+  // abort in-flight Wails runtime requests and pollute the stability checks.
+  if (CDP_URL === "") {
+    await page.goto(`${BASE}/`, { waitUntil: "load" });
+  }
   await waitFor(async () => (await page.locator(".status-card").count()) > 0, "R1 status card");
   check("页面标题", (await page.title()) === "综合命理与占星平台");
   check("R1 总览标题与横幅", (await hasText("R1 本地工作台")) && (await hasText("本地 SQLite / 离线")));
@@ -265,12 +344,12 @@ async function main() {
   // ------------------------------------------------------------- data package
   await nav("本地数据包");
   await page.waitForSelector("#package-url");
-  const packageResponse = await fetch(`${BASE}/e2e/package.json`);
+  const packageResponse = await fetch(packageUrl);
   const packageBytes = Buffer.from(await packageResponse.arrayBuffer());
   const packageSha = crypto.createHash("sha256").update(packageBytes).digest("hex");
   check("本地数据包无假默认值", (await page.inputValue("#package-url")) === "" && (await page.inputValue("#package-sha")) === "");
 
-  await page.fill("#package-url", `${BASE}/e2e/package.json`);
+  await page.fill("#package-url", packageUrl);
   await page.fill("#package-sha", packageSha);
   await page.getByRole("button", { name: /下载并校验/ }).click();
   await waitFor(async () => (await page.locator(".status-card").innerText()).includes("e2e-2026.12.30"), "package installed");
@@ -297,7 +376,7 @@ async function main() {
   await shot("r1-packages-1280.png");
 
   // Failed download (hash mismatch) must leave the previous package untouched.
-  await page.fill("#package-url", `${BASE}/e2e/package.json`);
+  await page.fill("#package-url", packageUrl);
   await page.fill("#package-sha", "0".repeat(64));
   await page.getByRole("button", { name: /下载并校验/ }).click();
   await waitFor(async () => await hasText("SHA-256 校验失败"), "hash mismatch error");
@@ -419,7 +498,10 @@ try {
   const { expectedConsole, unexpectedConsole, expectedRequests, unexpectedRequests } = classifyErrors();
   const report = {
     ok: passed === results.length,
+    mode: MODE,
     base: BASE,
+    cdp: CDP_URL,
+    packageUrl,
     total: results.length,
     passed,
     checks: results,
@@ -438,6 +520,15 @@ try {
     console.log("FAILED:");
     for (const item of results.filter((entry) => !entry.pass)) console.log(` - ${item.name}${item.detail ? ` :: ${item.detail}` : ""}`);
   }
-  await browser?.close();
+  try {
+    await packageServer?.close();
+  } catch {
+    // The process is exiting; a listener-close error must not hide the report.
+  }
+  try {
+    await browser?.close();
+  } catch {
+    // A CDP disconnect error is not a test failure; the launcher kills the app.
+  }
   process.exit(passed === results.length ? 0 : 1);
 }

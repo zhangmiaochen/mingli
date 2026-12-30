@@ -137,6 +137,9 @@ jobs:
       - name: Desktop Go vet
         working-directory: apps/desktop
         run: go vet ./...
+      - name: Desktop Go vet (windowtest tag)
+        working-directory: apps/desktop
+        run: go vet -tags windowtest ./...
       - name: Desktop Go vulnerability scan
         working-directory: apps/desktop
         shell: pwsh

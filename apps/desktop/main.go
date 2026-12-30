@@ -50,7 +50,8 @@ func main() {
 			Handler: application.AssetFileServerFS(assets),
 		},
 		Windows: application.WindowsOptions{
-			WebviewUserDataPath: webviewUserDataPath(),
+			WebviewUserDataPath:   webviewUserDataPath(),
+			AdditionalBrowserArgs: windowE2EAdditionalBrowserArgs(),
 		},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,

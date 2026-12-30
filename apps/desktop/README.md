@@ -30,7 +30,9 @@ apps/desktop/
 ├─ verification.go           内置只读黄金样例、运行持久化
 ├─ *_test.go                 迁移/加密/档案/历法/数据包/验证/服务测试（默认 64 个顶层测试函数 + 2 个测试辅助函数）
 ├─ e2e_bridge_test.go        `e2e` 构建标签专用的真实 Go 桥接（默认 `go test ./...` 不编译）
-├─ e2e/run-e2e.mjs           无头 Edge 浏览器 E2E（63 项检查，输出结果 JSON 与截图）
+├─ window_e2e_args.go         `windowtest` 构建专用：WebView2 本地调试端口参数（默认构建不编译）
+├─ window_e2e_args_default.go 默认构建返回 nil：生产 exe 不启用调试端口
+├─ e2e/run-e2e.mjs           双模式 E2E 驱动（无头 Edge 桥接 / 真实 WebView2 窗口，63 项检查）
 ├─ e2e/package.json          E2E 独立 Node 依赖（playwright-core）
 ├─ frontend/src/App.vue      R1 工作台壳：导航、状态、总览、范围边界、R0 入口
 ├─ frontend/src/components/  BirthForm、ProfilesPanel、CalendarPanel、DataPackagePanel、
@@ -38,6 +40,9 @@ apps/desktop/
 ├─ frontend/src/lib/         platform.ts（仅绑定调用）、domain.ts、navigation.ts、format.ts
 ├─ frontend/bindings/        生成产物（git 忽略）：1 Service / 18 Methods / 27 Models
 ├─ docs/R1-VERIFICATION.md   R1 验证记录与截图说明
+├─ docs/r1-e2e-results.json  无头桥接 E2E 结构化结果
+├─ docs/r1-real-window-e2e-results.json 真实 WebView2 窗口 E2E 结构化结果
+├─ docs/screenshots/real-window/ 真实 WebView2 页面截图（CDP 捕获，非 OS 桌面截图）
 └─ bin/mingli-desktop.exe    构建产物（git 忽略）
 ```
 
@@ -138,14 +143,19 @@ wails3 build
 
 # 仓库根目录：桌面无头浏览器 E2E（自启 e2e 标签桥接，隔离数据库/显式测试密钥，结束后清理进程）
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\desktop-e2e.ps1
+
+# 仓库根目录：真实 WebView2 窗口 E2E（windowtest 测试构建，会打开可见窗口；非 CI 门禁）
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\desktop-window-e2e.ps1
 ```
 
-### 桌面浏览器 E2E（版本化）
+### 桌面浏览器 E2E（版本化，双模式）
 
 - 桥接：`e2e_bridge_test.go` 使用 `//go:build e2e`，提供真实 `PlatformService` 的 `/wails/runtime` 最小 RPC 与 `/e2e/package.json` 合成数据包，并直接服务生产 `frontend/dist`；因此默认 `go test ./...` 的测试集不包含它，需用 `go test -tags e2e -run '^TestE2EBridge$' -count=1 -v` 显式运行，且仍要求 `MINGLI_DESKTOP_E2E_BRIDGE=1`。
-- 驱动：`e2e/run-e2e.mjs` 使用 `playwright-core` 启动无头 Microsoft Edge（可用 `MINGLI_DESKTOP_E2E_BROWSER` 指定路径），输出结构化结果 `docs/r1-e2e-results.json` 并刷新 `docs/screenshots/r1-*.png`。
-- 入口：`scripts/desktop-e2e.ps1` 负责安装 `apps/desktop/e2e` 依赖（缺失时）、清理旧数据库/旧证据、以隔离的 `MINGLI_DESKTOP_DB` 与显式测试密钥启动桥接、等待就绪、执行 Node 脚本，并在 `finally` 中结束桥接进程树；CI 的 `desktop` Windows 作业先运行 `gofmt`、`go vet ./...`、`govulncheck ./...`、`go test -count=1 ./...`，在 `wails3 build` 后调用该脚本并上传结果 JSON 与截图。
-- 证据：2026-12-30 通过 `scripts/desktop-e2e.ps1` 复跑 **63/63**，`expectedRequestFailures` 为 3（DST 缺口、哈希失败、非 http 三个预期 422），其余 console error、pageerror 与失败请求为 0。
+- 驱动：`e2e/run-e2e.mjs` 使用同一套 63 项检查并输出 `mode`：默认模式用 `playwright-core` 启动无头 Microsoft Edge（可用 `MINGLI_DESKTOP_E2E_BROWSER` 指定路径），结果写 `docs/r1-e2e-results.json`、截图写 `docs/screenshots/r1-*.png`。
+- 真实窗口模式：`scripts/desktop-window-e2e.ps1` 用 `go build -tags "production windowtest"` 生成测试 exe（输出到 `.tmp/window-e2e/`），设置 `MINGLI_DESKTOP_WINDOW_E2E_PORT` 与隔离数据库/显式测试密钥后启动**真实窗口**；`run-e2e.mjs` 通过 `MINGLI_DESKTOP_E2E_CDP` 连接内嵌 WebView2，驱动真实 Wails 运行时、内嵌生产 `dist` 与实际 Go 绑定。数据包测试由 Node 脚本在本机起临时 HTTP 服务提供合成包；结果写 `docs/r1-real-window-e2e-results.json`、截图写 `docs/screenshots/real-window/r1-*.png`。
+- 入口：`scripts/desktop-e2e.ps1` 负责安装 `apps/desktop/e2e` 依赖（缺失时）、清理旧数据库/旧证据、以隔离的 `MINGLI_DESKTOP_DB` 与显式测试密钥启动桥接、等待就绪、执行 Node 脚本，并在 `finally` 中结束桥接进程树；CI 的 `desktop` Windows 作业先运行 `gofmt`、`go vet ./...`、`go vet -tags windowtest ./...`（只编译真实窗口测试接缝，不启动窗口）、`govulncheck ./...`、`go test -count=1 ./...`，在 `wails3 build` 后调用该脚本并上传结果 JSON 与截图。真实窗口脚本仅作本地补充验证，不进入 CI。
+- 调试端口边界：`windowtest` 构建标签才编译 `window_e2e_args.go`；默认 `wails3 build` 编译 `window_e2e_args_default.go` 返回 `nil`。已验证生产 exe 即使设置 `MINGLI_DESKTOP_WINDOW_E2E_PORT=19222` 也不监听 19222、CDP 不可达，窗口正常打开。
+- 证据：2026-12-30 两种模式均 **63/63**：无头桥接结果 `mode=headless-edge-bridge`，真实窗口结果 `mode=real-window-webview2`（BASE `http://wails.localhost`、真实 WebView2 窗口）；`expectedRequestFailures` 均为 3（DST 缺口、哈希失败、非 http 三个预期 422），其余 console error、pageerror 与失败请求为 0。
 
 ### R1 实测结果（2026-12-30）
 
@@ -158,10 +168,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\desktop-e2e.ps
 | `pnpm --filter @mingli/desktop typecheck` | 通过（exit 0） |
 | `pnpm --filter @mingli/desktop build` | 通过（exit 0；Vite 8.4.6，1797 modules） |
 | `wails3 generate bindings -ts -i -clean=true` | 通过：1 Service / 18 Methods / 0 Enums / 27 Models |
-| `wails3 build`（最终，第 19 轮复跑） | exit 0；`bin/mingli-desktop.exe` **16,816,640 字节**，SHA-256 `15EA2481C3D86A633BABE05E2BFFA38FD4596D7CBB5DA38F12F502CF9C52436E`（与第 12 轮重建一致），go1.26.12；FileVersion/ProductVersion 0.2.0 |
-| 最终 exe 启动冒烟 | 用 v1 旧库启动：进程 `Responding=True`、窗口标题“综合命理与占星平台”、stderr `[WebView2] Environment created successfully`；exe 打开后 `schema_version=2`、`user_version=2`、8 张 `local_*` 表、R0 旧诊断保留、自动生成 `desktop.key`（45 字节）与 WebView2 目录；验证后已结束进程 |
-| 无头浏览器 E2E（真实 Go 服务，版本化） | **63/63 检查通过**（`scripts/desktop-e2e.ps1`）：本地静态服务器 + Wails `/wails/runtime` 桥接（真实 `PlatformService`、真实 SQLite/加密，非纯 mock），Edge headless 驱动生产 `frontend/dist`；覆盖档案创建/v2 未知时间/历法 C-01/DST 缺口/未知时间/保存与查询/数据包成功与哈希失败/非 http 拒绝/离线验证/级联删除/R0 诊断/980 响应式/预期 422 之外的零 console error、零 pageerror；结果见 `docs/r1-e2e-results.json` |
-| E2E 截图 | `docs/screenshots/r1-*.png`（合成数据；来自无头 Edge + 真实 Go 桥接，不是真实窗口截图） |
+| `wails3 build`（最终，加入 windowtest 参数接缝后重建） | exit 0；`bin/mingli-desktop.exe` **16,816,640 字节**，SHA-256 `C54FF95A2E27995DD079619A6C3F6287671A85E935543BF91D6DC68B369224CC`，go1.26.12；FileVersion/ProductVersion 0.2.0 |
+| 最终 exe 启动冒烟 | 重建后用 v1 旧库启动：进程 `Responding=True`、窗口标题“综合命理与占星平台”、stderr `[WebView2] Environment created successfully`；exe 打开后 `schema_version=2`、`user_version=2`、8 张 `local_*` 表、R0 旧诊断保留、自动生成 `desktop.key`（45 字节）与 WebView2 目录；验证后已结束进程 |
+| 无头浏览器 E2E（真实 Go 服务，版本化） | **63/63 检查通过**（`scripts/desktop-e2e.ps1`）：本地静态服务器 + Wails `/wails/runtime` 桥接（真实 `PlatformService`、真实 SQLite/加密，非纯 mock），Edge headless 驱动生产 `frontend/dist`；覆盖档案创建/v2 未知时间/历法 C-01/DST 缺口/未知时间/保存与查询/数据包成功与哈希失败/非 http 拒绝/离线验证/级联删除/R0 诊断/980 响应式/预期 422 之外的零 console error、零 pageerror；结果见 `docs/r1-e2e-results.json`（`mode=headless-edge-bridge`） |
+| 真实窗口 WebView2 E2E（`windowtest` 测试构建） | **63/63 检查通过**（`scripts/desktop-window-e2e.ps1`）：Playwright 经回环 CDP 连接实际 Wails 窗口的内嵌 WebView2（`http://wails.localhost/`），使用真实 Wails 运行时、内嵌生产 `dist`、真实 Go 绑定与隔离 SQLite/显式测试密钥；覆盖与无头模式相同的档案/历法/数据包/验证/级联删除/R0/响应式/稳定性检查；结果见 `docs/r1-real-window-e2e-results.json`（`mode=real-window-webview2`），截图见 `docs/screenshots/real-window/` |
+| 生产 exe 调试端口隔离 | 默认 `wails3 build` 后设置 `MINGLI_DESKTOP_WINDOW_E2E_PORT=19222` 启动生产 exe：窗口标题“综合命理与占星平台”、正常打开，19222 无监听且 CDP 不可达；验证后已结束进程 |
+| E2E 截图 | 无头模式 `docs/screenshots/r1-*.png`；真实窗口模式 `docs/screenshots/real-window/r1-*.png`（合成数据；由 CDP 捕获 WebView2 页面，不是操作系统桌面截图） |
 
 详细验证记录见 [docs/R1-VERIFICATION.md](docs/R1-VERIFICATION.md)；R0 历史记录见 [docs/R0-VERIFICATION.md](docs/R0-VERIFICATION.md)。
 
@@ -173,7 +185,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\desktop-e2e.ps
 - **数据包**：下载只针对用户提供的 URL；未对接任何真实数据源；不实现包内数据到历法/业务的自动消费（R1 只存储与离线查询）；原始字节保存在 SQLite，历史增长无回收。
 - **查询分页**：历法记录/数据包记录默认 50、上限 200，未做游标分页；档案列表不分页；历史仅保留最近 N 条。
 - **跨平台**：仅验证 Windows x64；macOS/Linux 仅保留 Wails 构建资产，未运行验证；未构建 NSIS/MSIX 安装包。
-- **真实窗口 UI**：E2E 用无头 Edge + 本地 Wails RPC 桥接驱动最终 `dist`；最终 exe 仅做启动/迁移/密钥/WebView2 冒烟，未做真实窗口交互截图（未使用 CUA）。
-- **E2E 运行依赖**：桌面 E2E 需要 Microsoft Edge（CI 的 `windows-latest` 自带）与已构建的 `frontend/dist`；`e2e` 构建标签的桥接只用于测试，不进入发布 exe。
+- **真实窗口 UI**：已通过 `windowtest` 测试构建 + WebView2 CDP 完成真实窗口自动化交互与页面截图（63/63）；**未使用 CUA**（本次会话的 CUA 授权未获确认，不能重试），也没有做操作系统桌面级截图/真人键鼠验收；CI 仍只运行无头桥接模式。
+- **E2E 运行依赖**：无头模式需要 Microsoft Edge（CI 的 `windows-latest` 自带）与已构建的 `frontend/dist`；真实窗口模式是本地补充验证，需要 WebView2 Runtime 与可见窗口，不进入 CI。`e2e` 与 `windowtest` 构建标签只用于测试，不进入发布 exe。
 - **并发**：面向单实例桌面；WAL + busy_timeout 允许其他进程访问，但未做多进程写入压力测试。
 - **本地隐私边界**：R1 无日志明文；测试仅使用合成数据；`desktop.key` 与数据库位于本机用户目录（`MINGLI_DESKTOP_DB` 可覆盖），需依赖操作系统账户隔离。

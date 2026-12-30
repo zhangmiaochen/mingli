@@ -3,7 +3,7 @@
 验证日期：2026-12-30（Asia/Shanghai）
 工作目录：`apps/desktop`
 模块：`mingli.local/platform/apps/desktop`（`replace mingli.local/platform => ../..`）
-结论：**R1 本地工作台交付通过** —— Go 质量门禁、前端 typecheck/build、绑定生成、Wails 构建、最终 exe 启动/迁移冒烟与无头浏览器 E2E（真实 Go 服务桥接）均已完成。R1 不是正式命理/占星业务；R2+ 模块仍禁用。
+结论：**R1 本地工作台交付通过** —— Go 质量门禁、前端 typecheck/build、绑定生成、Wails 构建、最终 exe 启动/迁移冒烟、无头浏览器 E2E（真实 Go 服务桥接）与真实窗口 WebView2 E2E（`windowtest` 测试构建）均已完成。R1 不是正式命理/占星业务；R2+ 模块仍禁用。
 
 ## 1. 环境
 
@@ -17,6 +17,7 @@
 | SQLite 驱动 | `modernc.org/sqlite` v1.64.0（纯 Go，WAL） |
 | 历法库 | 根模块 `github.com/6tail/lunar-go@v1.4.9`（经 `pkg/core/calendar` 复用） |
 | 无头浏览器 | Microsoft Edge 159.0.4402.78，headless；Playwright `playwright-core@1.66.1`（`apps/desktop/e2e` 独立依赖，不进入根工作区） |
+| 真实窗口 | `windowtest` 测试构建的 Wails 真实窗口 + 内嵌 WebView2（EdgeWebView 159.0.4402.78）；Playwright `connectOverCDP` 经回环调试端口连接 |
 
 ## 2. Go 质量门禁
 
@@ -97,8 +98,8 @@ $ pnpm --filter @mingli/desktop build
 | --- | --- |
 | 路径 | `apps/desktop/bin/mingli-desktop.exe` |
 | 大小 | **16,816,640 字节** |
-| 修改时间 | 2026-12-30 18:04:43 |
-| SHA-256 | `15EA2481C3D86A633BABE05E2BFFA38FD4596D7CBB5DA38F12F502CF9C52436E` |
+| 修改时间 | 2026-12-30 19:03:15 |
+| SHA-256 | `C54FF95A2E27995DD079619A6C3F6287671A85E935543BF91D6DC68B369224CC` |
 | Go 工具链 | go1.26.12 |
 | ProductName / CompanyName | 综合命理与占星平台 / 明理平台 |
 | FileVersion / ProductVersion | 0.2.0 / 0.2.0 |
@@ -112,16 +113,16 @@ $ pnpm --filter @mingli/desktop build
 用隔离环境与一个真实 R0 v1 旧库启动最终 exe（不触碰真实用户目录）：
 
 ```powershell
-$env:MINGLI_DESKTOP_DB = "apps/desktop/.tmp/final-smoke/desktop.db"
-$env:MINGLI_DESKTOP_WEBVIEW_DIR = "apps/desktop/.tmp/final-smoke/webview2"
+$env:MINGLI_DESKTOP_DB = "apps/desktop/.tmp/window-e2e/final-smoke-v1/desktop.db"
+$env:MINGLI_DESKTOP_WEBVIEW_DIR = "apps/desktop/.tmp/window-e2e/final-smoke-v1/webview2"
 # 先用 Python sqlite3 构造 R0 v1 库：local_meta.schema_version=1、local_diagnostics 一条、user_version=1
 .\bin\mingli-desktop.exe
 ```
 
-约 12 秒后观察（Observed，2026-12-30 18:08；本轮重建 exe 后重跑）：
+约 12 秒后观察（Observed，2026-12-30 19:04；加入 windowtest 参数接缝并重建 exe 后重跑）：
 
-- 进程 PID 956，`Responding=True`，`MainWindowTitle=综合命理与占星平台`。
-- stderr：`2026/12/30 18:08:28 [WebView2] Environment created successfully`。
+- 进程 PID 44680，`Responding=True`，`MainWindowTitle=综合命理与占星平台`。
+- stderr：`2026/12/30 19:04:49 [WebView2] Environment created successfully`。
 - 数据库（只读打开检查）：`local_meta.schema_version="2"`、`PRAGMA user_version=2`；8 张 `local_*` 表齐全；`local_diagnostics` 旧行 `final-exe-r0-1` 保留；`desktop.key` 自动生成（45 字节，base64 32 字节 + 换行）；`webview2` 目录创建。
 - 验证后已 `Stop-Process` 结束进程；无残留 `mingli-desktop` 进程。
 - 环境变量未设置 `MINGLI_DESKTOP_ENCRYPTION_KEY`，因此本冒烟同时验证了自动 `desktop.key` 路径。带显式密钥的路径由 Go 测试与 E2E 覆盖。
@@ -134,7 +135,7 @@ $env:MINGLI_DESKTOP_WEBVIEW_DIR = "apps/desktop/.tmp/final-smoke/webview2"
 - 实现 Wails `/wails/runtime` 的最小 HTTP 传输：按 `methodID` 调用**真实** `PlatformService`（真实 SQLite、真实 AES-256-GCM、真实 cryptox、真实数据包下载/哈希/SQLite 事务），成功返回 200 JSON，Go 错误按 Wails `CallError` 格式返回 422 `{kind:"RuntimeError",message}`；
 - 通过 `/e2e/package.json` 提供合成数据包（内容、SHA 在 Node 侧现算），下载由 Go 真实发起 HTTP 请求到本机桥接。
 
-结果：`RESULT 63/63 checks passed`（2026-12-30 按桌面 CI 作业顺序复跑：`gofmt`/`go vet ./...`/`govulncheck ./...`/`go test -count=1 ./...` 全部通过 → `wails3 build`（exe 哈希不变）→ `scripts/desktop-e2e.ps1`；启动脚本清理旧数据库与旧证据后，以隔离的 `MINGLI_DESKTOP_DB`、显式测试密钥 `MINGLI_DESKTOP_ENCRYPTION_KEY` 与默认端口 `18765`（可用 `-Port` 覆盖）启动桥接，运行结束以 `taskkill /T /F` 结束进程树并确认端口释放）。机器可读证据见 [r1-e2e-results.json](r1-e2e-results.json)（`ok=true`、`63` 项检查、`expectedRequestFailures=3`、`unexpectedRequestFailures=0`、`unexpectedConsoleErrors=0`、`pageErrors=0`）；自动 `desktop.key` 路径仍由第 4 节 exe 冒烟覆盖。
+结果：`RESULT 63/63 checks passed`（2026-12-30 双模式改造后回归：按桌面 CI 作业顺序 `gofmt`/`go vet ./...`/`govulncheck ./...`/`go test -count=1 ./...` 全部通过 → `wails3 build`（新哈希见第 3 节）→ `scripts/desktop-e2e.ps1`；启动脚本清理旧数据库与旧证据后，以隔离的 `MINGLI_DESKTOP_DB`、显式测试密钥 `MINGLI_DESKTOP_ENCRYPTION_KEY` 与默认端口 `18765`（可用 `-Port` 覆盖）启动桥接，运行结束以 `taskkill /T /F` 结束进程树并确认端口释放）。机器可读证据见 [r1-e2e-results.json](r1-e2e-results.json)（`mode=headless-edge-bridge`、`ok=true`、`63` 项检查、`expectedRequestFailures=3`、`unexpectedRequestFailures=0`、`unexpectedConsoleErrors=0`、`pageErrors=0`）；自动 `desktop.key` 路径仍由第 4 节 exe 冒烟覆盖。
 
 | 组 | 覆盖（全部通过） |
 | --- | --- |
@@ -150,7 +151,7 @@ $env:MINGLI_DESKTOP_WEBVIEW_DIR = "apps/desktop/.tmp/final-smoke/webview2"
 | 响应式 | 980×680 总览与离线历法 `documentElement.scrollWidth=980`，内容区 `scrollWidth=clientWidth=776`，无横向溢出 |
 | 稳定性 | 3 个预期 422 RuntimeError（DST 缺口、哈希失败、非 http URL）；除此之外 **0 未处理 console error、0 pageerror、0 预期外失败请求** |
 
-说明：Wails 浏览器环境会输出一条 “Browser Environment Detected” **warning**（非 error，R0 同样存在）；预期负向用例的 422 会被浏览器记为 failed resource load，已单独计数断言为 3。桥接与 Node 驱动已进入仓库：`apps/desktop/e2e_bridge_test.go`、`apps/desktop/e2e/{run-e2e.mjs,package.json,package-lock.json}`、`scripts/desktop-e2e.ps1`；`node_modules`、桥接数据库与临时日志均被 git 忽略。GitHub Actions 的 `desktop` Windows 作业在 `wails3 build` 后调用该脚本并上传结果 JSON 与截图；**远端 Actions 尚未运行**，当前证据来自本地按相同脚本执行。
+说明：Wails 浏览器环境会输出一条 “Browser Environment Detected” **warning**（非 error，R0 同样存在）；预期负向用例的 422 会被浏览器记为 failed resource load，已单独计数断言为 3。桥接与 Node 驱动已进入仓库：`apps/desktop/e2e_bridge_test.go`、`apps/desktop/e2e/{run-e2e.mjs,package.json,package-lock.json}`、`scripts/desktop-e2e.ps1`；`node_modules`、桥接数据库与临时日志均被 git 忽略。GitHub Actions 的 `desktop` Windows 作业在 `wails3 build` 后调用该脚本并上传结果 JSON 与截图；**远端 Actions 尚未运行**，当前证据来自本地按相同脚本执行。`run-e2e.mjs` 同时支持真实窗口模式（见第 6 节），CI 仍只运行本节的稳定无头桥接模式。
 
 ### 截图（无头 Edge 渲染最终 `frontend/dist`，数据来自真实 Go 桥接；非真实窗口截图）
 
@@ -167,10 +168,36 @@ $env:MINGLI_DESKTOP_WEBVIEW_DIR = "apps/desktop/.tmp/final-smoke/webview2"
 
 截图中出现的文件名/路径来自虚构的合成测试；旧 `.tmp/e2e` 临时副本已不再需要，最终 exe 冒烟目录保留在 git 忽略目录中。
 
-## 6. 未验证 / 已知风险
+## 6. 真实窗口 WebView2 E2E（`windowtest` 测试构建）：63/63
 
-- 未做真实桌面窗口的交互式操作/窗口截图（仅无头 Edge + 真实 Go RPC 桥接，以及最终 exe 的进程/窗口/数据库/WebView2 启动冒烟）；未使用 CUA。
-- 桌面 E2E 依赖 Microsoft Edge 与已构建的 `frontend/dist`；未在 GitHub 托管 runner 上实际执行（仅本地用同一脚本验证），Edge 路径可由 `MINGLI_DESKTOP_E2E_BROWSER` 覆盖。
+方法：与第 5 节相同的 63 项检查，改为驱动真实 Wails 窗口：
+
+- `window_e2e_args.go`（`//go:build windowtest`）仅在该标签下按环境变量 `MINGLI_DESKTOP_WINDOW_E2E_PORT` 向 `application.WindowsOptions.AdditionalBrowserArgs` 添加 `--remote-debugging-port=<port>`；`window_e2e_args_default.go`（`//go:build !windowtest`）返回 `nil`。默认 `wails3 build` 与 CI 构建均不启用调试端口。
+- `scripts/desktop-window-e2e.ps1` 从 `apps/desktop` 执行 `go build -tags "production windowtest" -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui"`，输出到 git 忽略的 `.tmp/window-e2e/mingli-desktop-windowtest.exe`（不替换发布 exe），清理旧数据库/旧证据，设置隔离的 `MINGLI_DESKTOP_DB`、`MINGLI_DESKTOP_WEBVIEW_DIR`、显式测试密钥与调试端口 19222 后启动**可见的真实窗口**，等待 `http://127.0.0.1:19222/json/version` 就绪。
+- `apps/desktop/e2e/run-e2e.mjs` 在 `MINGLI_DESKTOP_E2E_CDP` 设置时使用 `chromium.connectOverCDP` 连接实际 WebView2 页面（`http://wails.localhost/`），不再启动无头 Edge；不重新导航，避免中断在途 Wails 请求。数据包测试由 Node 脚本在回环临时端口提供合成包（`MINGLI_DESKTOP_E2E_PACKAGE_URL` 由脚本内生成），由真实 Go 代码发起 HTTP 下载。
+- 使用真实 Wails 运行时、内嵌生产 `dist`、真实 Go 绑定与隔离 SQLite/加密；包含与无头模式一致的档案/v2、历法 C-01/DST/未知时间、数据包成功/失败/非 http、离线验证、级联删除、R0 诊断、980 视口仿真与稳定性检查。
+
+结果：`RESULT 63/63 checks passed`。机器可读证据见 [r1-real-window-e2e-results.json](r1-real-window-e2e-results.json)：`mode=real-window-webview2`、`base=http://wails.localhost`、`cdp=http://127.0.0.1:19222`、`total=63`、`passed=63`、`expectedRequestFailures=3`、`unexpectedRequestFailures=0`、`unexpectedConsoleErrors=0`、`pageErrors=0`。启动脚本记录的窗口标题为“综合命理与占星平台”，报告的 SQLite 路径位于隔离 `.tmp` 目录；脚本退出后窗口进程树已结束、19222 无监听。
+
+生产 exe 隔离验证：默认 `wails3 build` 产物在生产窗口测试中设置 `MINGLI_DESKTOP_WINDOW_E2E_PORT=19222` 启动——窗口标题“综合命理与占星平台”正常打开，19222 无监听、CDP 不可达；验证后已结束进程。`go vet -tags windowtest ./...` 通过；`windowtest` 仅用于本地真实窗口验证，不进入 CI 与发布 exe。
+
+截图（真实 WebView2 页面，经 CDP 捕获，不是操作系统桌面截图）：
+
+- [r1-overview-1280.png](screenshots/real-window/r1-overview-1280.png)
+- [r1-overview-980.png](screenshots/real-window/r1-overview-980.png)
+- [r1-profiles-1280.png](screenshots/real-window/r1-profiles-1280.png)
+- [r1-profiles-versions-1280.png](screenshots/real-window/r1-profiles-versions-1280.png)
+- [r1-calendar-1280.png](screenshots/real-window/r1-calendar-1280.png)
+- [r1-calendar-records-1280.png](screenshots/real-window/r1-calendar-records-1280.png)
+- [r1-calendar-980.png](screenshots/real-window/r1-calendar-980.png)
+- [r1-packages-1280.png](screenshots/real-window/r1-packages-1280.png)
+- [r1-verification-1280.png](screenshots/real-window/r1-verification-1280.png)
+- [r1-r0-1280.png](screenshots/real-window/r1-r0-1280.png)
+
+## 7. 未验证 / 已知风险
+
+- 真实窗口自动化已通过 `windowtest` 测试构建 + WebView2 CDP 完成（第 6 节）；**未使用 CUA**（本次会话中 CUA 授权请求超时未获确认，按规则未重试），未做操作系统桌面级截图或真人键鼠交互验收；真实窗口脚本为本地补充验证，CI 只运行无头桥接模式。
+- 桌面 E2E 依赖 Microsoft Edge 与已构建的 `frontend/dist`；未在 GitHub 托管 runner 上实际执行（仅本地用同一脚本验证），Edge 路径可由 `MINGLI_DESKTOP_E2E_BROWSER` 覆盖；真实窗口模式另需 WebView2 Runtime 与可见桌面会话。
 - 未测试真实公网数据包 URL；数据包成功/失败路径由 `httptest` 与本地桥接 `/e2e/package.json` 覆盖；TLS 使用 Go 默认校验，未配置企业代理/自定义 CA。
 - 未在 macOS/Linux 上运行；未构建 NSIS/MSIX 安装包；未验证 `wails3 dev`。
 - 未做多进程同时写同一 SQLite 文件的压力测试；单实例 20 goroutine 写入已由 R0 测试覆盖。

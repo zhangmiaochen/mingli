@@ -1,6 +1,9 @@
 {
   "ok": true,
+  "mode": "headless-edge-bridge",
   "base": "http://127.0.0.1:18765",
+  "cdp": "",
+  "packageUrl": "http://127.0.0.1:18765/e2e/package.json",
   "total": 63,
   "passed": 63,
   "checks": [

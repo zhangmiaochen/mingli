@@ -1,0 +1,344 @@
+{
+  "ok": true,
+  "mode": "real-window-webview2",
+  "base": "http://wails.localhost",
+  "cdp": "http://127.0.0.1:19222",
+  "packageUrl": "http://127.0.0.1:16869/e2e/package.json",
+  "total": 63,
+  "passed": 63,
+  "checks": [
+    {
+      "name": "页面标题",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "R1 总览标题与横幅",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "R1 导航项齐全",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "R2+ 规划模块禁用",
+      "pass": true,
+      "detail": "5/5 disabled"
+    },
+    {
+      "name": "本地 / 云端来源明确标识",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Schema v2 与应用版本展示",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "加密密钥来源展示",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "R0 诊断保留展示",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "数据包未安装初始状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "范围边界说明",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "离线验证 12 项全部通过",
+      "pass": true,
+      "detail": "items=12 summary=12 通过 0 失败 12 用例"
+    },
+    {
+      "name": "离线验证逐项摘要",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "离线验证历史持久化",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "离线验证来源说明",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "本地档案创建成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "初始出生版本 v1",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "档案列表回读",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "隐私字段回读（关系/性别/备注）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "加密与只读说明",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "追加 v2 成为当前版本",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "v2 未知时间不补全",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "v1 历史保持 08:30 精确",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "版本数/当前版本更新",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "离线历法 C-01 UTC",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "离线历法 C-01 农历",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "离线历法 C-01 干支",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "离线历法来源版本",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "保存后显示只读快照详情",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "来源版本随快照固化",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "DST 缺口被 Go 核心拒绝",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "DST 缺口未新增记录",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "未知时间不生成 instant 与时柱",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "未知时间记录持久化",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "按公历日期查询历法记录",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "本地数据包无假默认值",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "数据包版本与校验通过",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "数据包记录数/数据集数",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "数据包来源非云同步",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "SHA-256 展示完整",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "下载表单成功后清空",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "数据包历史记录",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "按数据集查询离线记录",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "payload 展开显示",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "哈希校验失败提示",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "校验失败不改变当前数据包",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "校验失败不新增历史",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "校验失败后记录仍可查询",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "非 http/https 被拒绝",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "离线验证页复用历史结果",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "离线验证版本信息",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "删除使用内联确认（非 alert）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "删除后档案空状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "档案删除级联删除关联历法记录",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "R0 诊断写入回读",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "R0 信息卡保留并显示 Schema v2",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "总览计数与数据包状态刷新",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "总览数据包校验状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "980×680 总览无横向溢出",
+      "pass": true,
+      "detail": "{\"doc\":980,\"win\":980,\"contentScroll\":766,\"contentClient\":766}"
+    },
+    {
+      "name": "980×680 离线历法无横向溢出",
+      "pass": true,
+      "detail": "{\"doc\":980,\"win\":980,\"contentScroll\":766,\"contentClient\":766}"
+    },
+    {
+      "name": "预期校验失败的 RuntimeError 响应数",
+      "pass": true,
+      "detail": "422=3"
+    },
+    {
+      "name": "无未处理 console error",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "无 pageerror",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "无预期外的失败请求",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
+    "Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
+    "Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)"
+  ],
+  "expectedConsoleErrors": [
+    "Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
+    "Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
+    "Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)"
+  ],
+  "unexpectedConsoleErrors": [],
+  "expectedRequestFailures": [
+    "422 http://wails.localhost/wails/runtime",
+    "422 http://wails.localhost/wails/runtime",
+    "422 http://wails.localhost/wails/runtime"
+  ],
+  "unexpectedRequestFailures": [],
+  "pageErrors": []
+}
