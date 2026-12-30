@@ -1,0 +1,17 @@
+{
+	"fixed": {
+		"file_version": "0.1.0",
+		"product_version": "0.1.0"
+	},
+	"info": {
+		"0409": {
+			"FileVersion": "0.1.0",
+			"ProductVersion": "0.1.0",
+			"CompanyName": "明理平台",
+			"FileDescription": "综合命理与占星平台 R0 桌面端技术验证：本地 SQLite 诊断与 Go 核心版本复用",
+			"LegalCopyright": "© 2026 明理平台",
+			"ProductName": "综合命理与占星平台",
+			"Comments": "R0 技术验证版本，非正式命理业务；本地离线运行，不调用 AI。"
+		}
+	}
+}

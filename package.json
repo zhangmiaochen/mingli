@@ -1,0 +1,19 @@
+{
+  "name": "mingli-platform",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@12.31.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev:web": "pnpm --filter @mingli/web dev",
+    "dev:admin": "pnpm --filter @mingli/admin dev",
+    "build:web": "pnpm --filter @mingli/web build",
+    "build:admin": "pnpm --filter @mingli/admin build",
+    "build:desktop": "cd apps/desktop && wails3 build",
+    "build": "pnpm build:web && pnpm build:admin",
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm --filter @mingli/web typecheck && pnpm --filter @mingli/admin typecheck"
+  }
+}

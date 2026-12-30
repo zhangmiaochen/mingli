@@ -1,0 +1,192 @@
+{
+  "base_url": "http://127.0.0.1:5174",
+  "ran_at": "2026-12-30T14:12:38",
+  "root_email": "root@example.test",
+  "reviewer_email": "e2e.reviewer.141155@example.test",
+  "echo_message": "R0 admin E2E 连通性验证 141155",
+  "steps_passed": 34,
+  "steps": [
+    {
+      "step": "login page renders admin entry marker, title and empty browser storage",
+      "detail": ""
+    },
+    {
+      "step": "login password visibility toggle works",
+      "detail": ""
+    },
+    {
+      "step": "invalid credentials show the parsed server error + requestId and reset loading",
+      "detail": ""
+    },
+    {
+      "step": "reload restores the admin session from the HttpOnly cookie via /auth/me",
+      "detail": ""
+    },
+    {
+      "step": "dashboard shows all 9 counts, runtime versions/db/environment and recent audit rows",
+      "detail": ""
+    },
+    {
+      "step": "no horizontal overflow on dashboard (desktop)",
+      "detail": "scrollWidth - innerWidth = 0px"
+    },
+    {
+      "step": "admin session is HttpOnly; no session/CSRF token in cookie JS, localStorage or sessionStorage",
+      "detail": ""
+    },
+    {
+      "step": "users list renders name/email/status/role badges/createdAt and current-account marker",
+      "detail": ""
+    },
+    {
+      "step": "no horizontal overflow on users (desktop)",
+      "detail": "scrollWidth - innerWidth = 0px"
+    },
+    {
+      "step": "create-user drawer shows client-side field validation",
+      "detail": ""
+    },
+    {
+      "step": "password rule checklist shows all 5 rules met; admin+user role multi-select works",
+      "detail": ""
+    },
+    {
+      "step": "created user appears in the refreshed list with both selected role badges",
+      "detail": ""
+    },
+    {
+      "step": "role edit saves successfully and the row reflects the new role set",
+      "detail": ""
+    },
+    {
+      "step": "409 last_super_admin is shown inline with backend message, hint, code and requestId",
+      "detail": ""
+    },
+    {
+      "step": "cancelling after the 409 leaves the root super_admin role untouched",
+      "detail": ""
+    },
+    {
+      "step": "echo task submitted, worker consumed it, and UI shows succeeded + echoed result",
+      "detail": ""
+    },
+    {
+      "step": "tasks page auto-refresh hit /api/v1/admin/tasks while the page was open",
+      "detail": "3 -> 4"
+    },
+    {
+      "step": "no horizontal overflow on tasks (desktop)",
+      "detail": "scrollWidth - innerWidth = 0px"
+    },
+    {
+      "step": "task detail drawer renders payload/result JSON, attempts and timestamps",
+      "detail": ""
+    },
+    {
+      "step": "audit page maps known actions to Chinese and requests limit=50",
+      "detail": ""
+    },
+    {
+      "step": "audit details row expands/collapses with JSON and full identifiers",
+      "detail": ""
+    },
+    {
+      "step": "no horizontal overflow on audit (desktop)",
+      "detail": "scrollWidth - innerWidth = 0px"
+    },
+    {
+      "step": "logout revokes the admin session cookie and returns to login with a notice",
+      "detail": ""
+    },
+    {
+      "step": "reviewer sees users read-only: no create/edit controls, read-only hint present",
+      "detail": ""
+    },
+    {
+      "step": "reviewer sees tasks read-only: echo form hidden, list still loads",
+      "detail": ""
+    },
+    {
+      "step": "reviewer can read audit logs (admin.audit.read)",
+      "detail": ""
+    },
+    {
+      "step": "a 401 on an authenticated call clears the session and returns to login with a notice",
+      "detail": ""
+    },
+    {
+      "step": "mobile: sidebar is collapsed and opens via the menu button",
+      "detail": ""
+    },
+    {
+      "step": "no horizontal overflow on audit (mobile 390px)",
+      "detail": "scrollWidth - innerWidth = 0px"
+    },
+    {
+      "step": "mobile: selecting a nav item closes the drawer and navigates",
+      "detail": ""
+    },
+    {
+      "step": "mobile: Escape closes the navigation drawer",
+      "detail": ""
+    },
+    {
+      "step": "mobile login page renders its admin marker without horizontal overflow",
+      "detail": ""
+    },
+    {
+      "step": "no page errors; the only console resource errors are expected 401/409 responses",
+      "detail": ""
+    },
+    {
+      "step": "API responses match the plan",
+      "detail": "3x 401, 1x 409, otherwise 2xx/204"
+    }
+  ],
+  "console_errors": [
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 409 (Conflict)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+  ],
+  "page_errors": [],
+  "non_2xx_api_responses": [
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:5174/api/v1/admin/auth/me",
+      "status": 401
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:5174/api/v1/admin/auth/login",
+      "status": 401
+    },
+    {
+      "method": "PUT",
+      "url": "http://127.0.0.1:5174/api/v1/admin/users/deb6c792-4545-4fd4-b6da-2b8d8797bf21/roles",
+      "status": 409
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:5174/api/v1/admin/overview",
+      "status": 401
+    }
+  ],
+  "screenshots": [
+    "01-login.png",
+    "02-login-error.png",
+    "03-dashboard.png",
+    "04-users.png",
+    "05-user-create-drawer.png",
+    "06-user-created.png",
+    "07-users-409-last-super-admin.png",
+    "08-tasks-echo-succeeded.png",
+    "09-task-detail.png",
+    "10-audit-expanded.png",
+    "11-reviewer-users-readonly.png",
+    "12-reviewer-tasks-readonly.png",
+    "13-session-expired.png",
+    "14-mobile-navigation.png",
+    "15-login-mobile.png"
+  ]
+}

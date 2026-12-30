@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=综合命理与占星平台
+Comment=综合命理与占星平台 R0 桌面端技术验证：本地 SQLite 诊断与 Go 核心版本复用
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/mingli-desktop %u
+Terminal=false
+Type=Application
+Icon=mingli-desktop
+Categories=Utility;
+StartupWMClass=mingli-desktop
+
+ 
