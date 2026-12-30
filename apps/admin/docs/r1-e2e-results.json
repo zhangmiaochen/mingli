@@ -23,6 +23,14 @@
       "detail": "回滚结果 | 恢复 | 1 | 停用（本批次新建） | 0 | 跳过（冲突） | 0 | 已恢复记录 |  | 地 | → 版本 v3"
     },
     {
+      "step": "import templates downloaded",
+      "detail": "CSV header-only; XLSX data sheet header-only plus 字段说明 guide sheet"
+    },
+    {
+      "step": "unfilled import template rejected",
+      "detail": "header-only CSV preview -> 422 empty_file; no preview result or batch"
+    },
+    {
       "step": "browser import preview with data impact",
       "detail": "uploaded browser-import.csv -> preview result + dataImpact before apply"
     },
@@ -72,7 +80,7 @@
     },
     {
       "step": "self-review rejected by backend and surfaced",
-      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：de4de9befbc0fe2a8d5eb06c"
+      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：e4dbb62f481cd88ac4c01825"
     },
     {
       "step": "second admin approved through UI",
@@ -121,11 +129,13 @@
   ],
   "consoleErrors": [
     "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
     "Failed to load resource: the server responded with a status of 403 (Forbidden)"
   ],
   "expectedConsoleErrors": {
     "401": "initial admin session probe before login",
-    "403": "intentional self-review attempt rejected by backend"
+    "403": "intentional self-review attempt rejected by backend",
+    "422": "intentional preview of an unfilled import template rejected as empty_file (exactly one expected)"
   },
   "unexpectedConsoleErrors": []
 }

@@ -11,7 +11,7 @@
 |---|---|---|
 | 严格类型检查 | `pnpm --filter @mingli/admin typecheck` | exit 0 |
 | 单元/组件测试 | `pnpm --filter @mingli/admin test` | **14 个文件、153 个用例全部通过**（原 R0 86 + R1 新增 67，其中审计筛选/标签/日期 22、规则参数边界 1、数据集影响接口 1、导入状态清理 1） |
-| 生产构建 | `pnpm --filter @mingli/admin build` | exit 0；1822 modules；JS 396.79 kB（gzip 118.34 kB）、CSS 103.35 kB（gzip 17.93 kB） |
+| 生产构建 | `pnpm --filter @mingli/admin build` | exit 0；1822 modules；JS 397.91 kB（gzip 118.72 kB）、CSS 103.80 kB（gzip 17.98 kB） |
 
 新增/修改的测试域：
 
@@ -23,16 +23,17 @@
 - 导入映射稳定性：`DataPage.spec.ts` 的预览夹具使用服务端（Go 排序）键序 `备注/汉字/笔画`，与文件列序不同，断言首次预览不出现“已过期”警告、可正常确认导入；`previewStale` 改为按列名排序后的“列→目标”对比较，修复服务端键序与文件列序不同时首次预览立即被判过期、确认导入被拦截的缺陷；预览按钮与结果容器分别使用 `import-preview` 与 `import-preview-result`，消除重复 `data-testid`。
 - 导入状态清理：`DataPage.spec.ts` 断言导入成功后选择新文件会移除上一批次的“导入已完成”卡片；新增用例在批次详情内回滚后卡片同步消失。组件实现在选择文件、切换数据集/默认来源、重新预览、开始应用与回滚当前批次时清空 `appliedBatch`，避免旧成功状态与新预览/回滚后的批次状态并存。
 - 数据变更联动：`DataPage.spec.ts` 断言记录创建与导入应用后同时重载数据集与来源（`dataApi.sources` 调用次数变化），修复记录/导入变更后来源表“引用 N 条记录”停留旧值的问题。
+- 导入模板：`DataPage.spec.ts` 断言导入面板按当前数据集下载 CSV/XLSX 模板（同源 GET URL），只读账号不显示模板入口；`dataApi.spec.ts` 校验模板 URL 构造与数据集 key 编码。
 
 ## 2. 真实全栈浏览器 E2E
 
 运行环境：`docker compose --env-file .work/docker-smoke.env up -d --no-build`，PostgreSQL 17 + API + worker + web + admin；管理端入口 `http://127.0.0.1:13001`，API `http://127.0.0.1:18081`。脚本 [r1_admin_e2e.py](../e2e/r1_admin_e2e.py) 先通过真实 API 建立合成夹具，再用 Chromium 操作最终构建产物；结果文件 [r1-e2e-results.json](r1-e2e-results.json)。
 
-脚本运行：`python apps/admin/e2e/r1_admin_e2e.py`（需要干净栈；写入固定合成规则版本 `1.0.4`，并在浏览器内先后导入合成记录“辰”（正常路径）与“宇”（含 1 行错误、跳过错误行并忽略 notes 映射）后再回滚，创建并编辑第二个合成来源，停用/启用“地”，最后停用已发布规则 `1.0.4` 并基于它起草回滚草稿 `1.0.5`）。全部合成夹具明确标注 synthetic，不代表真实字典、典籍或命理规则。
+脚本运行：`python apps/admin/e2e/r1_admin_e2e.py`（需要干净栈；写入固定合成规则版本 `1.0.4`，在浏览器内下载 CSV/XLSX 模板并验证空模板被拒绝，先后导入合成记录“辰”（正常路径）与“宇”（含 1 行错误、跳过错误行并忽略 notes 映射）后再回滚，创建并编辑第二个合成来源，停用/启用“地”，最后停用已发布规则 `1.0.4` 并基于它起草回滚草稿 `1.0.5`）。全部合成夹具明确标注 synthetic，不代表真实字典、典籍或命理规则。
 
 CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言后安装 Python 3.11、Playwright 1.60.0 与 Chromium，并按 `r1_admin_e2e.py` → `r1_record_form_e2e.py` → `r1_record_review_e2e.py` → `apps/web/e2e/r1_ui_e2e.py` 顺序执行，分别上传管理端与用户端结果和截图。本轮已在本地按相同顺序（先运行 compose-smoke 的 API 断言，再在同一 Docker/PostgreSQL 栈运行管理端三组与用户端 E2E）复跑通过；GitHub 远端 Actions 尚未运行。
 
-### 2.1 步骤结果（29 项全通过）
+### 2.1 步骤结果（31 项全通过）
 
 | 步骤 | 结果 |
 |---|---|
@@ -40,6 +41,8 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 | 查看记录详情 | 通过；payload、授权来源徽章、不可变版本历史可见 |
 | 数据来源 | 通过；授权状态、许可名称与链接可见 |
 | 导入批次与回滚结果 | 通过；`mingli-import.csv` 状态“已回滚”，回滚结果“已恢复记录 1 / 停用（本批新建）0 / 版本冲突 0”，行明细含“已恢复”“已跳过”；seed 导入预览响应含 `dataImpact`（数据集 hanzi、`autoRecompute=false`、`history.supported=false`） |
+| 导入模板下载 | 通过；在导入面板选择 `hanzi` 后分别下载 `mingli-import-template-hanzi.csv` 与 `mingli-import-template-hanzi.xlsx`；CSV 仅有 `key,sourceId,char,…` 一行表头；XLSX 首个工作表仅一行表头，另有“字段说明”工作表（含“必填”“高频常用字”“strokeSystems”等字段说明），无业务数据行 |
+| 空模板被拒绝 | 通过；上传未填写的 CSV 模板并预览，显示“导入文件没有数据行，请填写数据后重新上传”（`empty_file`），未生成预览结果或批次 |
 | 浏览器导入预览（上传 → 影响） | 通过；在导入面板选择 `hanzi` 与合成默认来源、上传临时 `browser-import.csv`（1 有效行），自动映射后预览结果展示“变更前规则影响”、`自动重算：否`、无规则引用空态、`历史结果引用：暂不可统计` 与 R1 引擎边界；首次预览无“已过期”警告、无拦截提示（映射键序回归） |
 | 浏览器确认导入与回滚 | 通过；点击“确认导入”生成批次并显示“导入 1 行”，浏览器内进入批次详情执行回滚，结果显示“停用（本批次新建）1 / 跳过 0”、`辰 → 版本 v2（停用）`，行明细为“新建 0 → 1、已停用 v2” |
 | 浏览器导入错误行拦截 | 通过；上传 `browser-import-errors.csv`（1 有效 + 1 错误）后预览显示“存在 1 行错误”、错误明细 3 条 `invalid_value`（`strokeSystems`/`categories`/`wuxing`）；未勾选跳过时点击“确认导入”被拦截（含“1 行错误”）且未生成批次 |
@@ -65,7 +68,7 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 | 审计非法筛选输入 | 通过；输入非法动作 `bad action` 被前端就地拒绝，显示“动作代码仅支持…”且保留上一次筛选结果，不发起错误请求 |
 | 审计筛选重置 | 通过；重置后筛选摘要消失，列表恢复未筛选数据（含资料与规则动作） |
 | 审计响应式 | 通过；390px 视口下筛选控件换行可见，页面横向溢出 `scrollWidth - innerWidth = 0px` |
-| 浏览器稳定性 | `unexpectedConsoleErrors: []`；仅两条预期错误：登录前会话探测 401、自审故意触发的 403；无 pageerror |
+| 浏览器稳定性 | `unexpectedConsoleErrors: []`；仅三条预期错误：登录前会话探测 401、自审故意触发的 403、空导入模板预览故意触发的 422（E2E 断言其恰好出现一次）；无 pageerror |
 
 ### 2.2 PostgreSQL 侧证据（主 E2E 与同栈补验）
 
@@ -80,6 +83,7 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 - 补验创建 2 条合成出生版本（v1 精确 08:30、v2 未知时间）：两行均有 `enc:v1:` 加密 `calendar_snapshot_encrypted`、算法 `0.1.0`、规则键 `calendar.baseline`、规则版本 `1.0.0`、数据版本 `builtin:github.com/6tail/lunar-go@v1.4.9`；未知时间 v2 无 instant 且保留警告。对系统基线 `calendar.baseline 1.0.0` 的 impact 直接返回 `versionTracked=true`、`recordCount=2`、`versionReferences=2`、`ruleKeyReferences=2`。
 - `audit_logs` 可见 `source.created`（2 次：种子与浏览器创建）、`source.updated`（1 次：浏览器编辑）、`data.record.created`（5 次）、`data.record.updated`（3 次）、`data.record.submitted`（2 次）、`data.record.reviewed`（2 次）、`data.record.retired`（3 次）、`data.record.reactivated`（1 次）、`data.import.applied/rolled_back`（各 3 次：种子导入、浏览器导入与浏览器错误行跳过导入）；规则侧 `reviewer2` 完成 `rule.reviewed` 1、`rule.published` 1、`rule.retired` 2（自动替换 `1.0.0` 与手动停用 `1.0.4`）、`rule.rollback_drafted` 1；另有 `rule.created/submitted`、`validation.run`（sample 3/3、calendar 9/9）。
 - 审计筛选经真实 PostgreSQL 栈与浏览器验证：`action=rule.&resourceType=rule_version&result=success&actor=reviewer2` 加本机日期 `from`/`to`（前端换算为 UTC 边界）只返回匹配的 5 条；独立 PostgreSQL 集成测试另外验证了大小写不敏感的操作者、组合筛选、筛选后 total、`%` 按字面转义与空结果。
+- 模板下载与空模板预览不写库：E2E 后记录/规则/批次/审计计数与上一轮一致（`hanzi` 记录 5 条、记录版本 16、导入批次 3、导入行 5、来源 2；`sample.formula` 4 个版本、`calendar.baseline 1.0.0` published；`reviewer2` 规则审计 5 条）。
 
 ### 2.3 截图
 
@@ -130,6 +134,7 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 - 规则参数只是 JSON 数据，后台不能上传代码或脚本；算法版本清单只读。算法清单的 `parametersConsumed` 由代码目录派生；R1 的 `calendar`/`sample` 为 `false`，管理端在列表、详情参数区与验证中心显示“发布/回滚不会改变当前计算”的边界提示，避免把版本治理误读为参数已生效。
 - 影响分析不自动重算历史；日历模块按出生版本固化快照的规则键/版本统计，`versionTracked=true`，`recordCount` 仍为全部 `birth_infos`（升级前旧行只计入总数）。基础资料影响分析为只读视图：按规则 `dataRefs` 精确匹配数据集 key，列出全部状态规则及其已发布数量、模块与字段；R1 引擎不消费基础资料，历史结果引用明确标注不可统计，不虚构数量，也不触发重算。
 - 导入状态机：首次预览的过期判定与 JSON 键序无关（按排序后的列/目标对比较）；勾选“跳过错误行”或调整映射即判定过期，必须重新预览后才能确认；确认导入、重新预览、切换数据集/来源、选择新文件与回滚当前批次都会清除上一批次的成功卡片。导出为同源 GET，只导出 active 记录，CSV/JSON/XLSX 均在浏览器中验证内容。
+- 导入模板：模板仅含表头/字段说明，不预置业务数据；CSV/XLSX 表头与导出一致（`key`、`sourceId`、字段 key），XLSX“字段说明”工作表不会被导入；下载为同源 GET、只读且不写审计；只有表头的文件在预览/应用时返回 `422 empty_file`，不会产生空批次。
 - 来源与记录联动：记录/导入变化会同时重载数据集与来源，来源表的“引用 N 条记录”反映最新数据；来源标记为已授权必须提供许可名称与许可链接/书面依据（前后端同规则）；来源编码创建后不可修改；记录停用/启用追加不可变版本且历史保留，不删除记录。
 - 规则生命周期：仅已发布版本可停用，停用必须填写备注；停用后历史保留且仍可基于该版本起草回滚。回滚草稿必须填写备注，复制源版本的名称、参数、范围、算法版本与数据引用，生成同 ruleKey 的下一个补丁版本草稿，`based_on_id` 记录来源，不自动发布也不修改旧版本。
 - 审计查询：`action` 与 `actor` 为大小写不敏感的包含匹配，`resourceType` 与 `result` 为精确匹配；`from` 为包含下界、`to` 为排他上界，均为 RFC3339 时间并按 UTC 比较；管理端日期输入按浏览器本机时区的自然日换算，包含起止日期。筛选条件同时作用于列表与 `total`，分页保留筛选；非法动作/资源/结果/操作者或日期输入、起止时间倒置返回 422 `validation_failed`。查询参数全部绑定，`LIKE` 中的 `%`、`_` 与 `\` 按字面转义。

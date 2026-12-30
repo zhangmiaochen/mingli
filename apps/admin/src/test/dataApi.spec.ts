@@ -256,6 +256,10 @@ describe('admin data API client', () => {
     })
 
     expect(dataApi.exportUrl('hanzi', 'xlsx')).toBe('/api/v1/admin/data/export?dataset=hanzi&format=xlsx')
+    expect(dataApi.importTemplateUrl('hanzi', 'csv')).toBe('/api/v1/admin/data/datasets/hanzi/import-template?format=csv')
+    expect(dataApi.importTemplateUrl('知识 key', 'xlsx')).toBe(
+      '/api/v1/admin/data/datasets/%E7%9F%A5%E8%AF%86%20key/import-template?format=xlsx',
+    )
   })
 
   it('loads the read-only dataset impact and normalises rule references', async () => {

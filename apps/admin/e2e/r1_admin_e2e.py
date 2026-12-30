@@ -393,6 +393,56 @@ def main():
         page.locator(".slideover__close").click()
         page.wait_for_selector('[data-testid="rollback-result"]', state="detached", timeout=10000)
 
+        # Header-only import templates (CSV/XLSX); an unfilled template is rejected.
+        template_dir = tempfile.mkdtemp(prefix="mingli-admin-e2e-template-")
+        try:
+            page.select_option('[data-testid="import-dataset"]', "hanzi")
+            with page.expect_download(timeout=20000) as template_csv_download:
+                page.click('[data-testid="import-template-csv"]')
+            template_csv_name = template_csv_download.value.suggested_filename
+            template_csv_path = os.path.join(template_dir, template_csv_name)
+            template_csv_download.value.save_as(template_csv_path)
+            assert template_csv_name == "mingli-import-template-hanzi.csv", template_csv_name
+            with open(template_csv_path, encoding="utf-8") as handle:
+                template_csv_text = handle.read()
+            assert template_csv_text.startswith("key,sourceId,char,"), template_csv_text[:120]
+            assert len(template_csv_text.strip().splitlines()) == 1, template_csv_text[:200]
+
+            with page.expect_download(timeout=20000) as template_xlsx_download:
+                page.click('[data-testid="import-template-xlsx"]')
+            template_xlsx_name = template_xlsx_download.value.suggested_filename
+            template_xlsx_path = os.path.join(template_dir, template_xlsx_name)
+            template_xlsx_download.value.save_as(template_xlsx_path)
+            assert template_xlsx_name == "mingli-import-template-hanzi.xlsx", template_xlsx_name
+            with zipfile.ZipFile(template_xlsx_path) as archive:
+                template_sheets = archive.namelist()
+                template_data_xml = archive.read("xl/worksheets/sheet1.xml").decode("utf-8")
+                template_guide_xml = archive.read("xl/worksheets/sheet2.xml").decode("utf-8")
+                template_workbook = archive.read("xl/workbook.xml").decode("utf-8")
+                template_shared = (
+                    archive.read("xl/sharedStrings.xml").decode("utf-8")
+                    if "xl/sharedStrings.xml" in template_sheets
+                    else ""
+                )
+            assert "xl/worksheets/sheet2.xml" in template_sheets
+            assert "字段说明" in template_workbook, template_workbook[:300]
+            assert template_data_xml.count("<row ") == 1, "XLSX data sheet must be header-only"
+            guide_text = template_guide_xml + template_shared
+            assert "必填" in guide_text and "高频常用字" in guide_text, guide_text[:300]
+            assert "strokeSystems" in (template_data_xml + template_shared)
+            note("import templates downloaded", "CSV header-only; XLSX data sheet header-only plus 字段说明 guide sheet")
+
+            # An unfilled template has no data rows and must be refused with a clear error.
+            page.set_input_files('[data-testid="import-file"]', template_csv_path)
+            page.get_by_role("button", name="预览导入").click()
+            page.wait_for_selector('[data-testid="import-preview-error"]', timeout=15000)
+            template_error_text = page.locator('[data-testid="import-preview-error"]').inner_text()
+            assert "没有数据行" in template_error_text, template_error_text[:300]
+            assert page.locator('[data-testid="import-preview-result"]').count() == 0
+            note("unfilled import template rejected", "header-only CSV preview -> 422 empty_file; no preview result or batch")
+        finally:
+            shutil.rmtree(template_dir, ignore_errors=True)
+
         # Full browser import: upload -> preview with data impact -> apply -> rollback.
         browser_import_dir = tempfile.mkdtemp(prefix="mingli-admin-e2e-")
         browser_import_path = os.path.join(browser_import_dir, "browser-import.csv")
@@ -937,7 +987,18 @@ def main():
 
         browser.close()
 
-    unexpected = [item for item in console_errors if "status of 401" not in item and "status of 403" not in item]
+    # The unfilled-template preview intentionally triggers exactly one 422. Keep
+    # that allowance narrow: any other 422 count is still reported as unexpected.
+    template_422_count = sum(1 for item in console_errors if "status of 422" in item)
+    unexpected = [
+        item
+        for item in console_errors
+        if "status of 401" not in item and "status of 403" not in item and "status of 422" not in item
+    ]
+    if template_422_count != 1:
+        unexpected.append(
+            f"expected exactly one 422 console message from the unfilled import template preview, got {template_422_count}"
+        )
     output = {
         "ok": len(unexpected) == 0,
         "base": BASE,
@@ -946,6 +1007,7 @@ def main():
         "expectedConsoleErrors": {
             "401": "initial admin session probe before login",
             "403": "intentional self-review attempt rejected by backend",
+            "422": "intentional preview of an unfilled import template rejected as empty_file (exactly one expected)",
         },
         "unexpectedConsoleErrors": unexpected,
     }

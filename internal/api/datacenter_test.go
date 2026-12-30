@@ -621,6 +621,94 @@ func TestDataCenterDatasetImpact(t *testing.T) {
 	expectError(t, status, body, http.StatusNotFound, "not_found")
 }
 
+func TestDataCenterImportTemplate(t *testing.T) {
+	env := newTestEnv(t)
+	admin, csrf := env.adminLogin()
+	reviewer, _ := env.createReviewer(admin, csrf, "template-reviewer@example.test", "TemplateReviewerPassw0rd-2026!")
+	env.createUser(admin, csrf, "template-ruleadmin@example.test", "TemplateRuleAdminPassw0rd-2026!", "规则管理员", []string{"rule_admin"})
+	ruleAdmin, _ := env.userLogin("template-ruleadmin@example.test", "TemplateRuleAdminPassw0rd-2026!", "admin")
+	anon := newClient(t)
+
+	const basePath = "/api/v1/admin/data/datasets/hanzi/import-template"
+	status, body := env.do(anon, http.MethodGet, basePath+"?format=csv", nil, "", nil)
+	expectError(t, status, body, http.StatusUnauthorized, "unauthenticated")
+	status, body = env.do(ruleAdmin, http.MethodGet, basePath+"?format=csv", nil, "", nil)
+	expectError(t, status, body, http.StatusForbidden, "forbidden")
+
+	wantHeader := []string{"key", "sourceId", "char", "unicode", "simplified", "traditional", "radical", "structure", "strokeSystems", "readings", "categories", "wuxing", "meanings", "frequency", "nameUsage", "variants", "notes", "kangxiRadical", "normLevel", "compatibilityRisk"}
+	status, csvBody, headers := env.getRaw(reviewer, basePath+"?format=csv")
+	mustStatus(t, status, csvBody, http.StatusOK)
+	if !strings.Contains(headers.Get("Content-Type"), "text/csv") || !strings.Contains(headers.Get("Content-Disposition"), `filename="mingli-import-template-hanzi.csv"`) {
+		t.Fatalf("unexpected CSV template headers: %v", headers)
+	}
+	csvRecords, err := csv.NewReader(bytes.NewReader(csvBody)).ReadAll()
+	if err != nil {
+		t.Fatalf("parse CSV template: %v", err)
+	}
+	if len(csvRecords) != 1 || strings.Join(csvRecords[0], ",") != strings.Join(wantHeader, ",") {
+		t.Fatalf("CSV template must be a single header row: rows=%d header=%v", len(csvRecords), csvRecords)
+	}
+
+	// The query parameter is optional and defaults to CSV.
+	status, defaultBody, defaultHeaders := env.getRaw(reviewer, basePath)
+	mustStatus(t, status, defaultBody, http.StatusOK)
+	if !strings.Contains(defaultHeaders.Get("Content-Disposition"), `filename="mingli-import-template-hanzi.csv"`) {
+		t.Fatalf("default template should be CSV: %v", defaultHeaders)
+	}
+
+	status, xlsxBody, xlsxHeaders := env.getRaw(reviewer, basePath+"?format=xlsx")
+	mustStatus(t, status, xlsxBody, http.StatusOK)
+	if !strings.Contains(xlsxHeaders.Get("Content-Type"), "spreadsheetml") || !strings.Contains(xlsxHeaders.Get("Content-Disposition"), `filename="mingli-import-template-hanzi.xlsx"`) {
+		t.Fatalf("unexpected XLSX template headers: %v", xlsxHeaders)
+	}
+	book, err := excelize.OpenReader(bytes.NewReader(xlsxBody))
+	if err != nil {
+		t.Fatalf("open XLSX template: %v", err)
+	}
+	defer func() { _ = book.Close() }()
+	if sheets := book.GetSheetList(); len(sheets) != 2 || sheets[0] != "data" || sheets[1] != "字段说明" {
+		t.Fatalf("XLSX template sheets=%v", sheets)
+	}
+	dataRows, err := book.GetRows("data")
+	if err != nil {
+		t.Fatalf("read template data sheet: %v", err)
+	}
+	if len(dataRows) != 1 || strings.Join(dataRows[0], ",") != strings.Join(wantHeader, ",") {
+		t.Fatalf("XLSX template data sheet must be a single header row: %v", dataRows)
+	}
+	guideRows, err := book.GetRows("字段说明")
+	if err != nil {
+		t.Fatalf("read template guide sheet: %v", err)
+	}
+	if len(guideRows) != 21 || strings.Join(guideRows[0], ",") != "字段 key,中文名称,类型,必填,说明,可选项" {
+		t.Fatalf("unexpected XLSX guide sheet: rows=%d header=%v", len(guideRows), guideRows[0])
+	}
+	guideText := ""
+	for _, row := range guideRows[1:] {
+		guideText += strings.Join(row, "|") + "\n"
+	}
+	for _, want := range []string{"sourceId|来源|text|", "char|汉字|text|是|", "strokeSystems|笔画体系（多来源）|json|是|", "高频常用字", "compatibility_risk"} {
+		if !strings.Contains(guideText, want) {
+			t.Fatalf("guide sheet missing %q:\n%s", want, guideText)
+		}
+	}
+
+	// Generated templates are headers only: the dataset stays empty and a direct
+	// preview of the unfilled CSV template is rejected as empty_file.
+	status, body = env.do(reviewer, http.MethodGet, "/api/v1/admin/data/datasets/hanzi", nil, "", nil)
+	mustStatus(t, status, body, http.StatusOK)
+	if dataset := decode[datacenter.Dataset](t, body); dataset.RecordCount != 0 {
+		t.Fatalf("template download must not create records: %+v", dataset)
+	}
+	status, body, _ = env.upload(admin, "/api/v1/admin/data/imports/preview", map[string]string{"datasetId": "hanzi", "format": "csv"}, "template.csv", csvBody, csrf)
+	expectError(t, status, body, http.StatusUnprocessableEntity, "empty_file")
+
+	status, body = env.do(reviewer, http.MethodGet, "/api/v1/admin/data/datasets/does-not-exist/import-template?format=csv", nil, "", nil)
+	expectError(t, status, body, http.StatusNotFound, "not_found")
+	status, body = env.do(reviewer, http.MethodGet, basePath+"?format=json", nil, "", nil)
+	expectError(t, status, body, http.StatusUnprocessableEntity, "validation_failed")
+}
+
 func TestDataCenterRecordLifecycleReviewAndAudit(t *testing.T) {
 	env := newTestEnv(t)
 	admin, csrf := env.adminLogin()

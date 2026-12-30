@@ -452,6 +452,13 @@ func (s *Service) buildImportRun(ctx context.Context, q database.Querier, in Imp
 	if err != nil {
 		return nil, err
 	}
+	// Header-only files (for example an unfilled import template) carry no rows
+	// to validate or write; reject them instead of producing an empty batch.
+	if len(table.Rows) == 0 {
+		return nil, newError(http.StatusUnprocessableEntity, "empty_file",
+			"导入文件没有数据行，请填写数据后重新上传",
+			map[string]any{"datasetId": datasetKey, "totalRows": 0})
+	}
 	effective, err := resolveMapping(table.Columns, fields, in.Mapping, len(table.Rows) > 0)
 	if err != nil {
 		return nil, err

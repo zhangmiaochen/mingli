@@ -51,6 +51,7 @@
 - `GET /api/v1/admin/data/datasets` → `{items:[Dataset], total}`，按 `sortOrder` 升序（`hanzi, dictionary, classics, astronomy, astrology, calendar, knowledge`）。
 - `GET /api/v1/admin/data/datasets/{key}` → `Dataset`；不存在 → 404。
 - `GET /api/v1/admin/data/datasets/{key}/impact` → 数据集影响分析（ADM-11，读权限）：`dataset` 为当前数据集（含记录数/字段），`rules` 为 `dataRefs` 精确匹配该 key 的全部规则版本（`id, ruleKey, name, module, version, status, affectedFields, dataRefs`），`modules`/`affectedFields` 为去重并排序的并集，`publishedRules` 仅统计已发布版本；`autoRecompute` 恒为 `false`；`history.supported=false` 并说明 R1 计算引擎不消费基础资料、暂无按数据版本统计的历史结果引用；`note` 说明不会自动改写历史。未知数据集 → 404。该接口只读、不触发重算，用于资料记录页“变更前影响分析”。
+- `GET /api/v1/admin/data/datasets/{key}/import-template?format=csv|xlsx` → 导入模板（ADM-04，读权限；`format` 缺省为 `csv`）。CSV/XLSX 第一行表头与导出一致（`key,sourceId,<字段 key...>`），**不含任何数据行**，不预置业务数据；XLSX 另有“字段说明”工作表（字段 key、中文名称、类型、必填、说明、可选项），导入只读首个 `data` 工作表，因此说明表不会被当作数据。下载 `Content-Disposition: attachment`，文件名 `mingli-import-template-{key}.csv|xlsx`。未知数据集 → 404；其他 `format` → 422 `validation_failed`。该接口只读、不写记录与审计。
 - `Dataset`：`key, name, description, schemaVersion, fields, recordCount, activeRecordCount, sortOrder, createdAt, updatedAt`。
 - `FieldSchema`：`{key, label, type: text|textarea|number|select|json, required, help, options}`；`options` 恒为数组，元素 `{value,label}`。`select` 字段与 `hanzi.categories` 的允许值见下。JSON 字段在 CSV/XLSX 中为 JSON 字符串，在 JSON 中可为原生对象/数组。
 
@@ -141,6 +142,7 @@
 - `POST /api/v1/admin/data/imports/preview`（multipart：`file, datasetId, format, mapping?, sourceId?, skipInvalidRows?`）→ 200 `ImportPreview`，**不写库**。
 - `POST /api/v1/admin/data/imports`（同上 + `previewDigest`）→ 201 `ImportBatch`（含行明细）。
 - 文件：`csv` / `json` / `xlsx`（真实 Excel，使用 `github.com/xuri/excelize/v2` 读写）；CSV/XLSX 首行表头；XLSX 读取首个工作表；JSON 顶层必须是对象数组（`_meta` 被忽略）。
+- 只有表头、没有数据行的文件（例如尚未填写的导入模板）在预览/应用时返回 `422 empty_file`（`details={datasetId,totalRows:0}`），不会生成空批次；模板下载接口见 §3。
 - 上限：文件 ≤ 5 MiB（超出 413 `file_too_large`）；数据行 ≤ 500（超出 422 `too_many_rows`）；CSV/XLSX 的全空行被跳过，空行不计入 `row`。
 - `row` 为**数据行序号（不含表头，从 1 开始）**：CSV/XLSX 为非空数据行顺序；JSON 为数组下标 +1。错误行 `row` 即此序号。
 - `format` 必填；`datasetId` 必填；`sourceId` 为默认来源（可填来源 id 或 code，响应中归一为 id）。

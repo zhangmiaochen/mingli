@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   CircleAlert,
   CircleCheck,
+  Download,
   FileSpreadsheet,
   FileUp,
   History,
@@ -24,6 +25,7 @@ import {
 
 import { dataApi, IMPORT_PAGE_SIZE } from '../../api/data'
 import { ApiError, toApiError } from '../../api/client'
+import { triggerBrowserDownload } from '../../lib/download'
 import PaginationBar from '../PaginationBar.vue'
 import SlideOver from '../SlideOver.vue'
 import StatePanel from '../StatePanel.vue'
@@ -162,6 +164,21 @@ function onFileChange(event: Event): void {
   }
   file.value = chosen
   for (const key of Object.keys(mapping)) delete mapping[key]
+}
+
+const TEMPLATE_FORMATS: { format: 'csv' | 'xlsx'; label: string }[] = [
+  { format: 'csv', label: 'CSV 模板' },
+  { format: 'xlsx', label: 'XLSX 模板' },
+]
+
+function downloadTemplate(format: 'csv' | 'xlsx'): void {
+  if (!props.canManage || datasetId.value === '') return
+  triggerBrowserDownload(dataApi.importTemplateUrl(datasetId.value, format))
+  pushToast({
+    tone: 'info',
+    title: `开始下载 ${format.toUpperCase()} 导入模板`,
+    message: `模板仅包含 ${datasetId.value} 的表头与字段说明，不包含任何业务数据。`,
+  })
 }
 
 // Changing the dataset or default source invalidates the current preview.
@@ -458,6 +475,27 @@ onBeforeUnmount(() => {
       </div>
 
       <div v-else class="import-body">
+        <div class="template-bar" data-testid="import-template-bar">
+          <span class="template-bar__label">
+            <Download :size="14" aria-hidden="true" />
+            导入模板（{{ datasetId }}）
+          </span>
+          <div class="template-bar__buttons">
+            <button
+              v-for="item in TEMPLATE_FORMATS"
+              :key="item.format"
+              type="button"
+              class="btn btn--ghost btn--sm"
+              :disabled="datasetId === ''"
+              :data-testid="`import-template-${item.format}`"
+              @click="downloadTemplate(item.format)"
+            >
+              {{ item.label }}
+            </button>
+          </div>
+          <span class="template-bar__hint">仅表头与字段说明，不含业务数据；XLSX 的“字段说明”工作表不会被导入。</span>
+        </div>
+
         <div class="import-form">
           <div class="field">
             <label class="field__label" for="import-dataset">
@@ -1307,6 +1345,37 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 14px;
   padding: 16px 20px 20px;
+}
+
+.template-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 9px 12px;
+  border: 1px dashed #d6e0e8;
+  border-radius: 6px;
+  background: #f8fafb;
+}
+
+.template-bar__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #33566b;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.template-bar__buttons {
+  display: flex;
+  gap: 6px;
+}
+
+.template-bar__hint {
+  color: #8293a2;
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 .import-form {

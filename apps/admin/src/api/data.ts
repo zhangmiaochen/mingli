@@ -637,4 +637,10 @@ export const dataApi = {
     const params = new URLSearchParams({ dataset, format })
     return `${BASE}/export?${params.toString()}`
   },
+
+  /** Same-origin GET URL for the header-only import template of one dataset. */
+  importTemplateUrl(dataset: string, format: 'csv' | 'xlsx'): string {
+    const params = new URLSearchParams({ format })
+    return `${BASE}/datasets/${encodeURIComponent(dataset)}/import-template?${params.toString()}`
+  },
 }

@@ -40,6 +40,7 @@ vi.mock('../api/data', () => ({
     importDetail: vi.fn(),
     rollbackImport: vi.fn(),
     exportUrl: vi.fn(),
+    importTemplateUrl: vi.fn(),
   },
 }))
 
@@ -228,6 +229,9 @@ beforeEach(() => {
   vi.mocked(dataApi.exportUrl).mockImplementation(
     (dataset, format) => `/api/v1/admin/data/export?dataset=${dataset}&format=${format}`,
   )
+  vi.mocked(dataApi.importTemplateUrl).mockImplementation(
+    (dataset, format) => `/api/v1/admin/data/datasets/${dataset}/import-template?format=${format}`,
+  )
 })
 
 function emptyImpact(dataset: DatasetSchema): DatasetImpact {
@@ -371,6 +375,7 @@ describe('DataPage · records', () => {
     expect(wrapper.text()).toContain('仅可查看导入批次')
     expect(wrapper.find('[data-testid="import-preview"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="import-preview-result"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="import-template-csv"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="import-apply"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="batch-rollback-batch-1"]').exists()).toBe(false)
 
@@ -667,6 +672,20 @@ describe('DataPage · imports', () => {
     await settle()
     await wrapper.get('[data-testid="data-tab-imports"]').trigger('click')
     await settle()
+
+    // Header-only templates download through same-origin GET for the selected dataset.
+    await wrapper.get('[data-testid="import-template-csv"]').trigger('click')
+    await wrapper.get('[data-testid="import-template-xlsx"]').trigger('click')
+    await settle()
+    expect(triggerBrowserDownload).toHaveBeenNthCalledWith(
+      1,
+      '/api/v1/admin/data/datasets/hanzi/import-template?format=csv',
+    )
+    expect(triggerBrowserDownload).toHaveBeenNthCalledWith(
+      2,
+      '/api/v1/admin/data/datasets/hanzi/import-template?format=xlsx',
+    )
+    expect(toasts.some((toast) => toast.title === '开始下载 CSV 导入模板')).toBe(true)
 
     // Unsupported extension is rejected before any preview request.
     await selectImportFile(wrapper, 'notes.txt', 'x')

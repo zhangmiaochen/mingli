@@ -428,3 +428,18 @@ func (h *handler) dataExport(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(file.Data)
 }
+
+// dataImportTemplate returns a header-only CSV/XLSX template for one dataset.
+// It is a read-only helper for preparing imports and never writes reference data.
+func (h *handler) dataImportTemplate(w http.ResponseWriter, r *http.Request) {
+	file, err := h.data.ImportTemplate(r.Context(), routeParam(r, "key"), strings.TrimSpace(r.URL.Query().Get("format")))
+	if err != nil {
+		h.writeDataError(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", file.ContentType)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+file.FileName+`"`)
+	w.Header().Set("Content-Length", strconv.Itoa(len(file.Data)))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(file.Data)
+}

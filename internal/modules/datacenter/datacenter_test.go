@@ -6,6 +6,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -1366,4 +1367,119 @@ func TestExportServiceFormats(t *testing.T) {
 	if payload["headword"] != "合成词头一" || payload["notes"] != "含逗号,与\"引号\"的备注" {
 		t.Fatalf("re-imported payload mismatch: %#v", payload)
 	}
+}
+
+func TestImportTemplateHeaderOnlyCSVAndXLSX(t *testing.T) {
+	ctx := context.Background()
+	service, _ := newTestService(t)
+	headerFor := func(fields []FieldSchema) []string {
+		out := []string{"key", "sourceId"}
+		for _, field := range fields {
+			out = append(out, field.Key)
+		}
+		return out
+	}
+	hanziFields := datasetFields(t, service, DatasetHanzi)
+
+	csvFile, err := service.ImportTemplate(ctx, DatasetHanzi, FormatCSV)
+	if err != nil {
+		t.Fatalf("csv template: %v", err)
+	}
+	if csvFile.FileName != "mingli-import-template-hanzi.csv" || !strings.HasPrefix(csvFile.ContentType, "text/csv") {
+		t.Fatalf("unexpected csv template metadata: %+v", csvFile)
+	}
+	csvTable, err := parseImportTable(FormatCSV, csvFile.Data)
+	if err != nil {
+		t.Fatalf("parse csv template: %v", err)
+	}
+	if strings.Join(csvTable.Columns, ",") != strings.Join(headerFor(hanziFields), ",") {
+		t.Fatalf("csv template columns=%v want=%v", csvTable.Columns, headerFor(hanziFields))
+	}
+	if len(csvTable.Rows) != 0 {
+		t.Fatalf("template must not prefill business rows: %d", len(csvTable.Rows))
+	}
+	// An unfilled template must be rejected rather than creating an empty batch.
+	_, err = service.PreviewImport(ctx, ImportInput{FileName: "template.csv", Data: csvFile.Data, DatasetID: DatasetHanzi, Format: FormatCSV})
+	expectErrorCode(t, err, http.StatusUnprocessableEntity, "empty_file")
+
+	xlsxFile, err := service.ImportTemplate(ctx, DatasetHanzi, FormatXLSX)
+	if err != nil {
+		t.Fatalf("xlsx template: %v", err)
+	}
+	if xlsxFile.FileName != "mingli-import-template-hanzi.xlsx" || !strings.Contains(xlsxFile.ContentType, "spreadsheetml") {
+		t.Fatalf("unexpected xlsx template metadata: %+v", xlsxFile)
+	}
+	xlsxTable, err := parseImportTable(FormatXLSX, xlsxFile.Data)
+	if err != nil {
+		t.Fatalf("parse xlsx template: %v", err)
+	}
+	if strings.Join(xlsxTable.Columns, ",") != strings.Join(headerFor(hanziFields), ",") || len(xlsxTable.Rows) != 0 {
+		t.Fatalf("xlsx template data sheet columns=%v rows=%d", xlsxTable.Columns, len(xlsxTable.Rows))
+	}
+	book, err := excelize.OpenReader(bytes.NewReader(xlsxFile.Data))
+	if err != nil {
+		t.Fatalf("open xlsx template: %v", err)
+	}
+	defer func() { _ = book.Close() }()
+	sheets := book.GetSheetList()
+	if len(sheets) != 2 || sheets[0] != "data" || sheets[1] != "字段说明" {
+		t.Fatalf("xlsx template sheets=%v", sheets)
+	}
+	guide, err := book.GetRows("字段说明")
+	if err != nil {
+		t.Fatalf("read template guide: %v", err)
+	}
+	if len(guide) != len(hanziFields)+3 {
+		t.Fatalf("guide rows=%d want=%d", len(guide), len(hanziFields)+3)
+	}
+	if strings.Join(guide[0], ",") != "字段 key,中文名称,类型,必填,说明,可选项" {
+		t.Fatalf("unexpected guide header: %v", guide[0])
+	}
+	guideByKey := map[string][]string{}
+	for _, row := range guide[1:] {
+		if len(row) > 0 {
+			guideByKey[row[0]] = row
+		}
+	}
+	if row := guideByKey["key"]; row == nil || row[3] != "是" || !strings.Contains(row[4], "键规则") {
+		t.Fatalf("guide must document key: %v", row)
+	}
+	if row := guideByKey["sourceId"]; row == nil || !strings.Contains(row[3], "未设置默认来源") {
+		t.Fatalf("guide must document sourceId: %v", row)
+	}
+	if row := guideByKey["char"]; row == nil || row[1] != "汉字" || row[3] != "是" {
+		t.Fatalf("guide must describe char: %v", row)
+	}
+	if row := guideByKey["strokeSystems"]; row == nil || row[3] != "是" || !strings.Contains(row[4], "现代规范") {
+		t.Fatalf("guide must describe strokeSystems: %v", row)
+	}
+	if row := guideByKey["categories"]; row == nil || !strings.Contains(row[5], "高频常用字") || !strings.Contains(row[5], "compatibility_risk") {
+		t.Fatalf("guide must list category options: %v", row)
+	}
+	_, err = service.PreviewImport(ctx, ImportInput{FileName: "template.xlsx", Data: xlsxFile.Data, DatasetID: DatasetHanzi, Format: FormatXLSX})
+	expectErrorCode(t, err, http.StatusUnprocessableEntity, "empty_file")
+
+	// Default format is CSV; another dataset gets its own schema header.
+	dictFile, err := service.ImportTemplate(ctx, DatasetDictionary, "")
+	if err != nil {
+		t.Fatalf("dictionary template: %v", err)
+	}
+	if !strings.HasSuffix(dictFile.FileName, ".csv") {
+		t.Fatalf("default template format filename=%s", dictFile.FileName)
+	}
+	dictTable, err := parseImportTable(FormatCSV, dictFile.Data)
+	if err != nil {
+		t.Fatalf("parse dictionary template: %v", err)
+	}
+	if strings.Join(dictTable.Columns, ",") != "key,sourceId,headword,reading,definition,edition,source,notes" {
+		t.Fatalf("dictionary template columns=%v", dictTable.Columns)
+	}
+	if len(dictTable.Rows) != 0 {
+		t.Fatalf("dictionary template must not prefill business rows: %d", len(dictTable.Rows))
+	}
+
+	_, err = service.ImportTemplate(ctx, "does-not-exist", FormatCSV)
+	expectErrorCode(t, err, http.StatusNotFound, "not_found")
+	_, err = service.ImportTemplate(ctx, DatasetHanzi, FormatJSON)
+	expectErrorCode(t, err, http.StatusUnprocessableEntity, "validation_failed")
 }
