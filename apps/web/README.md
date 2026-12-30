@@ -93,6 +93,8 @@ src/
   router.ts     hash 路由
 ```
 
+真实浏览器 E2E 脚本位于 `e2e/r1_ui_e2e.py`，在 Docker/PostgreSQL 栈上覆盖建档、历法预览、不可变版本、只读分享、本人导出与删除；结果写入 `docs/r1-e2e-results.json` 与 `docs/screenshots/r1-*.png`，并接入 CI `compose-smoke` 作业。
+
 ## 测试
 
 `src/test/` 下 18 个测试文件（155 个用例）覆盖：
@@ -107,7 +109,15 @@ src/
 - 档案/历法字段与权限：未知时间不泄漏默认时刻、精确/约数/范围/时辰载荷裁剪、坐标成对与范围、分享表单；档案列表空态/错误/访问徽标；详情页只读与所有者操作差异；BirthForm 历法预览与未知时间不生成 UTC/时柱；档案 API 的 CSRF、路径编码和错误信封。
 - 本人数据导出：`GET /me/export` 附件下载（Cookie、服务端文件名、错误信封、401 会话处理、非 JSON 与不安全文件名回退）；档案页按钮、范围说明、成功与失败提示。
 
-单元/组件测试全部使用 mock，不依赖真实后端；另有本地 Playwright E2E 记录（不纳入 CI 依赖）验证真实 API 全链路。
+单元/组件测试全部使用 mock，不依赖真实后端；`e2e/r1_ui_e2e.py` 使用本机 Python Playwright 在真实 Docker/PostgreSQL 栈上验证全链路，不纳入 `pnpm test`。本地运行：
+
+```bash
+# 先启动五服务 Docker 栈（见根 README）
+R1_E2E_WEB=http://127.0.0.1:13000 R1_E2E_API=http://127.0.0.1:18081 \
+  python apps/web/e2e/r1_ui_e2e.py
+```
+
+脚本创建一个合成只读成员与一条合成档案，验证完成后删除该档案；需要干净栈或至少没有同名 `浏览器验收档案`。
 
 ## 已知限制（R1）
 

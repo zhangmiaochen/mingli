@@ -40,7 +40,7 @@
     },
     {
       "step": "self-review rejected by backend and surfaced",
-      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：9ec8e89a9b1df23d24732f46"
+      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：eb6ba1d2fe0b2a8ca8d3006b"
     },
     {
       "step": "second admin approved through UI",

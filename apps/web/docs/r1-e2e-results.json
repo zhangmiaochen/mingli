@@ -1,0 +1,45 @@
+{
+  "ok": true,
+  "baseWeb": "http://127.0.0.1:13000",
+  "baseApi": "http://127.0.0.1:18081",
+  "steps": [
+    {
+      "step": "overview rendered",
+      "detail": "R1 kicker visible"
+    },
+    {
+      "step": "profile create preview",
+      "detail": "2024-02-10T00:30:00Z, lunar date and lunar-go provenance visible"
+    },
+    {
+      "step": "profile v1 saved",
+      "detail": "exact 2024-02-10 08:30 Asia/Shanghai"
+    },
+    {
+      "step": "profile v2 unknown-time with immutable v1 snapshot",
+      "detail": "v2 has no instant; v1 keeps 2024-02-10T00:30:00Z and rule 1.0.0"
+    },
+    {
+      "step": "profile metadata updated",
+      "detail": "notes updated without changing birth versions"
+    },
+    {
+      "step": "profile shared read-only",
+      "detail": "reader.e2e@example.test"
+    },
+    {
+      "step": "shared reader access",
+      "detail": "read-only; no edit, new-version or invite controls"
+    },
+    {
+      "step": "owned-data export downloaded",
+      "detail": "mingli-user-export-20261230T103236Z.json; profiles=1, birthInfos=2"
+    },
+    {
+      "step": "profile deleted",
+      "detail": "removed from owner's list"
+    }
+  ],
+  "consoleErrors": [],
+  "error": ""
+}

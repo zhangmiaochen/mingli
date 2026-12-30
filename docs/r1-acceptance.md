@@ -44,11 +44,11 @@ G1 条件取自 [开发计划 R1 节](../综合命理与占星平台_开发计�
 |---|---|---|
 | Go `gofmt` / `go vet ./...` / `go test ./... -count=1` | 通过；覆盖审计筛选、资料中心、规则、档案/导出、历法、任务等 | 本地运行；CI 配置 `-race`（本机 `-race` 受运行库限制） |
 | PostgreSQL 集成 | PostgreSQL 17 迁移 0001–0006；`TestPostgresFoundation` 与资料中心 PostgreSQL 测试通过；审计筛选与通配符字面转义在真实 PostgreSQL 通过 | `internal/infrastructure/database/postgres_integration_test.go`、`internal/modules/datacenter/postgres_integration_test.go`；Docker E2E |
-| Web | `typecheck/test/build` 通过；18 文件、155 用例；本人数据导出真实浏览器下载 | `apps/web` 测试；Web E2E 截图 `r1-profiles-export.png` |
+| Web | `typecheck/test/build` 通过；18 文件、155 用例；正式化浏览器 E2E 9 步、0 console error（含本人导出真实下载）；结果 `apps/web/docs/r1-e2e-results.json` | `apps/web` 测试；`apps/web/e2e/r1_ui_e2e.py`；Web 截图 `r1-*.png` |
 | Admin | `typecheck/test/build` 通过；14 文件、150 用例；19 步真实浏览器 E2E、0 非预期 console error；截图 17 张（含 calendar 9/9 与 C-09、五条件审计筛选） | [管理端 R1 验证记录](../apps/admin/docs/r1-verification.md)、[r1-e2e-results.json](../apps/admin/docs/r1-e2e-results.json) |
 | 桌面 | 66 个 Go 顶层测试；`go vet`/gofmt 通过；Wails 重建；重建后 63/63 无头 E2E；Windows exe 的 v1→v2 隔离冒烟通过 | [桌面 R1 验证记录](../apps/desktop/docs/R1-VERIFICATION.md) |
 | 容器 | 最终 API/Web/Admin 镜像构建；PostgreSQL 17 五服务栈健康启动；管理端 E2E 在最终镜像上通过；验证后清理 | [R1 进展](r1-progress.md) 的审计筛选轮次记录 |
-| CI 全栈冒烟 | 扩展后的 `compose-smoke` API 断言在本地 Docker/PostgreSQL 17 栈按同一脚本等价执行通过（未知时间 v2、导出、401、审计四条件筛选与总数）；随后在同一栈按 CI 顺序运行三组管理端浏览器 E2E 通过（主流程 19 步、补验两项）；工作流 YAML 解析通过 | [CI 工作流](../.github/workflows/ci.yml)、[R1 进展](r1-progress.md)；**GitHub 远端 Actions 未运行，不宣称 CI 已通过** |
+| CI 全栈冒烟 | 扩展后的 `compose-smoke` API 断言在本地 Docker/PostgreSQL 17 栈按同一脚本等价执行通过（未知时间 v2、导出、401、审计四条件筛选与总数）；随后在同一栈按 CI 顺序运行管理端三组（主流程 19 步、补验两项）与用户端 E2E（9 步）通过；工作流 YAML 解析通过 | [CI 工作流](../.github/workflows/ci.yml)、[R1 进展](r1-progress.md)；**GitHub 远端 Actions 未运行，不宣称 CI 已通过** |
 
 说明：当前证据全部使用合成/测试夹具或代码基线；**没有真实汉字、典籍、天文/占星数据记录**。`go test -race` 本机不可用，CI 在 Ubuntu 执行，不能将本机未运行的竞态检查写成本地通过。
 

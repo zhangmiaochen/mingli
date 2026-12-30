@@ -211,7 +211,7 @@ jobs:
           done <<< "${{ steps.meta.outputs.tags }}"
 
   compose-smoke:
-    name: PostgreSQL + containers + admin browser E2E
+    name: PostgreSQL + containers + browser E2E
     runs-on: ubuntu-latest
     needs:
       - backend
@@ -334,6 +334,8 @@ jobs:
         run: |
           rm -f apps/admin/docs/r1-e2e-results.json
           rm -f apps/admin/docs/screenshots/r1-admin-ui-real-*.png
+          rm -f apps/web/docs/r1-e2e-results.json
+          rm -f apps/web/docs/screenshots/r1-*.png
       - name: Admin browser E2E
         env:
           ADMIN_E2E_BASE_URL: http://127.0.0.1:3001
@@ -342,6 +344,11 @@ jobs:
           python apps/admin/e2e/r1_admin_e2e.py
           python apps/admin/e2e/r1_record_form_e2e.py
           python apps/admin/e2e/r1_record_review_e2e.py
+      - name: Web browser E2E
+        env:
+          R1_E2E_WEB: http://127.0.0.1:3000
+          R1_E2E_API: http://127.0.0.1:8080
+        run: python apps/web/e2e/r1_ui_e2e.py
       - name: Upload admin E2E evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -350,6 +357,15 @@ jobs:
           path: |
             apps/admin/docs/r1-e2e-results.json
             apps/admin/docs/screenshots/r1-*.png
+          if-no-files-found: warn
+      - name: Upload web E2E evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-r1-browser-e2e
+          path: |
+            apps/web/docs/r1-e2e-results.json
+            apps/web/docs/screenshots/r1-*.png
           if-no-files-found: warn
       - name: Container logs on failure
         if: failure()
