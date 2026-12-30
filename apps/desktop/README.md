@@ -168,7 +168,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\desktop-window
 | `pnpm --filter @mingli/desktop typecheck` | 通过（exit 0） |
 | `pnpm --filter @mingli/desktop build` | 通过（exit 0；Vite 8.4.6，1797 modules） |
 | `wails3 generate bindings -ts -i -clean=true` | 通过：1 Service / 18 Methods / 0 Enums / 27 Models |
-| `wails3 build`（最终，加入 windowtest 参数接缝后重建） | exit 0；`bin/mingli-desktop.exe` **16,816,640 字节**，SHA-256 `C54FF95A2E27995DD079619A6C3F6287671A85E935543BF91D6DC68B369224CC`，go1.26.12；FileVersion/ProductVersion 0.2.0 |
+| `wails3 build`（最终，桌面历史排序修复后重建） | exit 0；`bin/mingli-desktop.exe` **16,816,640 字节**，SHA-256 `1F0B9B34E999624720281A68042101D8BD60139A772F7032ABC65A575EB8CEBF`，go1.26.12；FileVersion/ProductVersion 0.2.0 |
 | 最终 exe 启动冒烟 | 重建后用 v1 旧库启动：进程 `Responding=True`、窗口标题“综合命理与占星平台”、stderr `[WebView2] Environment created successfully`；exe 打开后 `schema_version=2`、`user_version=2`、8 张 `local_*` 表、R0 旧诊断保留、自动生成 `desktop.key`（45 字节）与 WebView2 目录；验证后已结束进程 |
 | 无头浏览器 E2E（真实 Go 服务，版本化） | **63/63 检查通过**（`scripts/desktop-e2e.ps1`）：本地静态服务器 + Wails `/wails/runtime` 桥接（真实 `PlatformService`、真实 SQLite/加密，非纯 mock），Edge headless 驱动生产 `frontend/dist`；覆盖档案创建/v2 未知时间/历法 C-01/DST 缺口/未知时间/保存与查询/数据包成功与哈希失败/非 http 拒绝/离线验证/级联删除/R0 诊断/980 响应式/预期 422 之外的零 console error、零 pageerror；结果见 `docs/r1-e2e-results.json`（`mode=headless-edge-bridge`） |
 | 真实窗口 WebView2 E2E（`windowtest` 测试构建） | **63/63 检查通过**（`scripts/desktop-window-e2e.ps1`）：Playwright 经回环 CDP 连接实际 Wails 窗口的内嵌 WebView2（`http://wails.localhost/`），使用真实 Wails 运行时、内嵌生产 `dist`、真实 Go 绑定与隔离 SQLite/显式测试密钥；覆盖与无头模式相同的档案/历法/数据包/验证/级联删除/R0/响应式/稳定性检查；结果见 `docs/r1-real-window-e2e-results.json`（`mode=real-window-webview2`），截图见 `docs/screenshots/real-window/` |

@@ -317,7 +317,9 @@ func (s *Store) ListCalendarRecords(ctx context.Context, query CalendarRecordQue
 		builder.WriteString(` AND created_at <= ?`)
 		args = append(args, query.To)
 	}
-	builder.WriteString(` ORDER BY created_at DESC, id DESC`)
+	// Calendar records are insert-only; rowid keeps equal-timestamp records in
+	// newest-insert-first order instead of falling back to a random UUID.
+	builder.WriteString(` ORDER BY created_at DESC, rowid DESC`)
 	if query.LocalDate == "" {
 		builder.WriteString(` LIMIT ?`)
 		args = append(args, query.Limit)

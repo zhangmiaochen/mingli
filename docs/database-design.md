@@ -38,6 +38,8 @@ SQLite 与 PostgreSQL 的差异：时间列 `DATETIME` ↔ `TIMESTAMPTZ`；`skip
 
 校验入口：`go test ./internal/api ./internal/modules/datacenter ./internal/infrastructure/database ./internal/rules`（SQLite 默认执行；PostgreSQL 由 `POSTGRES_TEST_DSN` / `DATACENTER_POSTGRES_TEST_DSN` 开启）。
 
+升级路径由 `TestSchemaUpgradePreservesLegacyReferenceRows` 覆盖：先只应用 0001–0006 并写入旧 schema 下的 `hanzi`、`knowledge` 记录与来源，再通过生产 `database.Migrate` 升级到 0008，验证迁移账本、`hanzi`/`knowledge` schema v3、`fields_json` 仍为合法 JSON 且包含新字段帮助，同时旧记录 payload 与来源数据保持不变。
+
 ## 3. 根库表清单（自动化校验）
 
 下表由 `TestSchemaInventoryMatchesDatabaseDesign` 与真实迁移后的 SQLite 表集合比对；新增/删除表时必须同步迁移与本节：
@@ -340,6 +342,7 @@ PRD 规划九类逻辑实体；R1 采用“统一身份 + 通用资料中心 + �
 
 - 根库：`internal/infrastructure/database/schema_doc_test.go` 的 `TestSchemaInventoryMatchesDatabaseDesign` 在临时 SQLite 上执行全部迁移后比对根库表集合。
 - 桌面：`apps/desktop/schema_doc_test.go` 的 `TestDesktopSchemaInventoryMatchesDatabaseDesign` 用 `OpenStore` 打开临时本地库后比对 `local_%` 表集合。
+- 升级路径：`internal/infrastructure/database/schema_upgrade_test.go` 的 `TestSchemaUpgradePreservesLegacyReferenceRows` 从 0006 起点写入旧记录与来源，再执行生产 `Migrate` 升到 0008，验证旧数据不变、schema v3 与 `fields_json` 帮助字段正确。
 - 迁移与文档同步修改时，需同时更新本节与对应表清单，并运行：
 
 ```bash

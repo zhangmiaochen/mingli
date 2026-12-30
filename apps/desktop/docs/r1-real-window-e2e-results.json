@@ -3,7 +3,7 @@
   "mode": "real-window-webview2",
   "base": "http://wails.localhost",
   "cdp": "http://127.0.0.1:19222",
-  "packageUrl": "http://127.0.0.1:16869/e2e/package.json",
+  "packageUrl": "http://127.0.0.1:54374/e2e/package.json",
   "total": 63,
   "passed": 63,
   "checks": [

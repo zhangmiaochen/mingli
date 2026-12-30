@@ -342,6 +342,21 @@ func TestCalendarRecordQueriesByProfileTimeAndLocalDate(t *testing.T) {
 	if len(unknownProfile) != 0 {
 		t.Errorf("unknown profile filter returned %d records, want 0", len(unknownProfile))
 	}
+
+	// Saving another record in the same clock tick as record D must still put
+	// the newest insertion first; the old id DESC tie-break used a random UUID.
+	clock = base.Add(4 * time.Minute)
+	sameTick, err := store.SaveCalendarRecord(ctx, exactCalendarInput(2022, 1, 1, "10:00", "Asia/Shanghai"), "")
+	if err != nil {
+		t.Fatalf("SaveCalendarRecord(same tick) error = %v", err)
+	}
+	all, err = store.ListCalendarRecords(ctx, CalendarRecordQuery{})
+	if err != nil {
+		t.Fatalf("ListCalendarRecords(same tick) error = %v", err)
+	}
+	if len(all) != 5 || all[0].ID != sameTick.ID || all[1].ID != recordD.ID {
+		t.Errorf("same-tick order = %+v, want newest-inserted first before record D", all)
+	}
 }
 
 func TestCalendarRecordQueryValidation(t *testing.T) {

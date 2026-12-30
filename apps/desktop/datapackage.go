@@ -647,6 +647,9 @@ func (s *Store) ListDataPackageRecords(ctx context.Context, query DataPackageQue
 
 // ListDataPackageHistory returns installation metadata newest first, with the
 // integrity of every stored package re-verified from its original bytes.
+// Packages are insert-only, so rowid breaks equal downloaded_at ties
+// deterministically even when two downloads land in the same Windows clock
+// tick; a random UUID tie-break could otherwise place the older package first.
 func (s *Store) ListDataPackageHistory(ctx context.Context, limit int) ([]DataPackageHistoryItem, error) {
 	if limit <= 0 {
 		limit = DefaultDataPackageHistoryLimit
@@ -658,7 +661,7 @@ func (s *Store) ListDataPackageHistory(ctx context.Context, limit int) ([]DataPa
 		`SELECT id, schema_version, package_version, package_created_at, source_url, downloaded_at,
 		        expected_sha256, original_sha256, raw_content, source_status, source, license,
 		        dataset_count, record_count, is_active
-		 FROM local_data_packages ORDER BY downloaded_at DESC, id DESC LIMIT ?`, limit)
+		FROM local_data_packages ORDER BY downloaded_at DESC, rowid DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, fmt.Errorf("查询本地数据包历史失败: %w", err)
 	}

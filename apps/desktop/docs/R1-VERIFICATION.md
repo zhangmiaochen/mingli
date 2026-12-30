@@ -46,8 +46,8 @@ CI 的 `desktop` Windows 作业运行同一组门禁（`gofmt` 根包检查、`g
 | `migration_test.go` | 5 | 真实 v1 库（R0 表 + 两条诊断）升级 v2 保留数据；8 张表与 2 个不可变触发器；幂等重开；`schema_version` 为 3/999/banana/0/-1/2.1 时拒绝且不改写；`user_version=3` 且无 meta 时拒绝；v2 正常打开 |
 | `crypto_test.go` | 8 | 自动生成 `desktop.key` 与 0600（Unix 断言）；环境变量优先且重启可读；无效/过短/过长环境变量失败关闭；损坏 key 文件失败关闭后修复可恢复；错误密钥失败关闭后恢复原密钥可读；密文篡改失败关闭；跨记录密文替换被 AAD 拒绝；SQLite/WAL/SHM/key 文件扫描不到姓名/备注/地点/日期/时区/干支明文 |
 | `profiles_test.go` | 9 | 档案生命周期、v1→v2→v3 版本历史、v2 未知时间不补全、v1 历史不被后续版本改写；SQL 层 UPDATE 触发器；approximate/range/shichen/unknown 五类不确定度；20 类非法输入零写入；删除级联出生版本与关联历法记录、不影响未关联记录/R0 诊断；不存在/非法 ID；按最近活动排序；JSON 不泄露密文；自动密钥重启可读 |
-| `calendar_records_test.go` | 7 | `ConvertCalendar` 复用根核心（UTC/农历/干支/节气/DST 缺口/重叠）；保存的输入/结果/来源快照完整且只读；UPDATE 触发器；删除触发器后篡改版本列仍被密文快照交叉校验拒绝；非法输入零写入、缺失档案不产生孤儿记录；按档案/创建时间/解析后公历日期（含农历闰月换算）查询与限制；加密落盘扫描；不存在记录与 JSON 形状 |
-| `datapackage_test.go` | 8 | 数据包 17 类非法格式；URL 协议/凭据/主机/长度与 SHA 格式；成功下载→版本/记录数/来源/三段 SHA/历史/原始字节/离线查询；13 类失败（哈希、网络、超时、超限、JSON、schema、HTTP 500/404、URL、SHA）均不改变当前包与历史；v1→v2 版本切换与失败 v3 不影响生效包；冷启动重开哈希复核与 `raw_content`/`expected_sha256` 篡改检测；离线操作零网络调用；空 URL/SHA 无默认值 |
+| `calendar_records_test.go` | 7 | `ConvertCalendar` 复用根核心（UTC/农历/干支/节气/DST 缺口/重叠）；保存的输入/结果/来源快照完整且只读；UPDATE 触发器；删除触发器后篡改版本列仍被密文快照交叉校验拒绝；非法输入零写入、缺失档案不产生孤儿记录；按档案/创建时间/解析后公历日期（含农历闰月换算）查询与限制；同一时间戳新记录按插入顺序排在旧记录之前；加密落盘扫描；不存在记录与 JSON 形状 |
+| `datapackage_test.go` | 8 | 数据包 17 类非法格式；URL 协议/凭据/主机/长度与 SHA 格式；成功下载→版本/记录数/来源/三段 SHA/历史/原始字节/离线查询；13 类失败（哈希、网络、超时、超限、JSON、schema、HTTP 500/404、URL、SHA）均不改变当前包与历史；v1→v2 版本切换与失败 v3 不影响生效包；固定时钟两次下载同时间戳仍按插入顺序最新在前；冷启动重开哈希复核与 `raw_content`/`expected_sha256` 篡改检测；离线操作零网络调用；空 URL/SHA 无默认值 |
 | `verification_test.go` | 3 | 12 个黄金样例（11 历法 + 1 工程样例）全部通过，含 C-01 UTC/农历/干支、立春 `2024-02-04T08:27:07Z`、未知时间不生成 instant、`samplecalc` 向量；运行持久化并按最新在前；运行次数进入 `Status` |
 | `service_r1_test.go` | 5 | `Status` R0/R1 全部 JSON 键与嵌套 `dataPackage` 键；档案/历法服务流程；无效密钥失败关闭且 `ConvertCalendar` 仍可纯离线计算、补有效密钥后恢复；R1 方法在数据库不可用时失败、修复后恢复；冷启动篡改包在 `Status` 中显示 invalid 且拒绝记录 |
 | `store_test.go` + `service_test.go` | 19 | R0 原有测试保留（版本期望更新为 0.2.0 / schema 2 / user_version 2）：schema 创建、幂等、并发写、排序、上限、降级恢复、JSON 契约 |
@@ -64,7 +64,7 @@ Wails v3.2.0 › Generate Bindings
  INFO  Output directory: ...\apps\desktop\frontend\bindings
 ```
 
-最终 `wails3 build` 输出（节选；第 19 轮复跑，产物大小与 SHA-256 与第 12 轮一致）：
+最终 `wails3 build` 输出（节选；桌面历史排序修复后重建，产物大小不变、哈希见下表）：
 
 ```text
 Wails v3.2.0 › Build
@@ -99,8 +99,8 @@ $ pnpm --filter @mingli/desktop build
 | --- | --- |
 | 路径 | `apps/desktop/bin/mingli-desktop.exe` |
 | 大小 | **16,816,640 字节** |
-| 修改时间 | 2026-12-30 19:03:15 |
-| SHA-256 | `C54FF95A2E27995DD079619A6C3F6287671A85E935543BF91D6DC68B369224CC` |
+| 修改时间 | 2026-12-30 19:38:27 |
+| SHA-256 | `1F0B9B34E999624720281A68042101D8BD60139A772F7032ABC65A575EB8CEBF` |
 | Go 工具链 | go1.26.12 |
 | ProductName / CompanyName | 综合命理与占星平台 / 明理平台 |
 | FileVersion / ProductVersion | 0.2.0 / 0.2.0 |
@@ -114,16 +114,16 @@ $ pnpm --filter @mingli/desktop build
 用隔离环境与一个真实 R0 v1 旧库启动最终 exe（不触碰真实用户目录）：
 
 ```powershell
-$env:MINGLI_DESKTOP_DB = "apps/desktop/.tmp/window-e2e/final-smoke-v1/desktop.db"
-$env:MINGLI_DESKTOP_WEBVIEW_DIR = "apps/desktop/.tmp/window-e2e/final-smoke-v1/webview2"
+$env:MINGLI_DESKTOP_DB = "apps/desktop/.tmp/round24-final-smoke/desktop.db"
+$env:MINGLI_DESKTOP_WEBVIEW_DIR = "apps/desktop/.tmp/round24-final-smoke/webview2"
 # 先用 Python sqlite3 构造 R0 v1 库：local_meta.schema_version=1、local_diagnostics 一条、user_version=1
 .\bin\mingli-desktop.exe
 ```
 
-约 12 秒后观察（Observed，2026-12-30 19:04；加入 windowtest 参数接缝并重建 exe 后重跑）：
+约 12 秒后观察（Observed，2026-12-30 19:39；桌面历史排序修复并重建 exe 后重跑）：
 
-- 进程 PID 44680，`Responding=True`，`MainWindowTitle=综合命理与占星平台`。
-- stderr：`2026/12/30 19:04:49 [WebView2] Environment created successfully`。
+- 进程 PID 44728，`Responding=True`，`MainWindowTitle=综合命理与占星平台`。
+- stderr：`2026/12/30 19:39:34 [WebView2] Environment created successfully`。
 - 数据库（只读打开检查）：`local_meta.schema_version="2"`、`PRAGMA user_version=2`；8 张 `local_*` 表齐全；`local_diagnostics` 旧行 `final-exe-r0-1` 保留；`desktop.key` 自动生成（45 字节，base64 32 字节 + 换行）；`webview2` 目录创建。
 - 验证后已 `Stop-Process` 结束进程；无残留 `mingli-desktop` 进程。
 - 环境变量未设置 `MINGLI_DESKTOP_ENCRYPTION_KEY`，因此本冒烟同时验证了自动 `desktop.key` 路径。带显式密钥的路径由 Go 测试与 E2E 覆盖。
@@ -136,7 +136,7 @@ $env:MINGLI_DESKTOP_WEBVIEW_DIR = "apps/desktop/.tmp/window-e2e/final-smoke-v1/w
 - 实现 Wails `/wails/runtime` 的最小 HTTP 传输：按 `methodID` 调用**真实** `PlatformService`（真实 SQLite、真实 AES-256-GCM、真实 cryptox、真实数据包下载/哈希/SQLite 事务），成功返回 200 JSON，Go 错误按 Wails `CallError` 格式返回 422 `{kind:"RuntimeError",message}`；
 - 通过 `/e2e/package.json` 提供合成数据包（内容、SHA 在 Node 侧现算），下载由 Go 真实发起 HTTP 请求到本机桥接。
 
-结果：`RESULT 63/63 checks passed`（2026-12-30 双模式改造后回归：按桌面 CI 作业顺序 `gofmt`/`go vet ./...`/`govulncheck ./...`/`go test -count=1 ./...` 全部通过 → `wails3 build`（新哈希见第 3 节）→ `scripts/desktop-e2e.ps1`；启动脚本清理旧数据库与旧证据后，以隔离的 `MINGLI_DESKTOP_DB`、显式测试密钥 `MINGLI_DESKTOP_ENCRYPTION_KEY` 与默认端口 `18765`（可用 `-Port` 覆盖）启动桥接，运行结束以 `taskkill /T /F` 结束进程树并确认端口释放）。机器可读证据见 [r1-e2e-results.json](r1-e2e-results.json)（`mode=headless-edge-bridge`、`ok=true`、`63` 项检查、`expectedRequestFailures=3`、`unexpectedRequestFailures=0`、`unexpectedConsoleErrors=0`、`pageErrors=0`）；自动 `desktop.key` 路径仍由第 4 节 exe 冒烟覆盖。
+结果：`RESULT 63/63 checks passed`（2026-12-30 桌面历史排序修复并重建后回归：按桌面 CI 作业顺序 `gofmt`/`go vet ./...`/`govulncheck ./...`/`go test -count=1 ./...` 全部通过 → `wails3 build`（新哈希见第 3 节）→ `scripts/desktop-e2e.ps1`；启动脚本清理旧数据库与旧证据后，以隔离的 `MINGLI_DESKTOP_DB`、显式测试密钥 `MINGLI_DESKTOP_ENCRYPTION_KEY` 与默认端口 `18765`（可用 `-Port` 覆盖）启动桥接，运行结束以 `taskkill /T /F` 结束进程树并确认端口释放）。机器可读证据见 [r1-e2e-results.json](r1-e2e-results.json)（`mode=headless-edge-bridge`、`ok=true`、`63` 项检查、`expectedRequestFailures=3`、`unexpectedRequestFailures=0`、`unexpectedConsoleErrors=0`、`pageErrors=0`）；自动 `desktop.key` 路径仍由第 4 节 exe 冒烟覆盖。
 
 | 组 | 覆盖（全部通过） |
 | --- | --- |
@@ -178,7 +178,7 @@ $env:MINGLI_DESKTOP_WEBVIEW_DIR = "apps/desktop/.tmp/window-e2e/final-smoke-v1/w
 - `apps/desktop/e2e/run-e2e.mjs` 在 `MINGLI_DESKTOP_E2E_CDP` 设置时使用 `chromium.connectOverCDP` 连接实际 WebView2 页面（`http://wails.localhost/`），不再启动无头 Edge；不重新导航，避免中断在途 Wails 请求。数据包测试由 Node 脚本在回环临时端口提供合成包（`MINGLI_DESKTOP_E2E_PACKAGE_URL` 由脚本内生成），由真实 Go 代码发起 HTTP 下载。
 - 使用真实 Wails 运行时、内嵌生产 `dist`、真实 Go 绑定与隔离 SQLite/加密；包含与无头模式一致的档案/v2、历法 C-01/DST/未知时间、数据包成功/失败/非 http、离线验证、级联删除、R0 诊断、980 视口仿真与稳定性检查。
 
-结果：`RESULT 63/63 checks passed`。机器可读证据见 [r1-real-window-e2e-results.json](r1-real-window-e2e-results.json)：`mode=real-window-webview2`、`base=http://wails.localhost`、`cdp=http://127.0.0.1:19222`、`total=63`、`passed=63`、`expectedRequestFailures=3`、`unexpectedRequestFailures=0`、`unexpectedConsoleErrors=0`、`pageErrors=0`。启动脚本记录的窗口标题为“综合命理与占星平台”，报告的 SQLite 路径位于隔离 `.tmp` 目录；脚本退出后窗口进程树已结束、19222 无监听。
+结果：`RESULT 63/63 checks passed`（2026-12-30 重建后复跑）。机器可读证据见 [r1-real-window-e2e-results.json](r1-real-window-e2e-results.json)：`mode=real-window-webview2`、`base=http://wails.localhost`、`cdp=http://127.0.0.1:19222`、`total=63`、`passed=63`、`expectedRequestFailures=3`、`unexpectedRequestFailures=0`、`unexpectedConsoleErrors=0`、`pageErrors=0`。启动脚本记录的窗口标题为“综合命理与占星平台”，报告的 SQLite 路径位于隔离 `.tmp` 目录；脚本退出后窗口进程树已结束、19222 无监听。
 
 生产 exe 隔离验证：默认 `wails3 build` 产物在生产窗口测试中设置 `MINGLI_DESKTOP_WINDOW_E2E_PORT=19222` 启动——窗口标题“综合命理与占星平台”正常打开，19222 无监听、CDP 不可达；验证后已结束进程。`go vet -tags windowtest ./...` 通过；`windowtest` 仅用于本地真实窗口验证，不进入 CI 与发布 exe。
 

@@ -413,6 +413,14 @@ func TestDownloadFailureLeavesExistingPackageUntouched(t *testing.T) {
 
 func TestDataPackageVersioningKeepsHistoryAndOnlyServesActive(t *testing.T) {
 	service, _ := newR1TestService(t)
+	store, err := service.ensureStore()
+	if err != nil {
+		t.Fatalf("ensureStore() error = %v", err)
+	}
+	// Two downloads inside the same clock tick must still order newest first;
+	// this used to fall back to a random UUID tie-break and flake.
+	fixed := time.Date(2026, 12, 30, 8, 0, 0, 0, time.UTC)
+	store.now = func() time.Time { return fixed }
 	rawV1 := testPackageBytes(t, "v1")
 	rawV2 := bytes.Replace(testPackageBytes(t, "v2"), []byte("合成资料一"), []byte("合成资料一-v2"), 1)
 	serverV1 := packageServer(t, rawV1)
