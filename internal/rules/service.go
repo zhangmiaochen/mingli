@@ -109,8 +109,10 @@ type Service struct {
 	db *sqlx.DB
 }
 
-// NewService registers the code-owned algorithm baselines idempotently and
-// returns the rule service. Migrations must have been applied first.
+// NewService registers the code-owned algorithm projections idempotently and
+// returns the rule service. Administrative rule baselines are seeded separately
+// by EnsureBaselineRules at API startup. Migrations must have been applied
+// first.
 func NewService(ctx context.Context, db *sqlx.DB) (*Service, error) {
 	service := &Service{db: db}
 	if err := service.EnsureAlgorithms(ctx); err != nil {
@@ -150,6 +152,60 @@ func (s *Service) EnsureAlgorithms(ctx context.Context) error {
 	})
 	if err != nil {
 		return err
+	}
+	return nil
+}
+
+// EnsureBaselineRules registers code-owned published rule rows for rule keys
+// that have no versions yet. Existing rule history for a key is never altered;
+// this keeps fresh deployments immediately coherent with the compiled engine
+// baselines while preserving any custom version already created by operators.
+// Both SQLite and PostgreSQL support ON CONFLICT DO NOTHING, which also makes
+// concurrent API startup safe.
+func (s *Service) EnsureBaselineRules(ctx context.Context) error {
+	for _, def := range BaselineRules() {
+		paramsJSON, err := json.Marshal(def.Params)
+		if err != nil {
+			return fmt.Errorf("encode baseline rule params %s: %w", def.RuleKey, err)
+		}
+		now := Now()
+		err = database.WithTx(ctx, s.db, func(tx *sqlx.Tx) error {
+			id := ids.New()
+			insert := tx.Rebind(`INSERT INTO rule_versions
+				(id, rule_key, name, module, version, algorithm_version, scope, description, params_json,
+				 data_refs_json, affected_fields_json, status, change_note, based_on_id,
+				 created_by, created_by_email, created_at, updated_at,
+				 published_by, published_by_email, published_at)
+				SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, NULL,
+					'system', 'system', ?, ?, 'system', 'system', ?
+				WHERE NOT EXISTS (SELECT 1 FROM rule_versions WHERE rule_key = ?)
+				ON CONFLICT DO NOTHING`)
+			result, err := tx.ExecContext(ctx, insert, id, def.RuleKey, def.Name, def.Module, def.Version,
+				def.AlgorithmVersion, def.Scope, def.Description, string(paramsJSON),
+				encodeStringList(def.DataRefs), encodeStringList(def.AffectedFields), def.ChangeNote,
+				now, now, now, def.RuleKey)
+			if err != nil {
+				return fmt.Errorf("insert baseline rule %s: %w", def.RuleKey, err)
+			}
+			affected, err := result.RowsAffected()
+			if err != nil {
+				return fmt.Errorf("check baseline rule insert %s: %w", def.RuleKey, err)
+			}
+			if affected == 0 {
+				return nil
+			}
+			return audit.Record(ctx, tx, audit.Entry{
+				ActorEmail: "system", Action: "rule.created", CreatedAt: now,
+				ResourceType: "rule_version", ResourceID: id,
+				Details: map[string]any{
+					"ruleKey": def.RuleKey, "module": def.Module, "version": def.Version,
+					"algorithmVersion": def.AlgorithmVersion, "status": StatusPublished, "baseline": true,
+				},
+			})
+		})
+		if err != nil {
+			return err
+		}
 	}
 	return nil
 }

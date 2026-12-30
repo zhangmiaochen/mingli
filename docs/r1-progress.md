@@ -4,7 +4,8 @@
 - 分支：`feature/r1-data-foundation`
 - 第一批提交：`a313cd1`（加密人物档案、历法基础、R1 用户端与 Docker）
 - 第二批：基础资料中心、规则/验证中心、管理后台两页面、桌面 R1 离线工作台
-- 第三批收口（本轮）：出生版本历法结果加密快照、算法/规则版本持久化与影响分析真实计数
+- 第三批收口：出生版本历法结果加密快照、算法/规则版本持久化与影响分析真实计数
+- 第四批收口（本轮）：API 启动时幂等注册代码规则基线，规则中心开箱即可查看当前线上基线与影响分析
 - 结论：**上述可运行范围均已完成并通过本地、PostgreSQL 集成与真实浏览器验证；R1 全阶段与 G1 尚未通过，不标记完成。**
 
 ## 1. 第一批已交付（a313cd1）
@@ -43,6 +44,7 @@
 ### 2.2 规则、算法与验证中心（ADM-05/10/11、ENG-01..05、R1-05/08 基础流程）
 
 - **代码所有的算法版本**：`calendar`（历法基础 0.1.0，依赖 `lunar-go@v1.4.9`）与 `sample`（工程验证样例 0.1.0）；数据库只读投影，后台无修改算法或执行脚本的接口；规则参数只保存 JSON 对象。
+- **系统基线规则**：API 启动时为尚无版本历史的规则键幂等写入 `calendar.baseline@1.0.0`、`sample.formula@1.0.0` 已发布系统基线（参数镜像代码常量，创建/发布人为 `system`，不伪造验证运行，不覆盖已有规则历史）。规则中心新库即可看到当前线上基线与影响分析；基线只读，后续版本仍走提交→验证→审批。
 - **规则版本状态机**：draft → in_review → published / rejected；rejected 可编辑回 draft；published/retired 不可改。规则键、语义版本、模块、算法版本、参数、数据引用、影响字段、变更说明、创建/提交/审核/发布/停用元数据与审计齐全。
 - **发布审批与自动退役**：只有 in_review 可审核；审核人不得是创建人或提交人；发布新版本自动退役同 ruleKey 原 published 版本，历史行保留；同 ruleKey 仅一个 published 由部分唯一索引兜底。
 - **验证门禁**：approve 前必须存在 category=module、algorithmVersion 匹配且**提交之后**的最新通过与验证运行；缺失/失败/过期分别返回 409 `validation_required` 的 `missing`/`failed`/`stale`。后台运行验证需 `rules.manage` + CSRF。
@@ -89,7 +91,8 @@
 | 桌面无头 E2E（Edge headless + 真实 Go 服务桥接） | 63/63 通过；覆盖档案/版本、离线历法、DST、未知时间、数据包成功/失败、离线验证、级联删除、R0 诊断、980 响应式；无预期外错误 |
 | 用户端浏览器 E2E（最终 Docker 构建产物 + 容器 API/PostgreSQL + Chromium） | 通过；在 v2 未知时间下展开 v1 历史，断言保存的结果快照含 `2024-02-10T00:30:00Z` 与规则 `1.0.0`；新增截图 `apps/web/docs/screenshots/r1-profile-version-snapshot.png` |
 | 管理端浏览器 E2E（最终 Docker 构建产物 + 容器 API/PostgreSQL 17 + Chromium） | **13 步全通过**；记录/详情/来源/导入批次回滚/规则草稿/验证门禁/自审 403/第二位管理员发布/影响分析/验证中心；补验记录表单创建/编辑与双管理员审核；无预期外 console error 或 pageerror；脚本 `apps/admin/e2e/r1_admin_e2e.py`，结果 `apps/admin/docs/r1-e2e-results.json`，13 张截图在 `apps/admin/docs/screenshots/r1-*.png` |
-| 管理端 E2E PostgreSQL 证据 | **5 个迁移（0001–0005）**；7 数据集（主 E2E 后 hanzi 2 条，补验“测”后 3 条，其余空）；`明` v3 approved、`地` v3 draft、`测` v4 approved；10 条记录版本；导入批次 2 行（1 有效/1 错误/1 跳过）已回滚；规则 sample 1.0.1 draft、1.0.4 published，补验 calendar 1.0.0 published；验证 sample 3/3、calendar 8/8 通过；审计含 source/data/import/rule/validation 动作 |
+| 管理端 E2E PostgreSQL 证据 | **5 个迁移（0001–0005）**；7 数据集（主 E2E 后 hanzi 2 条，补验“测”后 3 条，其余空）；`明` v3 approved、`地` v3 draft、`测` v4 approved；10 条记录版本；导入批次 2 行（1 有效/1 错误/1 跳过）已回滚；规则：启动种子 `calendar.baseline 1.0.0 published`、`sample.formula 1.0.0` 后被 1.0.4 自动退役，sample 1.0.1 draft、1.0.4 published；验证 sample 3/3（基线种子未伪造验证运行）；审计含 source/data/import/rule/validation 动作 |
+| 规则系统基线与影响分析 | 单元测试：新库幂等种子 2 条系统基线、已有规则键历史不被覆盖、不伪造 validation_runs；Docker/PostgreSQL 实测启动即写入 `calendar.baseline 1.0.0` 与 `sample.formula 1.0.0`，sample 基线在 1.0.4 发布后自动 retired；系统日历基线 impact 对 2 条固化出生版本返回 `versionTracked=true`、`recordCount=2`、`versionReferences=2`、`ruleKeyReferences=2` |
 | 历法快照与影响分析 | `TestProfileCalendarSnapshotPersistedAndImmutable` 通过：新版本加密快照、版本字段齐全、历史返回、哨兵快照读取不重算、版本列篡改 500、旧行兼容；`TestRulesImpactCounts`、规则包测试与 PostgreSQL 集成测试通过；Docker 实测 2 条出生版本均加密固化并在 calendar 规则 impact 中真实计数为 2，旧行兼容不计版本 |
 | Docker Compose 五服务（最终镜像 + PostgreSQL） | 通过：健康启动、Nginx 配置与安全头、Admin 登录/概览、Web 登录/样例、加密档案与历法快照、未知时间 v2、分享与只读访问、Worker 任务；验证后已 `down -v` 清理 |
 | Docker 镜像重建 | API（114MB）、Web（74.4MB）、Admin（74.3MB）均由最终 Dockerfile 成功构建并参与上述验证；Web/Admin 使用 npm 安装 pnpm 12 以规避 Corepack 首次原生二进制下载卡顿 |

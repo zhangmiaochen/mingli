@@ -23,6 +23,57 @@ const (
 	RuleKeySample   = "sample.formula"
 )
 
+// BaselineRule describes a code-owned rule baseline registered at API startup.
+// Baseline rows are published system records and are never editable through the
+// admin API; new governed versions are created as drafts under the same key.
+type BaselineRule struct {
+	RuleKey          string
+	Name             string
+	Module           string
+	Version          string
+	AlgorithmVersion string
+	Scope            string
+	Description      string
+	Params           map[string]any
+	DataRefs         []string
+	AffectedFields   []string
+	ChangeNote       string
+}
+
+// BaselineRules returns the two R1 rule baselines that mirror the compiled
+// calendar/sample engines. R1 engines still compute from code constants; these
+// rows make the current published baseline and its impact analysis visible in
+// the rules center without pretending a new parameter set is consumed.
+func BaselineRules() []BaselineRule {
+	return []BaselineRule{
+		{
+			RuleKey: RuleKeyCalendar, Name: "历法基础基线", Module: ModuleCalendar,
+			Version: calcore.RuleVersion, AlgorithmVersion: calcore.AlgorithmVersion,
+			Scope:       "R1 历法基础",
+			Description: "代码常量 calendar.baseline 的系统基线：公历/农历、闰月、时区/夏令时、节气与干支快照。新版本须经验证与审批。",
+			Params: map[string]any{
+				"ganZhiBasis": calcore.GanZhiBasis, "solarTermZone": "UTC+08:00",
+				"timezoneSource": calcore.TimezoneSource,
+			},
+			DataRefs:       []string{},
+			AffectedFields: append([]string{}, calendarAffectedProfileFields...),
+			ChangeNote:     "代码常量初始化的系统基线；不可编辑，新版本通过规则治理发布",
+		},
+		{
+			RuleKey: RuleKeySample, Name: "工程验证样例基线", Module: ModuleSample,
+			Version: samplecalc.RuleVersion, AlgorithmVersion: samplecalc.AlgorithmVersion,
+			Scope:       "R1 工程验证样例",
+			Description: "代码常量 sample.formula 的系统基线：仅证明输入快照、版本与可复算链路，不是命理业务。新版本须经验证与审批。",
+			Params: map[string]any{
+				"formula": samplecalc.Formula, "coefficient": 3, "offset": 7,
+			},
+			DataRefs:       []string{},
+			AffectedFields: []string{"result", "formula"},
+			ChangeNote:     "代码常量初始化的系统基线；不可编辑，新版本通过规则治理发布",
+		},
+	}
+}
+
 // Rule version states. There is deliberately no "approved" state: approval and
 // publication happen in one review transition.
 const (

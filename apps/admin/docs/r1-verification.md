@@ -49,9 +49,9 @@
 - `reference_records`：`明 v3 approved active`、`地 v3 draft active`、`测 v4 approved active`；`reference_record_versions` 10 行（创建/编辑/提交/审核/导入/回滚均追加，不覆盖）。
 - `reference_import_batches`：`mingli-import.csv` 2 行（1 有效、1 错误）、1 应用、1 跳过、状态 `rolled_back`。
 - `algorithm_versions`：`calendar 0.1.0`、`sample 0.1.0` 均为代码所有的 published 记录。
-- `rule_versions`：`sample.formula 1.0.1 draft`（合成预置草稿）、`sample.formula 1.0.4 published`（root 创建、reviewer2 审核发布）；同栈补验又发布合成 `calendar.baseline 1.0.0`。
-- `validation_runs`：`sample 0.1.0 passed 3/3`；补验 `calendar 0.1.0 passed 8/8`。
-- 补验创建 2 条合成出生版本（v1 精确 08:30、v2 未知时间）：两行均有 `enc:v1:` 加密 `calendar_snapshot_encrypted`、算法 `0.1.0`、规则键 `calendar.baseline`、规则版本 `1.0.0`、数据版本 `builtin:github.com/6tail/lunar-go@v1.4.9`；未知时间 v2 无 instant 且保留警告。已发布日历规则的 impact 返回 `versionTracked=true`、`recordCount=2`、`versionReferences=2`、`ruleKeyReferences=2`。
+- `rule_versions`：启动时系统种子 `calendar.baseline 1.0.0 published`、`sample.formula 1.0.0 published`（`created_by/published_by=system`）；E2E 预置 `sample.formula 1.0.1 draft`；E2E 发布 `sample.formula 1.0.4 published` 并自动将 `sample.formula 1.0.0` 置为 `retired`。基线由 API 启动幂等写入，不覆盖已有规则历史。
+- `validation_runs`：仅 `sample 0.1.0 passed 3/3`（E2E 实际运行）；系统基线种子不伪造验证运行，日历基线未伪造运行记录。
+- 补验创建 2 条合成出生版本（v1 精确 08:30、v2 未知时间）：两行均有 `enc:v1:` 加密 `calendar_snapshot_encrypted`、算法 `0.1.0`、规则键 `calendar.baseline`、规则版本 `1.0.0`、数据版本 `builtin:github.com/6tail/lunar-go@v1.4.9`；未知时间 v2 无 instant 且保留警告。对系统基线 `calendar.baseline 1.0.0` 的 impact 直接返回 `versionTracked=true`、`recordCount=2`、`versionReferences=2`、`ruleKeyReferences=2`。
 - `audit_logs` 可见 `source.created`、`data.record.created/submitted/reviewed/updated`、`data.import.applied/rolled_back`、`rule.created/submitted/reviewed/published`、`validation.run`。
 
 ### 2.3 截图
@@ -88,6 +88,7 @@
 - 导入先预览再应用；`previewDigest` 绑定文件、映射、默认来源、跳过选项与数据集记录版本快照，过期预览需重新生成；有错误行且未选择跳过时整批不导入。
 - 回滚只恢复本批次且未被后续修改的记录；产生冲突时报告并不覆盖后续数据；本批次新建记录回滚为停用并保留历史。
 - 规则发布必须先提交，且提交后有同一模块/算法版本的最新通过与验证运行；审核人不得为创建人或提交人。发布新版本自动退役同 ruleKey 原线上版本，历史版本保留。
+- API 启动时为尚无版本历史的规则键初始化代码系统基线（`calendar.baseline@1.0.0`、`sample.formula@1.0.0`），创建/发布人为 system、不可编辑、不伪造验证运行；后续版本仍必须经过提交、验证与双人审批。
 - 规则参数只是 JSON 数据，后台不能上传代码或脚本；算法版本清单只读。
 - 影响分析不自动重算历史；日历模块按出生版本固化快照的规则键/版本统计，`versionTracked=true`，`recordCount` 仍为全部 `birth_infos`（升级前旧行只计入总数）。
 

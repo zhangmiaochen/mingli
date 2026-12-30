@@ -260,6 +260,8 @@ jobs:
           csrf="$(jq -r '.csrfToken' /tmp/mingli-login.json)"
           test -n "$csrf"
           curl -fsS -b /tmp/mingli-cookies.txt http://127.0.0.1:8080/api/v1/admin/overview | jq -e '.counts.users >= 1 and .runtime.database == "postgres"' >/dev/null
+          curl -fsS -b /tmp/mingli-cookies.txt 'http://127.0.0.1:8080/api/v1/admin/rules?limit=20' > /tmp/mingli-rules.json
+          jq -e '[.items[] | select(.createdBy == "system" and .status == "published")] | length == 2' /tmp/mingli-rules.json >/dev/null
           curl -fsS -b /tmp/mingli-cookies.txt -H "X-CSRF-Token: $csrf" -H 'Content-Type: application/json' \
             -d '{"email":"ci.parent@example.test","password":"VisitorPassw0rd-2026!","displayName":"CI Parent","roleCodes":["user"]}' \
             http://127.0.0.1:8080/api/v1/admin/users > /tmp/mingli-created-user.json

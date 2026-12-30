@@ -75,6 +75,74 @@ func TestEnsureAlgorithmsIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestEnsureBaselineRulesSeedsPublishedBaselinesIdempotently(t *testing.T) {
+	service, db := newTestService(t)
+	ctx := testContext()
+	for i := 0; i < 3; i++ {
+		if err := service.EnsureBaselineRules(ctx); err != nil {
+			t.Fatalf("ensure baseline rules #%d: %v", i+1, err)
+		}
+	}
+	items, total, err := service.ListRules(ctx, ListFilter{Limit: 50})
+	if err != nil || total != 2 || len(items) != 2 {
+		t.Fatalf("baseline rules: total=%d items=%+v err=%v", total, items, err)
+	}
+	byKey := map[string]RuleVersion{}
+	for _, item := range items {
+		byKey[item.RuleKey] = item
+		if item.Status != StatusPublished || item.CreatedBy != "system" || item.CreatedByEmail != "system" ||
+			item.PublishedAt == nil || item.PublishedBy == nil || *item.PublishedBy != "system" ||
+			item.SubmittedAt != nil || item.ReviewedAt != nil {
+			t.Fatalf("baseline rule is not a system publication: %+v", item)
+		}
+	}
+	calendar, ok := byKey[RuleKeyCalendar]
+	if !ok || calendar.Version != calcore.RuleVersion || calendar.AlgorithmVersion != calcore.AlgorithmVersion ||
+		calendar.Params["ganZhiBasis"] != calcore.GanZhiBasis || len(calendar.AffectedFields) == 0 {
+		t.Fatalf("calendar baseline wrong: %+v", calendar)
+	}
+	sample, ok := byKey[RuleKeySample]
+	if !ok || sample.Version != samplecalc.RuleVersion || sample.AlgorithmVersion != samplecalc.AlgorithmVersion ||
+		sample.Params["formula"] != samplecalc.Formula {
+		t.Fatalf("sample baseline wrong: %+v", sample)
+	}
+	var rows, baselineAudits int
+	if err := db.GetContext(ctx, &rows, `SELECT COUNT(*) FROM rule_versions`); err != nil || rows != 2 {
+		t.Fatalf("rule_versions rows=%d err=%v, want 2", rows, err)
+	}
+	if err := db.GetContext(ctx, &baselineAudits, `SELECT COUNT(*) FROM audit_logs
+		WHERE action = 'rule.created' AND details_json LIKE '%"baseline":true%'`); err != nil || baselineAudits != 2 {
+		t.Fatalf("baseline audit rows=%d err=%v, want 2", baselineAudits, err)
+	}
+	// A fresh deployment has no validation runs yet; the seeded baseline is a
+	// code-constant projection and does not pretend to be a reviewed release.
+	if _, runTotal, err := service.ListValidationRuns(ctx, "", 50, 0); err != nil || runTotal != 0 {
+		t.Fatalf("baseline seeding must not fabricate validation runs: total=%d err=%v", runTotal, err)
+	}
+}
+
+func TestEnsureBaselineRulesPreservesExistingRuleKeyHistory(t *testing.T) {
+	service, _ := newTestService(t)
+	ctx := testContext()
+	root := Actor{UserID: "user-root", Email: "root@example.test"}
+	custom, err := service.CreateRule(ctx, root, sampleDraft("1.0.1", `{"coefficient":4,"offset":7}`))
+	if err != nil {
+		t.Fatalf("create custom sample rule: %v", err)
+	}
+	if err := service.EnsureBaselineRules(ctx); err != nil {
+		t.Fatalf("ensure baseline rules with existing history: %v", err)
+	}
+	sampleItems, sampleTotal, err := service.ListRules(ctx, ListFilter{Module: ModuleSample, Limit: 50})
+	if err != nil || sampleTotal != 1 || len(sampleItems) != 1 || sampleItems[0].ID != custom.ID {
+		t.Fatalf("existing sample rule history was overwritten: total=%d items=%+v err=%v", sampleTotal, sampleItems, err)
+	}
+	calendarItems, calendarTotal, err := service.ListRules(ctx, ListFilter{Module: ModuleCalendar, Limit: 50})
+	if err != nil || calendarTotal != 1 || len(calendarItems) != 1 ||
+		calendarItems[0].RuleKey != RuleKeyCalendar || calendarItems[0].Version != calcore.RuleVersion {
+		t.Fatalf("calendar baseline missing beside existing sample history: total=%d items=%+v err=%v", calendarTotal, calendarItems, err)
+	}
+}
+
 func sampleDraft(version string, params string) RuleDraftInput {
 	return RuleDraftInput{
 		RuleKey: RuleKeySample, Name: "工程验证样例规则", Module: ModuleSample, Version: version,

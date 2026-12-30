@@ -86,6 +86,9 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("initialize rule center: %w", err)
 	}
+	if err := ruleService.EnsureBaselineRules(rootCtx); err != nil {
+		return fmt.Errorf("seed baseline rules: %w", err)
+	}
 	adminService := admin.NewService(db, admin.RuntimeInfo{
 		AppVersion: buildinfo.Version, Commit: buildinfo.Commit,
 		AlgorithmVersion: core.AlgorithmVersion, RuleVersion: core.RuleVersion,
