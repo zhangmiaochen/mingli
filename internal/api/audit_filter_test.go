@@ -1,7 +1,10 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/csv"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -238,5 +241,129 @@ func TestAuditLogDateRangeFilters(t *testing.T) {
 	empty := fetchAuditPage(t, env, admin, rangeURL("2026-02-01T00:00:00Z", "2026-02-02T00:00:00Z"))
 	if empty.Total != 0 || len(empty.Items) != 0 {
 		t.Fatalf("empty date range should return no rows: %+v", empty)
+	}
+}
+
+func TestAuditLogCSVExportFiltersAuditAndLimits(t *testing.T) {
+	env := newTestEnv(t)
+	admin, _ := env.adminLogin()
+	anon := newClient(t)
+	ctx := context.Background()
+	if err := audit.Record(ctx, env.db, audit.Entry{
+		ActorEmail: "=evil@example.test", Action: "test.audit.export", ResourceType: "audit_export_test",
+		ResourceID: "-danger", Result: "success", RequestID: "req-export-1", IP: "203.0.113.77",
+		Details:   map[string]any{"note": "=1+1", "text": "含逗号,和\"引号\""},
+		CreatedAt: time.Date(2020, 1, 1, 9, 0, 0, 0, time.UTC),
+	}); err != nil {
+		t.Fatalf("record exportable audit row: %v", err)
+	}
+	if err := audit.Record(ctx, env.db, audit.Entry{
+		Action: "test.audit.other", ResourceType: "audit_export_other", Result: "success",
+		ResourceID: "other", CreatedAt: time.Date(2020, 1, 1, 9, 1, 0, 0, time.UTC),
+	}); err != nil {
+		t.Fatalf("record other audit row: %v", err)
+	}
+
+	status, body := env.do(anon, http.MethodGet, "/api/v1/admin/audit-logs/export", nil, "", nil)
+	expectError(t, status, body, http.StatusUnauthorized, "unauthenticated")
+
+	exportedAudits := func() int {
+		t.Helper()
+		var count int
+		if err := env.db.Get(&count, `SELECT COUNT(*) FROM audit_logs WHERE action = ?`, "audit.exported"); err != nil {
+			t.Fatalf("count exported audits: %v", err)
+		}
+		return count
+	}
+
+	// Same filters as the list endpoint; the CSV has one header plus one row.
+	status, csvBody, headers := env.getRaw(admin, "/api/v1/admin/audit-logs/export?action=test.audit.export&resourceType=audit_export_test")
+	mustStatus(t, status, csvBody, http.StatusOK)
+	if !strings.Contains(headers.Get("Content-Type"), "text/csv") ||
+		!strings.Contains(headers.Get("Content-Disposition"), `attachment; filename="mingli-audit-logs-`) ||
+		!strings.HasSuffix(strings.TrimSpace(headers.Get("Content-Disposition")), `.csv"`) {
+		t.Fatalf("unexpected audit export headers: %v", headers)
+	}
+	records, err := csv.NewReader(bytes.NewReader(csvBody)).ReadAll()
+	if err != nil {
+		t.Fatalf("parse exported audit CSV: %v", err)
+	}
+	wantHeader := "id,created_at,action,actor_user_id,actor_email,resource_type,resource_id,result,request_id,ip,details_json"
+	if len(records) != 2 || strings.Join(records[0], ",") != wantHeader {
+		t.Fatalf("unexpected audit CSV shape: rows=%d header=%v", len(records), records[0])
+	}
+	row := records[1]
+	if len(row) != 11 || row[1] != "2020-01-01T09:00:00Z" || row[2] != "test.audit.export" ||
+		row[4] != "'=evil@example.test" || row[5] != "audit_export_test" || row[6] != "'-danger" ||
+		row[7] != "success" || row[8] != "req-export-1" || row[9] != "203.0.113.77" {
+		t.Fatalf("unexpected audit CSV row: %v", row)
+	}
+	if !strings.Contains(row[10], `"note":"=1+1"`) || !strings.Contains(row[10], "含逗号") || !strings.Contains(row[10], "引号") {
+		t.Fatalf("details_json must round-trip quoted/comma content: %q", row[10])
+	}
+	if exportedAudits() != 1 {
+		t.Fatalf("export must write one audit.exported row, got %d", exportedAudits())
+	}
+	var detailsJSON string
+	if err := env.db.Get(&detailsJSON, `SELECT details_json FROM audit_logs WHERE action = ?`, "audit.exported"); err != nil {
+		t.Fatalf("load audit.exported details: %v", err)
+	}
+	for _, want := range []string{`"rows":1`, `"action":"test.audit.export"`, `"resourceType":"audit_export_test"`, `"actor":""`} {
+		if !strings.Contains(detailsJSON, want) {
+			t.Fatalf("audit.exported details missing %s: %s", want, detailsJSON)
+		}
+	}
+
+	// Date filters apply to the export; newest first.
+	status, dateBody, _ := env.getRaw(admin, "/api/v1/admin/audit-logs/export?from=2020-01-01T08:00:00Z&to=2020-01-01T09:02:00Z")
+	mustStatus(t, status, dateBody, http.StatusOK)
+	dateRecords, err := csv.NewReader(bytes.NewReader(dateBody)).ReadAll()
+	if err != nil {
+		t.Fatalf("parse date-filtered export: %v", err)
+	}
+	if len(dateRecords) != 3 || dateRecords[1][2] != "test.audit.other" || dateRecords[2][2] != "test.audit.export" {
+		t.Fatalf("date-filtered export wrong: %v", dateRecords)
+	}
+	if exportedAudits() != 2 {
+		t.Fatalf("second export must write another audit.exported row, got %d", exportedAudits())
+	}
+
+	// Empty results, invalid filters and oversized results are refused without an
+	// export audit entry.
+	status, body = env.do(admin, http.MethodGet, "/api/v1/admin/audit-logs/export?action=no.such.action", nil, "", nil)
+	expectError(t, status, body, http.StatusUnprocessableEntity, "empty_export")
+	status, body = env.do(admin, http.MethodGet, "/api/v1/admin/audit-logs/export?action=bad%20action", nil, "", nil)
+	expectError(t, status, body, http.StatusUnprocessableEntity, "validation_failed")
+	if exportedAudits() != 2 {
+		t.Fatalf("refused exports must not be audited as exported, got %d", exportedAudits())
+	}
+
+	tx, err := env.db.Beginx()
+	if err != nil {
+		t.Fatalf("begin bulk audit tx: %v", err)
+	}
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i := 0; i < 5001; i++ {
+		if err := audit.Record(ctx, tx, audit.Entry{
+			Action: "bulk.audit.row", ResourceType: "audit_export_bulk", ResourceID: fmt.Sprintf("bulk-%d", i),
+			Details: map[string]any{"i": i}, CreatedAt: base.Add(time.Duration(i) * time.Second),
+		}); err != nil {
+			t.Fatalf("record bulk audit %d: %v", i, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit bulk audit tx: %v", err)
+	}
+	status, body = env.do(admin, http.MethodGet, "/api/v1/admin/audit-logs/export?action=bulk.audit.row", nil, "", nil)
+	expectError(t, status, body, http.StatusUnprocessableEntity, "export_too_large")
+	_, _, details := errorDetails[struct {
+		Total   int `json:"total"`
+		MaxRows int `json:"maxRows"`
+	}](t, body)
+	if details.Total != 5001 || details.MaxRows != 5000 {
+		t.Fatalf("export_too_large details wrong: %+v", details)
+	}
+	if exportedAudits() != 2 {
+		t.Fatalf("oversized export must not be audited as exported, got %d", exportedAudits())
 	}
 }

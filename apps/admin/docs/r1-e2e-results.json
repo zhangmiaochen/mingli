@@ -84,7 +84,7 @@
     },
     {
       "step": "self-review rejected by backend and surfaced",
-      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：5b06053b6336d5a50f339449"
+      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：82d366f1f54fca5f3a37d4a9"
     },
     {
       "step": "second admin approved through UI",
@@ -129,6 +129,10 @@
     {
       "step": "audit filter bar responsive at 390px",
       "detail": "scrollWidth - innerWidth = 0px"
+    },
+    {
+      "step": "audit CSV export",
+      "detail": "mingli-audit-logs-20261230T131721Z.csv: 47 data rows match the displayed unfiltered total; 11-column header"
     }
   ],
   "consoleErrors": [

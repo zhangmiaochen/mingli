@@ -108,6 +108,7 @@ func NewHandler(deps Dependencies) http.Handler {
 			r.With(h.requirePermission(identity.PermUsersManage), h.requireCSRF).Post("/admin/users", h.adminCreateUser)
 			r.With(h.requirePermission(identity.PermUsersManage), h.requireCSRF).Put("/admin/users/{id}/roles", h.adminUpdateUserRoles)
 			r.With(h.requirePermission(identity.PermAuditRead)).Get("/admin/audit-logs", h.adminListAudit)
+			r.With(h.requirePermission(identity.PermAuditRead)).Get("/admin/audit-logs/export", h.adminExportAudit)
 			r.With(h.requirePermission(identity.PermTasksRead)).Get("/admin/tasks", h.adminListTasks)
 			r.With(h.requirePermission(identity.PermSystemManage), h.requireCSRF).Post("/admin/tasks", h.adminEnqueueEchoTask)
 

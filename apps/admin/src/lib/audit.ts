@@ -1,4 +1,5 @@
 import type { Tone } from './ui'
+import type { AuditLogFilters } from '../api/admin'
 
 export interface BadgeMeta {
   label: string
@@ -40,6 +41,7 @@ const ACTION_LABELS: Record<string, string> = {
   'user.data_exported': '导出本人数据',
   'system.task_enqueued': '提交后台任务',
   'sample_calculation.created': '创建工程记录',
+  'audit.exported': '导出审计日志',
 }
 
 const RESULT_META: Record<string, BadgeMeta> = {
@@ -62,6 +64,7 @@ const RESOURCE_LABELS: Record<string, string> = {
   data_source: '数据来源',
   rule_version: '规则版本',
   validation_run: '验证运行',
+  audit_log: '审计日志',
 }
 
 export function hasAuditActionLabel(action: string): boolean {
@@ -118,6 +121,22 @@ export function auditDateRangeToIso(fromDate: string, toDate: string): { from?: 
     range.to = toExclusive.toISOString()
   }
   return range
+}
+
+/**
+ * Same-origin GET URL for exporting the audit rows matching the applied
+ * filters as CSV. Only non-empty filters are serialized; the backend applies
+ * the same validation and row cap as the list/export endpoints.
+ */
+export function buildAuditExportUrl(filters: AuditLogFilters): string {
+  const params = new URLSearchParams()
+  const keys: (keyof AuditLogFilters)[] = ['action', 'resourceType', 'result', 'actor', 'from', 'to']
+  for (const key of keys) {
+    const value = filters[key]
+    if (value !== undefined && value !== '') params.set(key, value)
+  }
+  const query = params.toString()
+  return `/api/v1/admin/audit-logs/export${query === '' ? '' : `?${query}`}`
 }
 
 /**

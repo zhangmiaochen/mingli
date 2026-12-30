@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronUp,
   CircleAlert,
+  Download,
   RefreshCw,
   ScrollText,
   Search,
@@ -26,13 +27,16 @@ import {
   auditFilterError,
   auditResourceLabel,
   auditResultMeta,
+  buildAuditExportUrl,
   hasAuditActionLabel,
   stringifyAuditDetails,
   type BadgeMeta,
 } from '../lib/audit'
 import { formatClock, formatDateTime, formatNumber, shortId } from '../lib/format'
+import { triggerBrowserDownload } from '../lib/download'
 import { hasPermission } from '../lib/permissions'
 import { authState } from '../stores/auth'
+import { pushToast } from '../stores/toast'
 
 const PAGE_SIZE = AUDIT_PAGE_SIZE
 
@@ -223,6 +227,16 @@ function resetFilters(): void {
   void load('filter', 0)
 }
 
+function exportAuditLogs(): void {
+  if (!canRead.value || loading.value || refreshing.value || total.value === 0) return
+  triggerBrowserDownload(buildAuditExportUrl(appliedFilters.value))
+  pushToast({
+    tone: 'info',
+    title: '开始导出审计日志',
+    message: '按当前已应用的筛选条件导出 CSV（最多 5000 条）；超出上限或结果为空时后端会拒绝，导出动作本身会写入一条 audit.exported 审计。',
+  })
+}
+
 function toggleDetails(id: string): void {
   const index = expandedIds.value.indexOf(id)
   if (index >= 0) expandedIds.value.splice(index, 1)
@@ -252,6 +266,16 @@ onMounted(() => {
         <button
           type="button"
           class="btn btn--secondary"
+          :disabled="loading || refreshing || total === 0 || !canRead"
+          data-testid="audit-export"
+          @click="exportAuditLogs"
+        >
+          <Download :size="16" aria-hidden="true" />
+          导出筛选结果（CSV）
+        </button>
+        <button
+          type="button"
+          class="btn btn--secondary"
           :disabled="loading || refreshing || !canRead"
           data-testid="audit-refresh"
           @click="refreshAll"
@@ -265,7 +289,7 @@ onMounted(() => {
     <div class="hint-bar">
       <ShieldCheck :size="15" aria-hidden="true" />
       <p>
-        审计记录由服务端在关键操作发生时写入，页面仅提供只读查询。动作代码与操作者按包含匹配，资源类型与结果为精确匹配；日期按本机时区的自然日筛选并包含起止日期。每页最多 <code>50</code> 条，筛选后总数随条件更新。
+        审计记录由服务端在关键操作发生时写入，页面仅提供只读查询。动作代码与操作者按包含匹配，资源类型与结果为精确匹配；日期按本机时区的自然日筛选并包含起止日期。每页最多 <code>50</code> 条，筛选后总数随条件更新。“导出筛选结果（CSV）”使用已应用的筛选条件，最多导出 <code>5000</code> 条（超出时后端拒绝，不会静默截断）；导出动作本身写入 <code>audit.exported</code> 审计。
       </p>
     </div>
 

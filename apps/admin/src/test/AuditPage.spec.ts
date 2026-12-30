@@ -10,10 +10,16 @@ vi.mock('../api/admin', () => ({
   },
 }))
 
+vi.mock('../lib/download', () => ({
+  triggerBrowserDownload: vi.fn(),
+}))
+
 import { adminApi } from '../api/admin'
 import { ApiError } from '../api/client'
+import { triggerBrowserDownload } from '../lib/download'
 import AuditPage from '../pages/AuditPage.vue'
 import { authState } from '../stores/auth'
+import { toasts } from '../stores/toast'
 
 const auditRead = adminPermissions.auditRead
 
@@ -63,6 +69,8 @@ function pageOf(items: AuditLog[], total = items.length): { items: AuditLog[]; t
 beforeEach(() => {
   signIn([auditRead])
   vi.mocked(adminApi.auditLogs).mockReset()
+  vi.mocked(triggerBrowserDownload).mockReset()
+  toasts.splice(0)
 })
 
 describe('AuditPage filters', () => {
@@ -205,5 +213,30 @@ describe('AuditPage filters', () => {
     await flushPromises()
     expect(adminApi.auditLogs).toHaveBeenLastCalledWith({ limit: 50, offset: 0 })
     expect(wrapper.find('[data-audit-action="data.record.reviewed"]').exists()).toBe(true)
+  })
+
+  it('exports the applied filters and disables export when no rows match', async () => {
+    vi.mocked(adminApi.auditLogs).mockResolvedValue(pageOf([makeLog()]))
+    const wrapper = mount(AuditPage)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="audit-filter-action"]').setValue('rule.')
+    await wrapper.get('[data-testid="audit-filter-actor"]').setValue('reviewer2@example.test')
+    await wrapper.get('[data-testid="audit-filter-form"]').trigger('submit')
+    await flushPromises()
+    await wrapper.get('[data-testid="audit-export"]').trigger('click')
+
+    expect(triggerBrowserDownload).toHaveBeenCalledWith(
+      '/api/v1/admin/audit-logs/export?action=rule.&actor=reviewer2%40example.test',
+    )
+    expect(toasts.some((toast) => toast.title === '开始导出审计日志')).toBe(true)
+
+    vi.mocked(adminApi.auditLogs).mockResolvedValueOnce(pageOf([]))
+    await wrapper.get('[data-testid="audit-reset-filters"]').trigger('click')
+    await flushPromises()
+    const exportButton = wrapper.get('[data-testid="audit-export"]')
+    expect(exportButton.attributes('disabled')).toBeDefined()
+    await exportButton.trigger('click')
+    expect(triggerBrowserDownload).toHaveBeenCalledTimes(1)
   })
 })

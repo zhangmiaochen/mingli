@@ -1078,6 +1078,39 @@ def main():
         shot(page, "admin-ui-real-15-audit-filters-mobile.png")
         note("audit filter bar responsive at 390px", f"scrollWidth - innerWidth = {overflow}px")
 
+        # Export the unfiltered audit CSV after all filtered-view assertions so the
+        # export's own audit.exported row cannot shift earlier list contents.
+        page.set_viewport_size({"width": 1440, "height": 1000})
+        page.wait_for_timeout(200)
+        total_text = page.locator('[data-testid="audit-total"]').inner_text()
+        total_match = re.search(r"共\s*([0-9,]+)\s*条", total_text)
+        assert total_match is not None, total_text
+        displayed_total = int(total_match.group(1).replace(",", ""))
+        audit_dir = tempfile.mkdtemp(prefix="mingli-admin-e2e-audit-")
+        try:
+            with page.expect_download(timeout=20000) as audit_download:
+                page.click('[data-testid="audit-export"]')
+            audit_name = audit_download.value.suggested_filename
+            audit_path = os.path.join(audit_dir, audit_name)
+            audit_download.value.save_as(audit_path)
+            assert re.fullmatch(r"mingli-audit-logs-\d{8}T\d{6}Z\.csv", audit_name), audit_name
+            with open(audit_path, encoding="utf-8", newline="") as handle:
+                audit_rows = list(csv.reader(handle))
+            assert audit_rows[0] == [
+                "id", "created_at", "action", "actor_user_id", "actor_email",
+                "resource_type", "resource_id", "result", "request_id", "ip", "details_json",
+            ], audit_rows[0]
+            assert len(audit_rows) - 1 == displayed_total, (len(audit_rows), displayed_total)
+            exported_actions = {row[2] for row in audit_rows[1:]}
+            assert "data.record.reviewed" in exported_actions and "rule.published" in exported_actions
+            expect(page.locator(".toast")).to_have_count(0, timeout=12000)
+            note(
+                "audit CSV export",
+                f"{audit_name}: {displayed_total} data rows match the displayed unfiltered total; 11-column header",
+            )
+        finally:
+            shutil.rmtree(audit_dir, ignore_errors=True)
+
         browser.close()
 
     # The unfilled-template preview intentionally triggers exactly one 422. Keep

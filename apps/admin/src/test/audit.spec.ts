@@ -7,6 +7,7 @@ import {
   auditFilterError,
   auditResourceLabel,
   auditResultMeta,
+  buildAuditExportUrl,
   hasAuditActionLabel,
   stringifyAuditDetails,
 } from '../lib/audit'
@@ -33,6 +34,7 @@ describe('audit action mapping', () => {
     ['user.data_exported', '导出本人数据'],
     ['system.task_enqueued', '提交后台任务'],
     ['sample_calculation.created', '创建工程记录'],
+    ['audit.exported', '导出审计日志'],
   ])('maps %s to %s', (action, label) => {
     expect(auditActionLabel(action)).toBe(label)
     expect(hasAuditActionLabel(action)).toBe(true)
@@ -71,11 +73,33 @@ describe('audit resource mapping', () => {
     expect(auditResourceLabel('data_source')).toBe('数据来源')
     expect(auditResourceLabel('rule_version')).toBe('规则版本')
     expect(auditResourceLabel('validation_run')).toBe('验证运行')
+    expect(auditResourceLabel('audit_log')).toBe('审计日志')
   })
 
   it('falls back to raw types and a neutral label for empty values', () => {
     expect(auditResourceLabel('custom_resource')).toBe('custom_resource')
     expect(auditResourceLabel('')).toBe('未分类')
+  })
+})
+
+describe('audit export URL', () => {
+  it('serializes only applied non-empty filters with their API names', () => {
+    expect(buildAuditExportUrl({})).toBe('/api/v1/admin/audit-logs/export')
+    expect(
+      buildAuditExportUrl({
+        action: 'rule.',
+        resourceType: 'rule_version',
+        result: 'success',
+        actor: 'reviewer2@example.test',
+        from: '2026-12-29T16:00:00.000Z',
+        to: '2026-12-30T16:00:00.000Z',
+      }),
+    ).toBe(
+      '/api/v1/admin/audit-logs/export?action=rule.&resourceType=rule_version&result=success&actor=reviewer2%40example.test&from=2026-12-29T16%3A00%3A00.000Z&to=2026-12-30T16%3A00%3A00.000Z',
+    )
+    expect(buildAuditExportUrl({ action: 'rule.', actor: '', resourceType: undefined })).toBe(
+      '/api/v1/admin/audit-logs/export?action=rule.',
+    )
   })
 })
 
