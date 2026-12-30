@@ -49,3 +49,29 @@ func TestBootstrapCredentialsMustBePaired(t *testing.T) {
 		t.Fatalf("expected paired bootstrap validation error, got %v", err)
 	}
 }
+
+func TestLoginThrottleDefaultsAndValidation(t *testing.T) {
+	t.Setenv("APP_ENV", "development")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("load defaults: %v", err)
+	}
+	if cfg.LoginMaxFailures != 10 || cfg.LoginMaxIPFailures != 50 || cfg.LoginFailureWindow != 15*time.Minute {
+		t.Fatalf("unexpected login throttle defaults: %+v", cfg)
+	}
+
+	t.Setenv("LOGIN_MAX_FAILURES", "0")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "LOGIN_MAX_FAILURES") {
+		t.Fatalf("expected LOGIN_MAX_FAILURES validation error, got %v", err)
+	}
+	t.Setenv("LOGIN_MAX_FAILURES", "10")
+	t.Setenv("LOGIN_MAX_IP_FAILURES", "5")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "LOGIN_MAX_IP_FAILURES") {
+		t.Fatalf("expected LOGIN_MAX_IP_FAILURES validation error, got %v", err)
+	}
+	t.Setenv("LOGIN_MAX_IP_FAILURES", "50")
+	t.Setenv("LOGIN_FAILURE_WINDOW", "30s")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "LOGIN_FAILURE_WINDOW") {
+		t.Fatalf("expected LOGIN_FAILURE_WINDOW validation error, got %v", err)
+	}
+}

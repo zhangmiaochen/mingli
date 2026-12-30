@@ -23,6 +23,12 @@ type Config struct {
 	BcryptCost   int
 	MaxBodyBytes int64
 
+	// Login throttling: failed attempts allowed per (kind, email, IP) and per
+	// IP within LoginFailureWindow. Counters are per API process (R1 single API).
+	LoginMaxFailures   int
+	LoginMaxIPFailures int
+	LoginFailureWindow time.Duration
+
 	BootstrapAdminEmail    string
 	BootstrapAdminPassword string
 	BootstrapAdminName     string
@@ -58,6 +64,15 @@ func Load() (Config, error) {
 	if cfg.MaxBodyBytes, err = envInt64("MAX_BODY_BYTES", 1<<20); err != nil {
 		return Config{}, err
 	}
+	if cfg.LoginMaxFailures, err = envInt("LOGIN_MAX_FAILURES", 10); err != nil {
+		return Config{}, err
+	}
+	if cfg.LoginMaxIPFailures, err = envInt("LOGIN_MAX_IP_FAILURES", 50); err != nil {
+		return Config{}, err
+	}
+	if cfg.LoginFailureWindow, err = envDuration("LOGIN_FAILURE_WINDOW", 15*time.Minute); err != nil {
+		return Config{}, err
+	}
 	if cfg.WorkerPoll, err = envDuration("WORKER_POLL_INTERVAL", time.Second); err != nil {
 		return Config{}, err
 	}
@@ -90,6 +105,15 @@ func (c Config) Validate() error {
 	}
 	if c.MaxBodyBytes < 1024 || c.MaxBodyBytes > 16<<20 {
 		return fmt.Errorf("MAX_BODY_BYTES must be between 1 KiB and 16 MiB")
+	}
+	if c.LoginMaxFailures < 1 || c.LoginMaxFailures > 1000 {
+		return fmt.Errorf("LOGIN_MAX_FAILURES must be between 1 and 1000")
+	}
+	if c.LoginMaxIPFailures < c.LoginMaxFailures || c.LoginMaxIPFailures > 10000 {
+		return fmt.Errorf("LOGIN_MAX_IP_FAILURES must be at least LOGIN_MAX_FAILURES and at most 10000")
+	}
+	if c.LoginFailureWindow < time.Minute || c.LoginFailureWindow > 24*time.Hour {
+		return fmt.Errorf("LOGIN_FAILURE_WINDOW must be between 1m and 24h")
 	}
 	if c.WorkerPoll < 20*time.Millisecond || c.WorkerPoll > time.Minute {
 		return fmt.Errorf("WORKER_POLL_INTERVAL must be between 20ms and 1m")

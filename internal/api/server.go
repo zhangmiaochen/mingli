@@ -41,6 +41,9 @@ type handler struct {
 	rules    *rules.Service
 	admin    *admin.Service
 	logger   *slog.Logger
+
+	// Per-process failed-login throttle (account+IP and IP buckets).
+	loginThrottle *loginLimiter
 }
 
 func NewHandler(deps Dependencies) http.Handler {
@@ -54,6 +57,8 @@ func NewHandler(deps Dependencies) http.Handler {
 		rules:    deps.Rules,
 		admin:    deps.Admin,
 		logger:   deps.Logger,
+
+		loginThrottle: newLoginLimiter(deps.Config.LoginMaxFailures, deps.Config.LoginMaxIPFailures, deps.Config.LoginFailureWindow),
 	}
 	r := chi.NewRouter()
 	r.Use(httpx.RequestID, httpx.RequestLogger(h.logger), httpx.Recoverer(h.logger), httpx.SecurityHeaders)

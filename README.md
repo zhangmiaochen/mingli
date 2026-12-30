@@ -57,6 +57,8 @@ go run ./cmd/api
 
 `BOOTSTRAP_ADMIN_EMAIL` 与 `BOOTSTRAP_ADMIN_PASSWORD` 必须成对设置；只有邮箱不存在时才会创建第一个超级管理员，重复启动不会静默提升已有账号或覆盖密码。密码至少 12 个字符，需同时包含字母和数字，且不能包含邮箱 `@` 前账号部分（满 4 个字符时）。仓库不提供可用的默认口令。
 
+**登录失败限流**：同一登录入口（用户端/管理端）、同一归一化邮箱与来源 IP 在窗口内累计 10 次被拒绝的登录尝试（凭据错误、账号停用或无管理角色）后，后续尝试（包括正确口令）返回 `429 too_many_attempts`、`Retry-After` 响应头与 `retryAfterSeconds` 明细；同一 IP 跨账号累计 50 次失败同样限流。成功登录会清除该“入口+账号+IP”计数，IP 桶不被成功登录清除。窗口默认 15 分钟，可用 `LOGIN_MAX_FAILURES`、`LOGIN_MAX_IP_FAILURES`、`LOGIN_FAILURE_WINDOW` 调整（见 `.env.example`）。计数位于 API 进程内存：R1 单 API 实例部署有效、重启后清零；多副本部署需改用共享存储。被限流的请求在身份校验前直接拒绝，不写登录审计，仅记录含 request_id/IP/入口/Retry-After 的结构化告警日志。
+
 人物档案中的展示资料、出生日期时间、地点、时区和坐标采用 AES-256-GCM 加密保存。生成独立密钥：
 
 ```powershell
@@ -194,8 +196,8 @@ CI 在 `develop`、`main` 和版本 Tag 上推送通过扫描的 GHCR 镜像；f
 - **审计日志查询（ADM-12）**：管理端“审计日志”支持按动作代码、操作者邮箱做包含匹配，按资源类型、结果做精确筛选，并可按日期范围（本机自然日，含起止日）筛选；条件同时作用于总数与分页；动作/操作者大小写不敏感，`LIKE` 通配符按字面转义，非法输入或起止时间倒置返回 422 `validation_failed`；补全 R0/R1 共 33 个动作的中文映射与 12 类资源标签，未知动作仍保留原始代码。
 - **桌面端 R1**：本地 SQLite v2、加密本地档案与只增不改出生版本、离线历法转换与只读快照、本地历法记录、数据包 HTTP(S) 下载 + SHA-256/格式校验 + 冷启动完整性检查、12 项离线黄金验证、R0 诊断保留；真实 Wails 窗口经 `windowtest` 构建 + WebView2 CDP 验证。入口与限制见 [桌面端 README](apps/desktop/README.md)。
 - **数据库设计（DATA-09）**：迁移 `0001` 至 `0008` 的表、列、键、索引、删除语义与数据集字段 schema 已整理在 [数据库设计](docs/database-design.md)，含根库 22 张表与桌面本地 8 张表；R2+ 逻辑实体仅列规划映射、不冒充已建表。新增根库与桌面端两个一致性测试校验文档表清单，另有过期 schema 升级回归测试（0006→0008 保留旧记录与来源）。
-- **验证基线**：Web 18 文件/155 用例；Admin 14 文件/157 用例；桌面 Go 默认 65 个顶层测试（另有 2 个测试辅助函数；`e2e` 标签另增 1 个桥接测试）；后端 Go 测试包含资料中心（含导入模板/空文件拒绝）、规则中心、档案、审计筛选与日期范围、历法、任务、数据库设计一致性与 PostgreSQL 迁移集成；R1 Docker 五服务 PostgreSQL 冒烟、管理端浏览器 E2E（32 步，含导入模板下载/空模板拒绝、浏览器上传→预览 CSV/JSON/XLSX→错误行/跳过/映射失效重预览→确认导入→回滚、CSV/JSON/XLSX 导出下载、来源授权门禁/创建/编辑、记录停用/启用与版本字段差异、记录审核驳回后重新提交、规则停用与基于已停用版本起草回滚草稿）、用户端浏览器 E2E（9 步）、桌面无头 Edge E2E（63/63）与桌面真实窗口 WebView2 E2E（63/63，本地）通过。
+- **验证基线**：Web 18 文件/155 用例；Admin 14 文件/157 用例；桌面 Go 默认 65 个顶层测试（另有 2 个测试辅助函数；`e2e` 标签另增 1 个桥接测试）；后端 Go 测试包含资料中心（含导入模板/空文件拒绝）、规则中心、档案、审计筛选与日期范围、历法、任务、登录失败限流（账号+IP/IP 桶）、数据库设计一致性与 PostgreSQL 迁移集成；R1 Docker 五服务 PostgreSQL 冒烟、管理端浏览器 E2E（32 步，含导入模板下载/空模板拒绝、浏览器上传→预览 CSV/JSON/XLSX→错误行/跳过/映射失效重预览→确认导入→回滚、CSV/JSON/XLSX 导出下载、来源授权门禁/创建/编辑、记录停用/启用与版本字段差异、记录审核驳回后重新提交、规则停用与基于已停用版本起草回滚草稿）、用户端浏览器 E2E（9 步）、桌面无头 Edge E2E（63/63）与桌面真实窗口 WebView2 E2E（63/63，本地）通过。
 
 尚未完成的 R1/G1 范围：经授权可追溯的汉字/笔画/五行/频率/典籍/天文/占星真实资料导入与校验；R2 首批业务的流派、规则、默认配置与标准样例（D-01 至 D-04、OPEN-01/03/05/06/07/08 等）；R1 引擎尚未消费后台发布的新规则参数（规则中心为治理与版本框架，R2 引擎须读取发布版本并做参数级验证）；**ADM-11 的“管理员发起重算”入口在 R1 未实现**（引擎不消费规则/资料，重算无新版本语义；R2 引擎接入后须新建记录并保留旧版）；G1 决策门与数据授权尚未签署。未取得合法授权的数据源按 OPEN-06/07/08 保持未导入，**不以合成样例或空数据集冒充 R1 验收通过**。
 
-架构选择见 [ADR-0001](docs/adr/0001-r0-foundation-decisions.md)、[ADR-0002](docs/adr/0002-r1-profile-and-calendar.md)、[ADR-0003](docs/adr/0003-r1-data-rules-offline.md)；表结构与迁移见 [数据库设计](docs/database-design.md)；同步冲突与删除语义为 [ADR-0004 待签提案](docs/adr/0004-r1-sync-conflict-and-deletion.md)，R1 不实现云同步。验证与进展见 [R1 阶段进展](docs/r1-progress.md)、[R1 验收追踪与 G1 准备状态](docs/r1-acceptance.md)、[R1 黄金样例](docs/r1-golden-samples.md)、[数据来源登记](docs/data-sources.md) 与 [R0 交付与验证记录](docs/r0-acceptance.md)。G1 前待签的产品/领域/数据事项整理在 [G1 决策准备包](docs/r1-g1-decision-pack.md) 与 [数据授权证据清单](docs/r1-data-license-checklist.md)，尚未签署，不视为已批准。
+架构选择见 [ADR-0001](docs/adr/0001-r0-foundation-decisions.md)、[ADR-0002](docs/adr/0002-r1-profile-and-calendar.md)、[ADR-0003](docs/adr/0003-r1-data-rules-offline.md)、[ADR-0005 登录失败限流](docs/adr/0005-login-throttling.md)；表结构与迁移见 [数据库设计](docs/database-design.md)；同步冲突与删除语义为 [ADR-0004 待签提案](docs/adr/0004-r1-sync-conflict-and-deletion.md)，R1 不实现云同步。验证与进展见 [R1 阶段进展](docs/r1-progress.md)、[R1 验收追踪与 G1 准备状态](docs/r1-acceptance.md)、[R1 黄金样例](docs/r1-golden-samples.md)、[数据来源登记](docs/data-sources.md) 与 [R0 交付与验证记录](docs/r0-acceptance.md)。G1 前待签的产品/领域/数据事项整理在 [G1 决策准备包](docs/r1-g1-decision-pack.md) 与 [数据授权证据清单](docs/r1-data-license-checklist.md)，尚未签署，不视为已批准。

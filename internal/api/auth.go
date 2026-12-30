@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -46,12 +47,33 @@ func (h *handler) login(kind string) http.HandlerFunc {
 			httpx.WriteError(w, r, http.StatusBadRequest, "invalid_request", "请求内容格式不正确", nil)
 			return
 		}
+		email := identity.NormalizeEmail(req.Email)
+		ip := clientIP(r)
+		if h.loginThrottle != nil {
+			if wait, blocked := h.loginThrottle.retryAfter(kind, email, ip); blocked {
+				seconds := loginRetryAfterSeconds(wait)
+				w.Header().Set("Retry-After", strconv.Itoa(seconds))
+				h.logger.Warn("login throttled",
+					"request_id", httpx.RequestIDFromContext(r.Context()),
+					"kind", kind, "ip", ip, "retry_after_seconds", seconds)
+				httpx.WriteError(w, r, http.StatusTooManyRequests, "too_many_attempts", "登录尝试过于频繁，请稍后再试", map[string]any{"retryAfterSeconds": seconds})
+				return
+			}
+		}
 		result, err := h.identity.Login(r.Context(), req.Email, req.Password, kind, identity.LoginMeta{
 			Kind: kind, IP: clientIP(r), RequestID: httpx.RequestIDFromContext(r.Context()),
 		})
 		if err != nil {
+			// Invalid credentials, disabled accounts and admin-role refusals count
+			// as rejected attempts; internal failures must not lock users out.
+			if h.loginThrottle != nil && (errors.Is(err, identity.ErrInvalidCredentials) || errors.Is(err, identity.ErrForbidden)) {
+				h.loginThrottle.fail(kind, email, ip)
+			}
 			h.writeServiceError(w, r, err)
 			return
+		}
+		if h.loginThrottle != nil {
+			h.loginThrottle.succeed(kind, email, ip)
 		}
 		http.SetCookie(w, &http.Cookie{
 			Name:     cookieName(kind),
