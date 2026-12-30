@@ -103,7 +103,7 @@ docker compose up -d --build
 
 `web`、`admin` 镜像仅由 Docker 运行，不要求宿主机 Node.js，也不运行 Vite 开发服务器。`worker` 复用后端镜像并覆盖入口为 `/app/worker`。`docker compose down -v` 会删除数据库卷，仅用于本地丢弃式环境。
 
-生产使用前必须设置 `APP_ENV=production`、`COOKIE_SECURE=true` 并配置 TLS；当前 Compose 文件只是本地/测试基线。正式密钥、域名、证书、备份和监控方案仍按 OPEN-12 确定。CI 中独立运行 PostgreSQL + 全栈容器冒烟测试，真实测试环境自动部署需在目标信息确定后接入。
+生产使用前必须设置 `APP_ENV=production`、`COOKIE_SECURE=true` 并配置 TLS；当前 Compose 文件只是本地/测试基线。正式密钥、域名、证书、备份和监控方案仍按 OPEN-12 确定。CI 中独立运行 PostgreSQL + 全栈容器冒烟测试，并在同一作业内执行管理端真实浏览器 E2E；真实测试环境自动部署需在目标信息确定后接入。
 
 ## Wails 3 桌面端
 
@@ -148,9 +148,9 @@ go test -bench=BenchmarkCompute -benchmem ./pkg/core/samplecalc
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\perf-smoke.ps1 -BaseUrl http://127.0.0.1:8080 -Path /healthz -Count 30
 ```
 
-需要 PostgreSQL 的集成测试由 `POSTGRES_TEST_DSN` 开启；CI 使用独立 `mingli_test` 数据库运行该测试，并验证 PostgreSQL 方言迁移、登录、审计和任务领取。资料中心另提供 `DATACENTER_POSTGRES_TEST_DSN` 集成测试（会清理所给测试库的 public schema，仅用于丢弃式测试库）。普通 `go test ./...` 在未设置这些变量时会跳过 PostgreSQL 用例。容器冒烟需要 Docker 守护进程，CI 在本机没有 Docker 时仍是有效门禁；全栈容器冒烟同时断言未知时间 v2、本人数据导出（附件头、范围与计数、隐私排除项、未认证 401）和审计四条件筛选后的行与总数。
+需要 PostgreSQL 的集成测试由 `POSTGRES_TEST_DSN` 开启；CI 使用独立 `mingli_test` 数据库运行该测试，并验证 PostgreSQL 方言迁移、登录、审计和任务领取。资料中心另提供 `DATACENTER_POSTGRES_TEST_DSN` 集成测试（会清理所给测试库的 public schema，仅用于丢弃式测试库）。普通 `go test ./...` 在未设置这些变量时会跳过 PostgreSQL 用例。容器冒烟需要 Docker 守护进程，CI 在本机没有 Docker 时仍是有效门禁；全栈容器冒烟同时断言未知时间 v2、本人数据导出（附件头、范围与计数、隐私排除项、未认证 401）和审计四条件筛选后的行与总数，随后安装 Playwright Chromium 并依次运行管理端主流程、记录表单、双管理员审核三组浏览器 E2E。
 
-管理端 R1 页面已通过 **Docker Compose + PostgreSQL 17 + Chromium** 的真实后端浏览器验收，脚本与证据见 [管理端 R1 验证记录](apps/admin/docs/r1-verification.md)。
+管理端 R1 页面已通过 **Docker Compose + PostgreSQL 17 + Chromium** 的真实后端浏览器验收，脚本与证据见 [管理端 R1 验证记录](apps/admin/docs/r1-verification.md)；这些脚本已加入 CI 的 `compose-smoke` 作业（GitHub 远端 Actions 尚未运行，当前仅完成本地同栈顺序验证）。
 
 `cmd/dbbackup` 只面向 SQLite，使用 `VACUUM INTO` 创建新快照并执行 `PRAGMA integrity_check`；目标文件必须不存在，避免覆盖已有备份。正式环境的 PostgreSQL 备份、恢复周期、RPO/RTO 和演练记录需按 OPEN-12、D-09 确认。
 

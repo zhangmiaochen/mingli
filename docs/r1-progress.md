@@ -14,7 +14,8 @@
 - 第十批：CI 全栈容器冒烟覆盖未知时间 v2、本人数据导出（附件/范围/隐私/未认证 401）与审计四条件筛选（行与总数）；本地按工作流提取脚本等价执行通过
 - 第十一批：修复冬至节气名称暴露 `DONG_ZHI` 内部别名的问题，统一为规范中文“冬至”；新增 C-09 冬至当地日期黄金用例及历史中国/南半球/欧洲 DST、跨年节气名称边界的自动化测试
 - 第十二批：管理端浏览器 E2E 新增验证中心运行 calendar 黄金用例，真实 UI/API/PostgreSQL 验证 9/9 与 C-09；E2E 共 19 步、0 非预期 console error，新增截图 16/17
-- 第十三批（本轮）：审计日志增加日期范围筛选（管理端按本机自然日含起止、API 按 RFC3339 `from` 包含 / `to` 排他），补齐 API 边界测试与组件测试；管理端 E2E 五条件筛选通过。另修复任务租约测试的时间竞态
+- 第十三批：审计日志增加日期范围筛选（管理端按本机自然日含起止、API 按 RFC3339 `from` 包含 / `to` 排他），补齐 API 边界测试与组件测试；管理端 E2E 五条件筛选通过。另修复任务租约测试的时间竞态
+- 第十四批（本轮）：CI `compose-smoke` 增加 Python 3.11、Playwright 1.60.0 Chromium 安装及三组管理端浏览器 E2E（主流程、记录表单、双管理员审核）和证据 artifact；本地按 CI 顺序在同栈复跑通过
 - 结论：**上述可运行范围均已完成并通过本地、PostgreSQL 集成与真实浏览器验证；R1 全阶段与 G1 尚未通过，不标记完成。**
 
 ## 1. 第一批已交付（a313cd1）
@@ -113,6 +114,7 @@
 | 本人数据导出 | Go API 测试：未认证/管理员会话 401；仅导出本人拥有的档案（含 v1/v2 历法快照明文）与本人工程记录，排除他人共享给本人的档案；空账号数组为 `[]`；无 `password_hash`/密码/`enc:v1:`/会话/令牌；`Content-Disposition`、`Cache-Control: no-store` 与 `user.data_exported` 审计。Web 5 个下载/错误映射用例与 3 个档案页交互用例；Docker/PostgreSQL/Chromium E2E 真实下载并核对内容、范围与隐私排除项，截图 `apps/web/docs/screenshots/r1-profiles-export.png` |
 | Docker Compose 五服务（最终镜像 + PostgreSQL） | 通过：健康启动、Nginx 配置与安全头、Admin 登录/概览、Web 登录/样例、加密档案与历法快照、未知时间 v2、分享与只读访问、Worker 任务；验证后已 `down -v` 清理 |
 | CI 全栈冒烟扩展 | `.github/workflows/ci.yml` 的 `compose-smoke` 新增断言：v2 未知时间无 instant、sample 工程记录、`/api/v1/me/export` 附件头/计数/v1 与 v2 快照/无凭据与密文、未认证 401、审计四条件筛选只返回 1 条 `user.data_exported`；从工作流提取同一脚本在本地 Docker/PostgreSQL 17 栈执行通过（本地端口 18081/13000/13001），`bash -n` 通过。**GitHub 远端 Actions 尚未运行（无远端仓库、未推送），不宣称 CI 已通过** |
+| CI 浏览器 E2E 接入 | `compose-smoke` 作业新增 `actions/setup-python@v5`（3.11）、`playwright==1.60.0` + Chromium（含系统依赖）；运行前清理仓库内旧结果与截图，依次运行 `r1_admin_e2e.py`、`r1_record_form_e2e.py`、`r1_record_review_e2e.py`，并上传新生成的 `r1-e2e-results.json` 与 `r1-*.png`；YAML 解析通过。本轮本地按 CI 顺序先执行 compose-smoke API 断言、再在同一 Docker/PostgreSQL 栈运行三组 E2E：主流程 19 步、0 非预期 console error，补验两项均通过。**GitHub 远端 Actions 尚未运行，不宣称 CI 已通过** |
 | Docker 镜像重建 | API（114MB）、Web（74.4MB）、Admin（74.3MB）均由最终 Dockerfile 成功构建并参与上述验证；Web/Admin 使用 npm 安装 pnpm 12 以规避 Corepack 首次原生二进制下载卡顿 |
 | 桌面真实 exe 冒烟 | 旧 v1 库启动后 schema v2、8 张本地表、R0 诊断保留、自动 `desktop.key` 生成；进程 Responding；验证后已结束；无残留 |
 | 管理端 R1 API/UI 自动化 | Admin 150 用例（R1 新增 64，其中审计 22）；数据后端/API 测试、规则包/API 测试覆盖权限、CSRF、自审、来源授权与许可证据、导入摘要/跳过、批次回滚冲突、发布门禁、回滚与影响真实计数；审计映射、筛选输入校验、日期范围换算、筛选查询/分页/总数与 422 恢复；详见 [管理端 R1 验证记录](../apps/admin/docs/r1-verification.md) |

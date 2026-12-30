@@ -98,6 +98,8 @@ pnpm --filter @mingli/admin build       # vue-tsc -b && vite build
 
 `e2e/e2e_smoke.py` 使用本机 Python Playwright 驱动无头 Chromium，对真实 API + worker + Vite 做 34 项检查并截图。它**不属于** `pnpm test`，也不在 `package.json` 中新增依赖。
 
+R1 浏览器验收脚本（`r1_admin_e2e.py`、`r1_record_form_e2e.py`、`r1_record_review_e2e.py`）已接入 GitHub Actions 的 `compose-smoke` 作业；详见 [管理端 R1 验证记录](docs/r1-verification.md)。
+
 ```bash
 # 1) 启动 API（示例）
 DB_DRIVER=sqlite DATABASE_DSN=.work/admin-dev.db HTTP_ADDR=127.0.0.1:8080 BCRYPT_COST=4 \
