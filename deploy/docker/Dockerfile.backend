@@ -1,0 +1,32 @@
+FROM golang:1.26.12-alpine AS build
+WORKDIR /src
+
+RUN apk add --no-cache ca-certificates
+ARG GOPROXY=https://proxy.golang.org,direct
+ENV GOPROXY=${GOPROXY}
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd ./cmd
+COPY internal ./internal
+COPY pkg ./pkg
+
+ARG APP_VERSION=0.1.0
+ARG APP_COMMIT=unknown
+ARG BUILD_TIME=
+RUN CGO_ENABLED=0 go build -trimpath \
+      -ldflags="-s -w -X mingli.local/platform/internal/infrastructure/buildinfo.Version=${APP_VERSION} -X mingli.local/platform/internal/infrastructure/buildinfo.Commit=${APP_COMMIT} -X mingli.local/platform/internal/infrastructure/buildinfo.BuildTime=${BUILD_TIME}" \
+      -o /out/api ./cmd/api \
+    && CGO_ENABLED=0 go build -trimpath \
+      -ldflags="-s -w -X mingli.local/platform/internal/infrastructure/buildinfo.Version=${APP_VERSION} -X mingli.local/platform/internal/infrastructure/buildinfo.Commit=${APP_COMMIT}" \
+      -o /out/worker ./cmd/worker
+
+FROM alpine:3.21
+RUN apk add --no-cache ca-certificates wget \
+    && addgroup -S app \
+    && adduser -S -G app -H -s /sbin/nologin app
+WORKDIR /app
+COPY --from=build /out/api /out/worker /app/
+RUN chown -R app:app /app
+USER app
+EXPOSE 8080
+ENTRYPOINT ["/app/api"]

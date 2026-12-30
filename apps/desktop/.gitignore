@@ -1,0 +1,13 @@
+# Wails build scratch and generated artifacts
+.task
+.wails
+bin
+build/bin
+frontend/dist
+frontend/node_modules
+frontend/bindings
+build/ios/xcode/wails-path.env
+*.db
+*.db-shm
+*.db-wal
+*.exe

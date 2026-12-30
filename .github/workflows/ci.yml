@@ -1,0 +1,265 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - "feature/**"
+      - "release/**"
+      - "hotfix/**"
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+      - develop
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: "1.26.12"
+  NODE_VERSION: "24"
+  PNPM_VERSION: "12.31.0"
+  WAILS_VERSION: "v3.2.0"
+
+jobs:
+  backend:
+    name: Go checks
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: mingli
+          POSTGRES_PASSWORD: mingli-test-password
+          POSTGRES_DB: mingli_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mingli -d mingli_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 15
+    env:
+      POSTGRES_TEST_DSN: postgres://mingli:mingli-test-password@127.0.0.1:5432/mingli_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+      - name: Format check
+        run: test -z "$(gofmt -l cmd internal pkg)" || (gofmt -l cmd internal pkg && exit 1)
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -race ./...
+      - name: Go vulnerability scan
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          "$(go env GOPATH)/bin/govulncheck" ./...
+      - name: Build API and worker
+        run: |
+          go build -o /tmp/api ./cmd/api
+          go build -o /tmp/worker ./cmd/worker
+
+  frontends:
+    name: Vue checks (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          - "@mingli/web"
+          - "@mingli/admin"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Audit production dependencies
+        run: pnpm audit --registry=https://registry.npmjs.org --prod --audit-level high
+      - name: Typecheck
+        run: pnpm --filter ${{ matrix.package }} typecheck
+      - name: Unit tests
+        run: pnpm --filter ${{ matrix.package }} test
+      - name: Production build
+        run: pnpm --filter ${{ matrix.package }} build
+
+  desktop:
+    name: Wails desktop build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install Wails 3
+        shell: pwsh
+        run: |
+          go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
+          echo "$(go env GOPATH)\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Desktop Go tests
+        working-directory: apps/desktop
+        run: go test ./...
+      - name: Build desktop binary
+        working-directory: apps/desktop
+        run: wails3 build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mingli-desktop-windows-amd64
+          path: apps/desktop/bin/*.exe
+          if-no-files-found: error
+
+  images:
+    name: Image (${{ matrix.component }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - component: api
+            dockerfile: deploy/docker/Dockerfile.backend
+          - component: web
+            dockerfile: deploy/docker/Dockerfile.web
+          - component: admin
+            dockerfile: deploy/docker/Dockerfile.admin
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve lowercase image prefix
+        id: image
+        shell: bash
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "prefix=ghcr.io/${owner}/mingli-platform" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GHCR
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/tags/'))
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ${{ steps.image.outputs.prefix }}-${{ matrix.component }}
+          tags: |
+            type=ref,event=branch
+            type=sha,format=short
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+          labels: |
+            org.opencontainers.image.title=Mingli Platform ${{ matrix.component }}
+            org.opencontainers.image.description=综合命理与占星平台 R0 engineering foundation
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: false
+          load: true
+          tags: mingli-local/${{ matrix.component }}:ci-scan
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            APP_VERSION=${{ github.ref_name }}
+            APP_COMMIT=${{ github.sha }}
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@0.36.0
+        with:
+          image-ref: mingli-local/${{ matrix.component }}:ci-scan
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+      - name: Push scanned image to GHCR
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/tags/'))
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r tag; do
+            if [ -z "$tag" ]; then continue; fi
+            docker tag "mingli-local/${{ matrix.component }}:ci-scan" "$tag"
+            docker push "$tag"
+          done <<< "${{ steps.meta.outputs.tags }}"
+
+  compose-smoke:
+    name: PostgreSQL + containers smoke test
+    runs-on: ubuntu-latest
+    needs:
+      - backend
+      - frontends
+      - images
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start full stack
+        run: |
+          cat > .env <<'EOF'
+          APP_ENV=development
+          POSTGRES_DB=mingli
+          POSTGRES_USER=mingli
+          POSTGRES_PASSWORD=ci-database-password
+          COOKIE_SECURE=false
+          SESSION_TTL=12h
+          BCRYPT_COST=4
+          BOOTSTRAP_ADMIN_EMAIL=root@example.test
+          BOOTSTRAP_ADMIN_PASSWORD=StrongPassw0rd-2026!
+          BOOTSTRAP_ADMIN_NAME=CI Administrator
+          API_PORT=8080
+          WEB_PORT=3000
+          ADMIN_PORT=3001
+          EOF
+          docker compose up -d --build
+      - name: Verify health, login, RBAC and containers
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/healthz >/dev/null \
+              && curl -fsS http://127.0.0.1:3001/healthz >/dev/null \
+              && curl -fsS http://127.0.0.1:8080/readyz >/dev/null; then
+              break
+            fi
+            if [ "$attempt" -eq 60 ]; then
+              echo "stack did not become ready"
+              exit 1
+            fi
+            sleep 3
+          done
+          curl -fsS -c /tmp/mingli-cookies.txt \
+            -H 'Content-Type: application/json' \
+            -d '{"email":"root@example.test","password":"StrongPassw0rd-2026!"}' \
+            http://127.0.0.1:8080/api/v1/admin/auth/login > /tmp/mingli-login.json
+          csrf="$(jq -r '.csrfToken' /tmp/mingli-login.json)"
+          test -n "$csrf"
+          curl -fsS -b /tmp/mingli-cookies.txt http://127.0.0.1:8080/api/v1/admin/overview | jq -e '.counts.users >= 1 and .runtime.database == "postgres"' >/dev/null
+          curl -fsS http://127.0.0.1:3000/ | grep -q '<div id="app">'
+          curl -fsS http://127.0.0.1:3001/ | grep -q '<div id="app">'
+          docker compose ps
+      - name: Container logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail=200
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v --remove-orphans

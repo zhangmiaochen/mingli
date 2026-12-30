@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#182635"/>
+  <rect x="10" y="10" width="44" height="44" rx="9" fill="#b03e2a"/>
+  <rect x="13.5" y="13.5" width="37" height="37" rx="6.5" fill="none" stroke="#f7e9d7" stroke-opacity=".38" stroke-width="1.5"/>
+  <text x="32" y="43" text-anchor="middle" font-family="'Noto Serif SC','Songti SC','STSong','SimSun',serif" font-size="29" font-weight="700" fill="#fdf5e8">理</text>
+</svg>

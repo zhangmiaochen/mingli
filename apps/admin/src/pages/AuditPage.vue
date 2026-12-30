@@ -1,0 +1,611 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import type { AuditLog } from '@mingli/contracts'
+import { adminPermissions } from '@mingli/contracts'
+import { ChevronDown, ChevronUp, CircleAlert, RefreshCw, ScrollText, ShieldCheck } from 'lucide-vue-next'
+
+import { adminApi, AUDIT_PAGE_SIZE } from '../api/admin'
+import { toApiError, type ApiError } from '../api/client'
+import PageHeader from '../components/PageHeader.vue'
+import PaginationBar from '../components/PaginationBar.vue'
+import StatePanel from '../components/StatePanel.vue'
+import StatusBadge from '../components/StatusBadge.vue'
+import {
+  auditActionLabel,
+  auditDetailsCount,
+  auditResourceLabel,
+  auditResultMeta,
+  hasAuditActionLabel,
+  stringifyAuditDetails,
+  type BadgeMeta,
+} from '../lib/audit'
+import { formatClock, formatDateTime, formatNumber, shortId } from '../lib/format'
+import { hasPermission } from '../lib/permissions'
+import { authState } from '../stores/auth'
+
+const PAGE_SIZE = AUDIT_PAGE_SIZE
+
+const canRead = computed(() => hasPermission(authState.user?.permissions, adminPermissions.auditRead))
+
+const logs = ref<AuditLog[]>([])
+const total = ref(0)
+const offset = ref(0)
+const loading = ref(true)
+const refreshing = ref(false)
+const error = ref<ApiError | null>(null)
+const expandedIds = ref<string[]>([])
+const lastLoadedAt = ref<Date | null>(null)
+
+interface AuditRow {
+  log: AuditLog
+  actionLabel: string
+  actionKnown: boolean
+  result: BadgeMeta
+  resourceLabel: string
+  time: string
+  detailsJson: string
+  hasDetails: boolean
+}
+
+const rows = computed<AuditRow[]>(() =>
+  logs.value.map((log) => ({
+    log,
+    actionLabel: auditActionLabel(log.action),
+    actionKnown: hasAuditActionLabel(log.action),
+    result: auditResultMeta(log.result),
+    resourceLabel: auditResourceLabel(log.resourceType),
+    time: formatDateTime(log.createdAt),
+    detailsJson: stringifyAuditDetails(log.details),
+    hasDetails: auditDetailsCount(log.details) > 0,
+  })),
+)
+
+const lastLoadedText = computed(() => formatClock(lastLoadedAt.value))
+const errorTitle = computed(() =>
+  error.value?.status === 403 ? '没有查看审计日志的权限' : '审计日志加载失败',
+)
+const errorDescription = computed(() => {
+  if (error.value?.status === 403) {
+    return '当前账号缺少 admin.audit.read 权限，无法读取操作留痕。请联系超级管理员分配相应角色。'
+  }
+  return error.value?.message ?? '加载失败，请稍后重试。'
+})
+
+async function load(
+  mode: 'initial' | 'page' | 'refresh',
+  targetOffset = offset.value,
+): Promise<void> {
+  if (!canRead.value) {
+    loading.value = false
+    return
+  }
+  if (mode === 'refresh') {
+    if (refreshing.value || loading.value) return
+    refreshing.value = true
+  }
+  if (mode === 'page' && (loading.value || refreshing.value)) return
+  if (mode === 'page') {
+    logs.value = []
+    expandedIds.value = []
+  }
+  if (mode === 'initial') {
+    loading.value = true
+    expandedIds.value = []
+  }
+  offset.value = targetOffset
+  error.value = null
+  try {
+    const response = await adminApi.auditLogs({ limit: PAGE_SIZE, offset: targetOffset })
+    logs.value = response.items
+    total.value = response.total
+    lastLoadedAt.value = new Date()
+  } catch (caught) {
+    error.value = toApiError(caught)
+    if (logs.value.length === 0) total.value = 0
+  } finally {
+    loading.value = false
+    refreshing.value = false
+  }
+}
+
+function refreshAll(): void {
+  void load('refresh', offset.value)
+}
+
+function retry(): void {
+  void load('initial', offset.value)
+}
+
+function handlePageChange(nextOffset: number): void {
+  void load('page', nextOffset)
+}
+
+function toggleDetails(id: string): void {
+  const index = expandedIds.value.indexOf(id)
+  if (index >= 0) expandedIds.value.splice(index, 1)
+  else expandedIds.value.push(id)
+}
+
+onMounted(() => {
+  if (!canRead.value) {
+    loading.value = false
+    return
+  }
+  void load('initial', 0)
+})
+</script>
+
+<template>
+  <div class="audit-page">
+    <PageHeader
+      eyebrow="合规留痕"
+      title="审计日志"
+      description="关键管理操作的只读留痕。记录按时间倒序排列，每页加载最近 50 条；可展开任意一行查看 details 与完整标识。"
+    >
+      <template #actions>
+        <span v-if="lastLoadedAt !== null" class="panel-updated">
+          最后加载 {{ lastLoadedText }}
+        </span>
+        <button
+          type="button"
+          class="btn btn--secondary"
+          :disabled="loading || refreshing || !canRead"
+          data-testid="audit-refresh"
+          @click="refreshAll"
+        >
+          <RefreshCw :size="16" :class="{ spin: loading || refreshing }" aria-hidden="true" />
+          {{ refreshing ? '刷新中…' : '刷新' }}
+        </button>
+      </template>
+    </PageHeader>
+
+    <div class="hint-bar">
+      <ShieldCheck :size="15" aria-hidden="true" />
+      <p>
+        审计记录由服务端在关键操作发生时写入，页面仅提供只读查询。每页最多 <code>50</code> 条；请求编号可用于对照服务端日志定位问题。
+      </p>
+    </div>
+
+    <StatePanel
+      v-if="!canRead"
+      tone="warning"
+      title="没有查看审计日志的权限"
+      description="需要 admin.audit.read 权限才能查看操作留痕。请联系超级管理员为你的账号授予相应角色。"
+    />
+
+    <template v-else>
+      <div v-if="error !== null && logs.length > 0" class="alert alert--danger stale-alert" role="alert">
+        <CircleAlert :size="17" aria-hidden="true" />
+        <div class="alert__body">
+          <p class="alert__title">刷新失败，以下为上一次成功加载的数据</p>
+          <p>{{ error.message }}</p>
+          <p v-if="error.requestId !== ''" class="alert__meta">请求编号：{{ error.requestId }}</p>
+        </div>
+        <button type="button" class="btn btn--secondary btn--sm" @click="refreshAll">
+          <RefreshCw :size="14" aria-hidden="true" />
+          重试
+        </button>
+      </div>
+
+      <StatePanel
+        v-if="error !== null && logs.length === 0 && !loading"
+        :tone="error.status === 403 ? 'warning' : 'danger'"
+        :title="errorTitle"
+        :description="errorDescription"
+      >
+        <button v-if="error.status !== 403" type="button" class="btn btn--primary" @click="retry">
+          <RefreshCw :size="16" aria-hidden="true" />
+          重新加载
+        </button>
+        <span v-if="error.requestId !== ''" class="error-ref">请求编号：{{ error.requestId }}</span>
+      </StatePanel>
+
+      <section v-else class="panel audit-panel">
+        <div class="panel__header">
+          <div>
+            <h2 class="panel__title">
+              <ScrollText :size="17" aria-hidden="true" />
+              操作记录
+            </h2>
+            <p class="panel__subtitle">
+              共 {{ formatNumber(total) }} 条留痕，每页 {{ PAGE_SIZE }} 条，按时间倒序排列。
+            </p>
+          </div>
+        </div>
+
+        <div
+          class="table-wrap"
+          :class="{ 'is-loading': loading || refreshing }"
+          :aria-busy="loading || refreshing"
+        >
+          <table class="data-table audit-table">
+            <thead>
+              <tr>
+                <th>时间</th>
+                <th>操作者</th>
+                <th>动作</th>
+                <th>结果</th>
+                <th>资源</th>
+                <th>请求编号</th>
+                <th class="col-details">详情</th>
+              </tr>
+            </thead>
+            <tbody v-if="loading && logs.length === 0">
+              <tr v-for="n in 6" :key="n" class="skeleton-row" aria-hidden="true">
+                <td><span class="skeleton skeleton--cell skeleton--cell-md"></span></td>
+                <td><span class="skeleton skeleton--cell"></span></td>
+                <td><span class="skeleton skeleton--cell"></span></td>
+                <td><span class="skeleton skeleton--cell skeleton--cell-sm"></span></td>
+                <td><span class="skeleton skeleton--cell skeleton--cell-md"></span></td>
+                <td><span class="skeleton skeleton--cell"></span></td>
+                <td><span class="skeleton skeleton--cell skeleton--cell-sm"></span></td>
+              </tr>
+            </tbody>
+            <tbody v-else-if="logs.length === 0">
+              <tr>
+                <td colspan="7" class="empty-cell">
+                  <StatePanel
+                    compact
+                    :icon="ScrollText"
+                    title="暂无审计记录"
+                    description="登录、用户与角色变更、任务提交等关键操作发生后会自动记录在这里。"
+                  >
+                    <button type="button" class="btn btn--secondary btn--sm" @click="refreshAll">
+                      <RefreshCw :size="14" aria-hidden="true" />
+                      刷新
+                    </button>
+                  </StatePanel>
+                </td>
+              </tr>
+            </tbody>
+            <tbody v-else>
+              <template v-for="row in rows" :key="row.log.id">
+                <tr :class="{ 'is-expanded': expandedIds.includes(row.log.id) }" :data-audit-action="row.log.action">
+                  <td class="nowrap">
+                    <span class="audit-time">{{ row.time }}</span>
+                  </td>
+                  <td>
+                    <div class="actor-cell">
+                      <span class="actor-email" :title="row.log.actorEmail">{{ row.log.actorEmail || '未知操作者' }}</span>
+                      <span v-if="row.log.actorUserId !== null" class="actor-id" :title="row.log.actorUserId">
+                        用户 {{ shortId(row.log.actorUserId, 10) }}
+                      </span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="action-cell">
+                      <span class="action-label">{{ row.actionLabel }}</span>
+                      <code v-if="row.actionKnown" class="action-code">{{ row.log.action }}</code>
+                    </div>
+                  </td>
+                  <td>
+                    <StatusBadge :tone="row.result.tone">{{ row.result.label }}</StatusBadge>
+                  </td>
+                  <td>
+                    <div class="resource-cell">
+                      <span class="resource-label">{{ row.resourceLabel }}</span>
+                      <code v-if="row.log.resourceId !== ''" class="resource-id" :title="row.log.resourceId">
+                        {{ shortId(row.log.resourceId, 12) }}
+                      </code>
+                      <span v-else class="cell-empty">—</span>
+                    </div>
+                  </td>
+                  <td>
+                    <code class="request-id" :title="row.log.requestId">{{ row.log.requestId || '—' }}</code>
+                  </td>
+                  <td class="col-details">
+                    <button
+                      type="button"
+                      class="btn btn--ghost btn--sm details-toggle"
+                      :aria-expanded="expandedIds.includes(row.log.id)"
+                      :aria-controls="`audit-details-${row.log.id}`"
+                      :data-testid="`audit-toggle-${row.log.id}`"
+                      @click="toggleDetails(row.log.id)"
+                    >
+                      {{ expandedIds.includes(row.log.id) ? '收起' : '展开' }}
+                      <ChevronUp v-if="expandedIds.includes(row.log.id)" :size="14" aria-hidden="true" />
+                      <ChevronDown v-else :size="14" aria-hidden="true" />
+                    </button>
+                  </td>
+                </tr>
+                <tr
+                  v-if="expandedIds.includes(row.log.id)"
+                  :id="`audit-details-${row.log.id}`"
+                  class="details-row"
+                >
+                  <td colspan="7">
+                    <div class="audit-details">
+                      <div class="audit-details__json">
+                        <p class="audit-details__label">附加信息 · details</p>
+                        <pre v-if="row.hasDetails" class="code-block">{{ row.detailsJson }}</pre>
+                        <p v-else class="audit-details__empty">该操作没有附加信息（details 为空对象）。</p>
+                      </div>
+                      <dl class="audit-details__meta">
+                        <div>
+                          <dt>动作标识</dt>
+                          <dd><code>{{ row.log.action }}</code></dd>
+                        </div>
+                        <div>
+                          <dt>操作者 ID</dt>
+                          <dd><code>{{ row.log.actorUserId ?? '—' }}</code></dd>
+                        </div>
+                        <div>
+                          <dt>资源 ID</dt>
+                          <dd><code>{{ row.log.resourceId || '—' }}</code></dd>
+                        </div>
+                        <div>
+                          <dt>请求编号 requestId</dt>
+                          <dd><code>{{ row.log.requestId || '—' }}</code></dd>
+                        </div>
+                        <div>
+                          <dt>记录 ID</dt>
+                          <dd><code>{{ row.log.id }}</code></dd>
+                        </div>
+                      </dl>
+                    </div>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+
+        <PaginationBar
+          v-if="total > 0 && (!loading || logs.length > 0)"
+          :total="total"
+          :limit="PAGE_SIZE"
+          :offset="offset"
+          :disabled="loading || refreshing"
+          @change="handlePageChange"
+        />
+      </section>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.panel-updated {
+  color: #8092a1;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.error-ref {
+  color: #7c8d9c;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.stale-alert {
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.stale-alert .alert__body {
+  flex: 1;
+}
+
+.audit-panel {
+  overflow: hidden;
+}
+
+.audit-table {
+  min-width: 1080px;
+}
+
+.audit-table td {
+  vertical-align: top;
+}
+
+.table-wrap.is-loading {
+  opacity: 0.55;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.empty-cell {
+  padding: 18px 20px !important;
+  background: #ffffff;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.audit-time {
+  color: #52677a;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+
+.actor-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 150px;
+}
+
+.actor-email {
+  display: block;
+  max-width: 220px;
+  overflow: hidden;
+  color: #263c4f;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.55;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actor-id {
+  color: #8a9aa8;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.action-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 128px;
+}
+
+.action-label {
+  color: #1c3247;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.55;
+  white-space: nowrap;
+}
+
+.action-code {
+  color: #8a9aa8;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.resource-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 100px;
+}
+
+.resource-label {
+  color: #33495c;
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: nowrap;
+}
+
+.resource-id {
+  color: #7c8e9e;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.cell-empty {
+  color: #a3b0bb;
+  font-size: 12px;
+}
+
+.request-id {
+  display: inline-block;
+  max-width: 190px;
+  color: #4e6477;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.6;
+  word-break: break-all;
+}
+
+.col-details {
+  width: 80px;
+  text-align: right !important;
+}
+
+.details-toggle {
+  margin-left: auto;
+  color: #33566f;
+}
+
+.audit-table tr.is-expanded > td {
+  background: #f8fafb;
+  border-bottom-color: transparent;
+}
+
+.details-row > td {
+  padding: 0 16px 16px !important;
+  background: #f8fafb;
+  border-bottom: 1px solid #e4eaef;
+}
+
+.audit-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 18px;
+  padding: 14px;
+  background: #ffffff;
+  border: 1px solid #e3e9ee;
+  border-radius: 5px;
+}
+
+.audit-details__label {
+  margin-bottom: 7px;
+  color: #5a6e80;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.audit-details__empty {
+  padding: 12px;
+  color: #7a8c9c;
+  font-size: 12.5px;
+  line-height: 1.7;
+  background: #f8fafb;
+  border: 1px dashed #d5dee5;
+  border-radius: 5px;
+}
+
+.audit-details__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.audit-details__meta dt {
+  color: #788b9b;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.audit-details__meta dd {
+  margin: 2px 0 0;
+}
+
+.audit-details__meta code {
+  color: #33495c;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.6;
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+
+.skeleton--cell {
+  display: block;
+  width: 84%;
+  height: 13px;
+}
+
+.skeleton--cell-sm {
+  width: 48px;
+}
+
+.skeleton--cell-md {
+  width: 96px;
+}
+
+@media (max-width: 760px) {
+  .audit-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stale-alert {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+}
+</style>

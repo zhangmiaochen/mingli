@@ -1,0 +1,93 @@
+/* Design tokens · 宣纸暖色 × 墨蓝 × 朱砂
+   The palette is intentionally warm and ink-based; no purple "starry sky" gradients. */
+:root {
+  color-scheme: light;
+
+  --font-sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", system-ui, sans-serif;
+  --font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", "Times New Roman", serif;
+  --font-kai: "Kaiti SC", "STKaiti", "KaiTi", "FangSong", "STFangsong", var(--font-serif);
+  --font-mono: "JetBrains Mono", "Cascadia Code", "SFMono-Regular", "Consolas", "Liberation Mono", monospace;
+
+  /* Paper */
+  --paper-50: #fcf9f3;
+  --paper-100: #f7f2e8;
+  --paper-200: #f1eadc;
+  --paper-300: #e9dfcc;
+  --paper-400: #d9ccb4;
+
+  /* Ink blue */
+  --ink-950: #0f1c2a;
+  --ink-900: #142333;
+  --ink-850: #17293c;
+  --ink-800: #1b2d41;
+  --ink-700: #243a50;
+  --ink-600: #31506a;
+  --ink-500: #47617a;
+
+  /* Cinnabar */
+  --cinnabar-800: #77271b;
+  --cinnabar-700: #8a2f21;
+  --cinnabar-600: #a23727;
+  --cinnabar-500: #b8452f;
+  --cinnabar-400: #cf654b;
+  --cinnabar-100: #f5e0d8;
+  --cinnabar-50: #fbf1ec;
+
+  /* Brass & accents */
+  --brass-500: #a9844f;
+  --brass-400: #c5a068;
+  --brass-300: #dfc393;
+  --brass-200: #ecdcbd;
+  --moss-600: #2f6653;
+  --moss-100: #e2eee7;
+  --amber-600: #94651f;
+
+  /* Text */
+  --text-strong: #15273a;
+  --text: #2a3a4a;
+  --text-muted: #655e52;
+  --text-soft: #837b6d;
+  --on-dark: #f5efe2;
+  --on-dark-muted: rgba(245, 239, 226, 0.72);
+  --on-dark-soft: rgba(245, 239, 226, 0.5);
+
+  /* Surfaces & lines */
+  --surface: #fbf8f1;
+  --surface-elevated: #fffdf8;
+  --surface-sunken: #f3ede1;
+  --surface-tint: #f8f3e9;
+  --line: rgba(21, 39, 58, 0.11);
+  --line-strong: rgba(21, 39, 58, 0.19);
+  --line-on-dark: rgba(243, 235, 218, 0.14);
+  --line-on-dark-strong: rgba(243, 235, 218, 0.24);
+
+  /* States */
+  --focus: #a23727;
+  --focus-on-dark: #e9ca9c;
+  --success: #2f6653;
+  --success-bg: #e5f0ea;
+  --danger: #a23727;
+  --danger-bg: #fbf1ec;
+  --warning: #94651f;
+  --warning-bg: #f8efde;
+
+  /* Shape & depth */
+  --radius-xs: 6px;
+  --radius-sm: 9px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --shadow-xs: 0 1px 2px rgba(21, 39, 58, 0.05);
+  --shadow-sm: 0 1px 2px rgba(21, 39, 58, 0.04), 0 6px 18px -12px rgba(21, 39, 58, 0.24);
+  --shadow-md: 0 2px 6px rgba(21, 39, 58, 0.04), 0 22px 48px -30px rgba(21, 39, 58, 0.4);
+  --shadow-lg: 0 34px 80px -44px rgba(12, 24, 38, 0.55);
+
+  /* Layout */
+  --sidebar-width: 264px;
+  --topbar-height: 72px;
+  --content-max: 1240px;
+  --page-gutter: clamp(18px, 3.2vw, 44px);
+
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
