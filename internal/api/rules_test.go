@@ -731,8 +731,8 @@ func TestRulesValidationCenter(t *testing.T) {
 
 	// Real calendar golden run.
 	calendarRun := rulesRunValidation(t, env, root, rootCSRF, "calendar", calcore.AlgorithmVersion)
-	if calendarRun.Status != "passed" || calendarRun.Total != 8 || calendarRun.Passed != 8 || calendarRun.Failed != 0 ||
-		len(calendarRun.Results) != 8 {
+	if calendarRun.Status != "passed" || calendarRun.Total != 9 || calendarRun.Passed != 9 || calendarRun.Failed != 0 ||
+		len(calendarRun.Results) != 9 {
 		t.Fatalf("unexpected calendar run: %+v", calendarRun)
 	}
 	if calendarRun.Category != "calendar" || calendarRun.AlgorithmVersion != calcore.AlgorithmVersion ||
@@ -747,7 +747,7 @@ func TestRulesValidationCenter(t *testing.T) {
 			t.Fatalf("calendar case %s unexpected: %+v", item.CaseID, item)
 		}
 	}
-	for _, id := range []string{"C-01", "C-02", "C-03", "C-04", "C-05", "C-06", "C-07", "C-08"} {
+	for _, id := range []string{"C-01", "C-02", "C-03", "C-04", "C-05", "C-06", "C-07", "C-08", "C-09"} {
 		if _, ok := calendarCases[id]; !ok {
 			t.Fatalf("calendar case %s missing", id)
 		}
@@ -799,6 +799,12 @@ func TestRulesValidationCenter(t *testing.T) {
 	rulesMapString(t, c08.Actual, "utc", "2024-07-01T16:00:00Z")
 	rulesMapNumber(t, c08.Actual, "offsetSeconds", -14400)
 	rulesMapBool(t, c08.Actual, "dst", true)
+	c09 := calendarCases["C-09"]
+	rulesMapString(t, c09.Actual, "winterSolsticeUtc", "2024-12-21T09:20:35Z")
+	rulesMapString(t, c09.Actual, "shanghaiTerm", "冬至")
+	rulesMapString(t, c09.Actual, "shanghaiLocalDateTime", "2024-12-21T17:20:35+08:00")
+	rulesMapString(t, c09.Actual, "honoluluTerm", "冬至")
+	rulesMapString(t, c09.Actual, "honoluluLocalDateTime", "2024-12-20T23:20:35-10:00")
 
 	// Real sample golden run with digests and determinism.
 	sampleRun := rulesRunValidation(t, env, root, rootCSRF, "sample", samplecalc.AlgorithmVersion)
@@ -871,7 +877,7 @@ func TestRulesValidationCenter(t *testing.T) {
 	}
 	calendarCategory := byCategory["calendar"]
 	if calendarCategory.LatestRun == nil || calendarCategory.LatestRun.ID != calendarRun.ID ||
-		calendarCategory.LatestRun.Status != "passed" || calendarCategory.LatestRun.Total != 8 {
+		calendarCategory.LatestRun.Status != "passed" || calendarCategory.LatestRun.Total != 9 {
 		t.Fatalf("calendar latestRun wrong: %+v", calendarCategory.LatestRun)
 	}
 	sampleCategory := byCategory["sample"]
@@ -895,7 +901,7 @@ func TestRulesValidationCenter(t *testing.T) {
 	if history.Items[0].ID != sampleRun.ID || history.Items[1].ID != calendarRun.ID {
 		t.Fatalf("run history not newest first: %s", raw)
 	}
-	if len(history.Items[0].Results) != 3 || len(history.Items[1].Results) != 8 {
+	if len(history.Items[0].Results) != 3 || len(history.Items[1].Results) != 9 {
 		t.Fatalf("persisted results missing: %s", raw)
 	}
 	firstSample := history.Items[0].Results[0]

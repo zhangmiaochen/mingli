@@ -20,6 +20,20 @@ type SolarTerm struct {
 
 var beijingStandard = time.FixedZone("UTC+08:00", 8*60*60)
 
+// lunar-go uses ASCII codes for the terms that straddle the lunar-year
+// boundary (the previous year's 大雪/冬至 and next year's early terms). Those
+// codes are aliases in JIE_QI_IN_USE, not public term names; always expose the
+// canonical Chinese name so a December birth shows 冬至 rather than DONG_ZHI.
+var solarTermAliases = map[string]string{
+	"DA_XUE":   "大雪",
+	"DONG_ZHI": "冬至",
+	"XIAO_HAN": "小寒",
+	"DA_HAN":   "大寒",
+	"LI_CHUN":  "立春",
+	"YU_SHUI":  "雨水",
+	"JING_ZHE": "惊蛰",
+}
+
 // SolarTerms returns the 24 named terms whose Beijing-standard date falls in
 // the Gregorian year. The returned order is chronological by UTC instant.
 func SolarTerms(year int) (terms []SolarTerm, err error) {
@@ -39,18 +53,22 @@ func SolarTerms(year int) (terms []SolarTerm, err error) {
 	}
 	seen := map[string]bool{}
 	for index, rawName := range calendar.JIE_QI_IN_USE {
-		if rawName != stringsUpperASCII(rawName) {
-			continue
-		}
 		solar := calendar.NewSolarFromJulianDay(julianDays[index])
 		reference := time.Date(solar.GetYear(), time.Month(solar.GetMonth()), solar.GetDay(),
 			solar.GetHour(), solar.GetMinute(), solar.GetSecond(), 0, beijingStandard)
-		if reference.Year() != year || seen[rawName] {
+		if reference.Year() != year {
 			continue
 		}
-		seen[rawName] = true
+		name := rawName
+		if canonical, ok := solarTermAliases[rawName]; ok {
+			name = canonical
+		}
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
 		terms = append(terms, SolarTerm{
-			Name: rawName, InstantUTC: reference.UTC(),
+			Name: name, InstantUTC: reference.UTC(),
 			ReferenceTime: reference.Format(time.RFC3339), ReferenceZone: "UTC+08:00",
 		})
 	}
@@ -74,14 +92,4 @@ func solarTermOnLocalDate(loc *time.Location, date Date) (SolarTermOnDate, bool)
 		}
 	}
 	return SolarTermOnDate{}, false
-}
-
-func stringsUpperASCII(value string) string {
-	out := []rune(value)
-	for index, r := range out {
-		if r >= 'a' && r <= 'z' {
-			out[index] = r - ('a' - 'A')
-		}
-	}
-	return string(out)
 }

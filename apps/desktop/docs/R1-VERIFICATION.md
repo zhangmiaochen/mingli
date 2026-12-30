@@ -93,8 +93,8 @@ $ pnpm --filter @mingli/desktop build
 | --- | --- |
 | 路径 | `apps/desktop/bin/mingli-desktop.exe` |
 | 大小 | **16,816,640 字节** |
-| 修改时间 | 2026-12-30 16:05:30 |
-| SHA-256 | `6903B02074A786BAC704489FB2F8ACCC817D3E3696407B43D3D21407A98D5C00` |
+| 修改时间 | 2026-12-30 18:04:43 |
+| SHA-256 | `15EA2481C3D86A633BABE05E2BFFA38FD4596D7CBB5DA38F12F502CF9C52436E` |
 | Go 工具链 | go1.26.12 |
 | ProductName / CompanyName | 综合命理与占星平台 / 明理平台 |
 | FileVersion / ProductVersion | 0.2.0 / 0.2.0 |
@@ -114,10 +114,10 @@ $env:MINGLI_DESKTOP_WEBVIEW_DIR = "apps/desktop/.tmp/final-smoke/webview2"
 .\bin\mingli-desktop.exe
 ```
 
-约 10 秒后观察（Observed，2026-12-30 16:05）：
+约 12 秒后观察（Observed，2026-12-30 18:08；本轮重建 exe 后重跑）：
 
-- 进程 PID 66604，`Responding=True`，`MainWindowTitle=综合命理与占星平台`，StartTime 16:05:39。
-- stderr：`2026/12/30 16:05:40 [WebView2] Environment created successfully`。
+- 进程 PID 956，`Responding=True`，`MainWindowTitle=综合命理与占星平台`。
+- stderr：`2026/12/30 18:08:28 [WebView2] Environment created successfully`。
 - 数据库（只读打开检查）：`local_meta.schema_version="2"`、`PRAGMA user_version=2`；8 张 `local_*` 表齐全；`local_diagnostics` 旧行 `final-exe-r0-1` 保留；`desktop.key` 自动生成（45 字节，base64 32 字节 + 换行）；`webview2` 目录创建。
 - 验证后已 `Stop-Process` 结束进程；无残留 `mingli-desktop` 进程。
 - 环境变量未设置 `MINGLI_DESKTOP_ENCRYPTION_KEY`，因此本冒烟同时验证了自动 `desktop.key` 路径。带显式密钥的路径由 Go 测试与 E2E 覆盖。
@@ -130,7 +130,7 @@ $env:MINGLI_DESKTOP_WEBVIEW_DIR = "apps/desktop/.tmp/final-smoke/webview2"
 - 实现 Wails `/wails/runtime` 的最小 HTTP 传输：按 `methodID` 调用**真实** `PlatformService`（真实 SQLite、真实 AES-256-GCM、真实 cryptox、真实数据包下载/哈希/SQLite 事务），成功返回 200 JSON，Go 错误按 Wails `CallError` 格式返回 422 `{kind:"RuntimeError",message}`；
 - 通过 `/e2e/package.json` 提供合成数据包（内容、SHA 在 Node 侧现算），下载由 Go 真实发起 HTTP 请求到本机桥接。
 
-结果：`RESULT 63/63 checks passed`（最终代码与最终前端构建上复跑；`apps/desktop/.tmp/e2e/e2e.log`，本地证据，不提交）。
+结果：`RESULT 63/63 checks passed`（在包含冬至名称修复的重建后最终代码与前端构建上复跑；本轮 E2E 使用显式测试密钥 `MINGLI_DESKTOP_ENCRYPTION_KEY`，自动 `desktop.key` 路径由第 4 节 exe 冒烟覆盖；本地证据不提交）。
 
 | 组 | 覆盖（全部通过） |
 | --- | --- |

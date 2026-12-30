@@ -113,6 +113,10 @@ func TestGoldenSuitesUseRealVectors(t *testing.T) {
 	if byID["C-06"].Actual["instantGenerated"] != false || byID["C-06"].Actual["hourPillarGenerated"] != false {
 		t.Fatalf("C-06 unknown time mismatch: %+v", byID["C-06"].Actual)
 	}
+	if byID["C-09"].Actual["winterSolsticeUtc"] != "2024-12-21T09:20:35Z" ||
+		byID["C-09"].Actual["shanghaiTerm"] != "冬至" || byID["C-09"].Actual["honoluluTerm"] != "冬至" {
+		t.Fatalf("C-09 winter solstice canonical name mismatch: %+v", byID["C-09"].Actual)
+	}
 
 	// Re-derive the expected SHA-256 digests from the documented canonical input
 	// JSON instead of trusting the constants in the suite.

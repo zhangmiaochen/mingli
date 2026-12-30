@@ -11,7 +11,8 @@
 - 第七批收口：用户本人数据导出（SEC-05 部分）：仅本人拥有的档案、全部出生版本/历法快照、已授予分享与工程记录；附件下载、禁止缓存、导出审计与隐私排除项
 - 第八批收口：管理端审计日志多条件查询/筛选（ADM-12）：动作/操作者包含匹配、资源类型/结果精确匹配，筛选作用于总数与分页；补齐 R0/R1 33 个审计动作中文映射、输入校验与 LIKE 字面转义
 - 第九批（G1 准备）：交付 [ADR-0004 同步/冲突/删除语义提案](adr/0004-r1-sync-conflict-and-deletion.md)（R1-07 设计前置，待签）与 [R1 验收追踪矩阵](r1-acceptance.md)；逐项核对 R1-01 至 R1-08 与 G1 条件，不改变 R1/G1 未通过结论
-- 第十批（本轮）：CI 全栈容器冒烟覆盖未知时间 v2、本人数据导出（附件/范围/隐私/未认证 401）与审计四条件筛选（行与总数）；本地按工作流提取脚本等价执行通过
+- 第十批：CI 全栈容器冒烟覆盖未知时间 v2、本人数据导出（附件/范围/隐私/未认证 401）与审计四条件筛选（行与总数）；本地按工作流提取脚本等价执行通过
+- 第十一批（本轮）：修复冬至节气名称暴露 `DONG_ZHI` 内部别名的问题，统一为规范中文“冬至”；新增 C-09 冬至当地日期黄金用例及历史中国/南半球/欧洲 DST、跨年节气名称边界的自动化测试
 - 结论：**上述可运行范围均已完成并通过本地、PostgreSQL 集成与真实浏览器验证；R1 全阶段与 G1 尚未通过，不标记完成。**
 
 ## 1. 第一批已交付（a313cd1）
@@ -56,7 +57,7 @@
 - **规则版本状态机**：draft → in_review → published / rejected；rejected 可编辑回 draft；published/retired 不可改。规则键、语义版本、模块、算法版本、参数、数据引用、影响字段、变更说明、创建/提交/审核/发布/停用元数据与审计齐全。
 - **发布审批与自动退役**：只有 in_review 可审核；审核人不得是创建人或提交人；发布新版本自动退役同 ruleKey 原 published 版本，历史行保留；同 ruleKey 仅一个 published 由部分唯一索引兜底。
 - **验证门禁**：approve 前必须存在 category=module、algorithmVersion 匹配且**提交之后**的最新通过与验证运行；缺失/失败/过期分别返回 409 `validation_required` 的 `missing`/`failed`/`stale`。后台运行验证需 `rules.manage` + CSRF。
-- **算法验证中心**：`calendar` 8 例（C-01 2024-02-10 08:30 Asia/Shanghai 精确时间/农历/干支/UTC、C-02 闰月往返、C-03 立春 `2024-02-04T08:27:07Z` 与上海/檀香山当地日期、C-04 DST 缺口、C-05 回拨重叠、C-06 未知时间、C-07 历史日期、C-08 夏季 DST）；`sample` 3 例（0→7、42→133、-3→−2，含 SHA-256 输入摘要与重复确定性）。`bazi`、`ziwei`、`astrology`、`naming`、`compatibility`、`daily` 为规划占位（`available=false`），不得运行或计为通过。
+- **算法验证中心**：`calendar` 9 例（C-01 2024-02-10 08:30 Asia/Shanghai 精确时间/农历/干支/UTC、C-02 闰月往返、C-03 立春 `2024-02-04T08:27:07Z` 与上海/檀香山当地日期、C-04 DST 缺口、C-05 回拨重叠、C-06 未知时间、C-07 历史日期、C-08 夏季 DST、C-09 冬至规范名称与上海/檀香山当地日期）；`sample` 3 例（0→7、42→133、-3→−2，含 SHA-256 输入摘要与重复确定性）。`bazi`、`ziwei`、`astrology`、`naming`、`compatibility`、`daily` 为规划占位（`available=false`），不得运行或计为通过。
 - **影响分析**：`autoRecompute=false`，说明历史只读、重算须创建新记录；sample 统计 `sample_calculations` 的本版本与同 ruleKey 引用数；calendar 依据出生版本固化快照的规则键/版本统计本版本与同 ruleKey 引用数，`recordCount` 为 `birth_infos` 总行数（升级前未记录版本的旧行只计入总数），无估算数字。
 - **回滚**：复制旧 published/retired 版本的参数创建新 draft，补丁版本递增，再经提交→验证→审批；不原地点改回线上，不覆盖历史。
 - **管理端页面**：规则列表/筛选、草稿创建与编辑、提交、验证运行与门禁状态、逐用例 expected/actual、审批/驳回、影响分析、旧版本起草回滚、停用、算法清单、验证中心与运行历史；只读角色无写按钮。
@@ -95,7 +96,7 @@
 | Admin `typecheck/test/build` | 通过；14 文件、**146 用例**；生产构建通过 |
 | 桌面 `go vet .` / `go test -count=1 ./...` | 通过；**66 个顶层测试函数**；gofmt 无输出 |
 | 桌面前端 `typecheck/build` | 通过；1797 modules，JS 211.35 kB、CSS 67.74 kB |
-| 桌面 Wails | `wails3 generate bindings`：1 Service/18 Methods/27 Models；`wails3 build` exit 0；`bin/mingli-desktop.exe` 16,816,640 字节，SHA-256 `6903B020…98D5C00`，版本 0.2.0，go1.26.12；隔离 v1 旧库启动冒烟通过并保留 R0 诊断 |
+| 桌面 Wails | `wails3 build` exit 0；重建后的 `bin/mingli-desktop.exe` 16,816,640 字节，SHA-256 `15EA2481…C52436E`，版本 0.2.0，go1.26.12；隔离 v1 旧库启动冒烟通过并保留 R0 诊断（schema v2、8 张表、自动 `desktop.key`）；重建后 63/63 无头 E2E 通过 |
 | 桌面无头 E2E（Edge headless + 真实 Go 服务桥接） | 63/63 通过；覆盖档案/版本、离线历法、DST、未知时间、数据包成功/失败、离线验证、级联删除、R0 诊断、980 响应式；无预期外错误 |
 | 用户端浏览器 E2E（最终 Docker 构建产物 + 容器 API/PostgreSQL + Chromium） | 通过；在 v2 未知时间下展开 v1 历史，断言保存的结果快照含 `2024-02-10T00:30:00Z` 与规则 `1.0.0`；点击“导出我的数据”下载 `mingli-user-export-*.json`，断言 schema、本人邮箱、仅本人档案、2 个出生版本（v2 未知时间不生成 instant、v1 保留精确 UTC）、已授予分享、工程记录与计数，并确认无 `enc:v1:`/`password_hash` 及他人数据；新增截图 `r1-profile-version-snapshot.png`、`r1-profiles-export.png` |
 | 管理端浏览器 E2E（最终 Docker 构建产物 + 容器 API/PostgreSQL 17 + Chromium） | **18 步全通过**；记录/详情/来源/导入批次回滚/规则草稿/验证门禁/自审 403/第二位管理员发布/影响分析/验证中心；审计标签、四条件筛选（只返回 `rule.*` 的规则版本成功记录）、非法筛选本地拦截、重置与 390px 无横向溢出；补验记录表单创建/编辑与双管理员审核；无预期外 console error 或 pageerror；脚本 `apps/admin/e2e/r1_admin_e2e.py`，结果 `apps/admin/docs/r1-e2e-results.json`，15 张截图在 `apps/admin/docs/screenshots/r1-*.png` |
@@ -105,6 +106,7 @@
 | 数据 schema v2 | `hanzi` 18 字段 / `classics` 10 字段的迁移 0006 在 SQLite 与 PostgreSQL 均通过；校验覆盖分体系 `radical`/`extraStrokes`、`normLevel` 枚举、`compatibilityRisk` 数组与 CSV/JSON/XLSX 导出字段顺序；零真实记录、零预置来源 |
 | 来源授权证据门禁 | 单元/API 测试：`authorized` 缺许可名称或许可链接/授权依据被拒（422）；`pending` 可暂不完整；PATCH 转为授权同样校验；带 `licenseName + notes` 书面依据可保存；Docker/PostgreSQL 实测同样拒绝缺证据创建/PATCH 并接受书面依据；管理端表单同规则前置校验，新增 1 个测试用例 |
 | 审计日志查询与筛选（ADM-12） | Go API 测试：动作 `created` 跨身份/档案/工程动作、`user.` 仅命中本人导出；资源类型、结果精确；操作者大小写不敏感并可与动作/资源/结果组合；筛选后 `total` 与条数一致；`%`/`_` 按字面匹配；7 类非法输入 422。PostgreSQL 集成测试验证组合筛选、大小写与通配符转义。Admin 29 个审计映射/过滤校验用例 + 4 个 `AuditPage` 组件用例（条件作用于分页、非法输入保留旧列表、422 清除筛选）。浏览器 E2E 验证四条件筛选、重置与 390px 布局 |
+| 节气规范名称与时间边界（R1-08） | 修复 `SolarTerms` 将年末冬至返回为库别名 `DONG_ZHI` 的缺陷，规范为“冬至”；`TestSolarTermNamesAreCanonicalAcrossYears` 验证 1900/1950/2000/2024/2025/2100 每年 24 个节气、规范中文名、UTC+08:00 参考时刻与时间顺序；`TestHistoricalChinaDSTBoundariesAreNotSilentlyResolved` 验证 1986 年中国夏令时缺口/回拨及前后偏移；`TestNonUSDSZonesAreNotSilentlyResolved` 覆盖 Sydney/Berlin；`TestWinterSolsticeUsesCanonicalNameOnLocalDates` 验证冬至名称与跨当地日期；规则验证中心新增 C-09，共 9 个历法黄金用例。Docker/PostgreSQL 实测日历验证运行 9/9 通过；重建后的桌面 exe 通过隔离 v1→v2 冒烟与 63/63 无头 E2E。既有已固化快照按保存值返回、不重算；新计算使用规范名称 |
 | R1 验收追踪与 G1 设计前置 | [R1 验收追踪](r1-acceptance.md) 逐项核对 R1-01 至 R1-08 与 G1 条件，结论为**未通过**；[ADR-0004 提案](adr/0004-r1-sync-conflict-and-deletion.md) 给出 D-08/OPEN-11 的 S-01 至 S-10 建议基线、冲突/墓碑/备份恢复规则与 R5 验收用例，待签署。**本轮未新增同步实现、接口、数据库迁移或测试通过声明；R1 仍仅硬删除且无云同步** |
 | 本人数据导出 | Go API 测试：未认证/管理员会话 401；仅导出本人拥有的档案（含 v1/v2 历法快照明文）与本人工程记录，排除他人共享给本人的档案；空账号数组为 `[]`；无 `password_hash`/密码/`enc:v1:`/会话/令牌；`Content-Disposition`、`Cache-Control: no-store` 与 `user.data_exported` 审计。Web 5 个下载/错误映射用例与 3 个档案页交互用例；Docker/PostgreSQL/Chromium E2E 真实下载并核对内容、范围与隐私排除项，截图 `apps/web/docs/screenshots/r1-profiles-export.png` |
 | Docker Compose 五服务（最终镜像 + PostgreSQL） | 通过：健康启动、Nginx 配置与安全头、Admin 登录/概览、Web 登录/样例、加密档案与历法快照、未知时间 v2、分享与只读访问、Worker 任务；验证后已 `down -v` 清理 |

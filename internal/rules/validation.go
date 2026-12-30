@@ -354,6 +354,7 @@ func goldenCases(category string) []goldenCase {
 			{id: "C-06", name: "未知时间不生成 instant 或时柱", run: calendarCaseC06},
 			{id: "C-07", name: "历史日期农历与干支", run: calendarCaseC07},
 			{id: "C-08", name: "夏令时夏季偏移", run: calendarCaseC08},
+			{id: "C-09", name: "冬至规范名称与当地日期", run: calendarCaseC09},
 		}
 	case ModuleSample:
 		return []goldenCase{
@@ -685,6 +686,48 @@ func calendarCaseC08() (map[string]any, map[string]any) {
 	actual["utc"] = result.Instant.UTC
 	actual["offsetSeconds"] = result.Instant.OffsetSeconds
 	actual["dst"] = result.Instant.DST
+	return expected, actual
+}
+
+func calendarCaseC09() (map[string]any, map[string]any) {
+	expected := map[string]any{
+		"winterSolsticeUtc":     "2024-12-21T09:20:35Z",
+		"shanghaiTerm":          "冬至",
+		"shanghaiLocalDateTime": "2024-12-21T17:20:35+08:00",
+		"honoluluTerm":          "冬至",
+		"honoluluLocalDateTime": "2024-12-20T23:20:35-10:00",
+	}
+	actual := map[string]any{}
+	terms, err := calcore.SolarTerms(2024)
+	if err != nil {
+		actual["error"] = err.Error()
+		return expected, actual
+	}
+	for _, term := range terms {
+		if term.Name == "冬至" {
+			actual["winterSolsticeUtc"] = term.InstantUTC.Format(time.RFC3339)
+		}
+	}
+	shanghai, err := calcore.Convert(calcore.Input{
+		CalendarType: calcore.CalendarGregorian, Year: 2024, Month: 12, Day: 21,
+		TimeAccuracy: calcore.AccuracyUnknown, Timezone: "Asia/Shanghai",
+	})
+	if err != nil {
+		actual["shanghaiError"] = err.Error()
+	} else if shanghai.SolarTermOnDate != nil {
+		actual["shanghaiTerm"] = shanghai.SolarTermOnDate.Name
+		actual["shanghaiLocalDateTime"] = shanghai.SolarTermOnDate.LocalDateTime
+	}
+	honolulu, err := calcore.Convert(calcore.Input{
+		CalendarType: calcore.CalendarGregorian, Year: 2024, Month: 12, Day: 20,
+		TimeAccuracy: calcore.AccuracyUnknown, Timezone: "Pacific/Honolulu",
+	})
+	if err != nil {
+		actual["honoluluError"] = err.Error()
+	} else if honolulu.SolarTermOnDate != nil {
+		actual["honoluluTerm"] = honolulu.SolarTermOnDate.Name
+		actual["honoluluLocalDateTime"] = honolulu.SolarTermOnDate.LocalDateTime
+	}
 	return expected, actual
 }
 

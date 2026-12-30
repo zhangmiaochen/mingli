@@ -143,7 +143,7 @@ wails3 build
 | `pnpm --filter @mingli/desktop typecheck` | 通过（exit 0） |
 | `pnpm --filter @mingli/desktop build` | 通过（exit 0；Vite 8.4.6，1797 modules） |
 | `wails3 generate bindings -ts -i -clean=true` | 通过：1 Service / 18 Methods / 0 Enums / 27 Models |
-| `wails3 build`（最终） | exit 0；`bin/mingli-desktop.exe` **16,816,640 字节**，SHA-256 `6903B02074A786BAC704489FB2F8ACCC817D3E3696407B43D3D21407A98D5C00`，go1.26.12；FileVersion/ProductVersion 0.2.0 |
+| `wails3 build`（最终） | exit 0；`bin/mingli-desktop.exe` **16,816,640 字节**，SHA-256 `15EA2481C3D86A633BABE05E2BFFA38FD4596D7CBB5DA38F12F502CF9C52436E`，go1.26.12；FileVersion/ProductVersion 0.2.0 |
 | 最终 exe 启动冒烟 | 用 v1 旧库启动：进程 `Responding=True`、窗口标题“综合命理与占星平台”、stderr `[WebView2] Environment created successfully`；exe 打开后 `schema_version=2`、`user_version=2`、8 张 `local_*` 表、R0 旧诊断保留、自动生成 `desktop.key`（45 字节）与 WebView2 目录；验证后已结束进程 |
 | 无头浏览器 E2E（真实 Go 服务） | **63/63 检查通过**：本地静态服务器 + Wails `/wails/runtime` 桥接（真实 `PlatformService`、真实 SQLite/加密，非纯 mock），Edge headless 驱动生产 `frontend/dist`；覆盖档案创建/v2 未知时间/历法 C-01/DST 缺口/未知时间/保存与查询/数据包成功与哈希失败/非 http 拒绝/离线验证/级联删除/R0 诊断/980 响应式/预期 422 之外的零 console error、零 pageerror |
 | E2E 截图 | `docs/screenshots/r1-*.png`（合成数据；来自无头 Edge + 真实 Go 桥接，不是真实窗口截图） |
