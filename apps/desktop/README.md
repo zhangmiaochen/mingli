@@ -121,8 +121,9 @@ cd apps/desktop
 
 # Go 质量门禁
 gofmt -l (Get-ChildItem -Filter *.go).Name   # 无输出
-go vet .
+go vet ./...
 go test -count=1 ./...
+govulncheck ./...
 
 # 绑定（wails3 build 会自动执行）
 wails3 generate bindings -ts -i -clean=true
@@ -143,7 +144,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\desktop-e2e.ps
 
 - 桥接：`e2e_bridge_test.go` 使用 `//go:build e2e`，提供真实 `PlatformService` 的 `/wails/runtime` 最小 RPC 与 `/e2e/package.json` 合成数据包，并直接服务生产 `frontend/dist`；因此默认 `go test ./...` 的测试集不包含它，需用 `go test -tags e2e -run '^TestE2EBridge$' -count=1 -v` 显式运行，且仍要求 `MINGLI_DESKTOP_E2E_BRIDGE=1`。
 - 驱动：`e2e/run-e2e.mjs` 使用 `playwright-core` 启动无头 Microsoft Edge（可用 `MINGLI_DESKTOP_E2E_BROWSER` 指定路径），输出结构化结果 `docs/r1-e2e-results.json` 并刷新 `docs/screenshots/r1-*.png`。
-- 入口：`scripts/desktop-e2e.ps1` 负责安装 `apps/desktop/e2e` 依赖（缺失时）、清理旧数据库/旧证据、以隔离的 `MINGLI_DESKTOP_DB` 与显式测试密钥启动桥接、等待就绪、执行 Node 脚本，并在 `finally` 中结束桥接进程树；CI 的 `desktop` Windows 作业在 `wails3 build` 后调用它并上传结果 JSON 与截图。
+- 入口：`scripts/desktop-e2e.ps1` 负责安装 `apps/desktop/e2e` 依赖（缺失时）、清理旧数据库/旧证据、以隔离的 `MINGLI_DESKTOP_DB` 与显式测试密钥启动桥接、等待就绪、执行 Node 脚本，并在 `finally` 中结束桥接进程树；CI 的 `desktop` Windows 作业先运行 `gofmt`、`go vet ./...`、`govulncheck ./...`、`go test -count=1 ./...`，在 `wails3 build` 后调用该脚本并上传结果 JSON 与截图。
 - 证据：2026-12-30 通过 `scripts/desktop-e2e.ps1` 复跑 **63/63**，`expectedRequestFailures` 为 3（DST 缺口、哈希失败、非 http 三个预期 422），其余 console error、pageerror 与失败请求为 0。
 
 ### R1 实测结果（2026-12-30）
@@ -151,12 +152,13 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\desktop-e2e.ps
 | 验证 | 结果 |
 | --- | --- |
 | `gofmt -l`（`apps/desktop/*.go`） | 无输出 |
-| `go vet .` | 通过（exit 0） |
-| `go test -count=1 ./...` | 通过（`ok mingli.local/platform/apps/desktop`，约 3.2s；默认 64 个顶层测试函数 + 2 个测试辅助函数，含表驱动子用例；`e2e` 标签另增 1 个桥接测试） |
+| `go vet ./...` | 通过（exit 0；含 `build/` 下生成包） |
+| `govulncheck ./...` | 通过（exit 0，`No vulnerabilities found.`） |
+| `go test -count=1 ./...` | 通过（默认 64 个顶层测试函数 + 2 个测试辅助函数，含表驱动子用例；`e2e` 标签另增 1 个桥接测试） |
 | `pnpm --filter @mingli/desktop typecheck` | 通过（exit 0） |
 | `pnpm --filter @mingli/desktop build` | 通过（exit 0；Vite 8.4.6，1797 modules） |
 | `wails3 generate bindings -ts -i -clean=true` | 通过：1 Service / 18 Methods / 0 Enums / 27 Models |
-| `wails3 build`（最终） | exit 0；`bin/mingli-desktop.exe` **16,816,640 字节**，SHA-256 `15EA2481C3D86A633BABE05E2BFFA38FD4596D7CBB5DA38F12F502CF9C52436E`，go1.26.12；FileVersion/ProductVersion 0.2.0 |
+| `wails3 build`（最终，第 19 轮复跑） | exit 0；`bin/mingli-desktop.exe` **16,816,640 字节**，SHA-256 `15EA2481C3D86A633BABE05E2BFFA38FD4596D7CBB5DA38F12F502CF9C52436E`（与第 12 轮重建一致），go1.26.12；FileVersion/ProductVersion 0.2.0 |
 | 最终 exe 启动冒烟 | 用 v1 旧库启动：进程 `Responding=True`、窗口标题“综合命理与占星平台”、stderr `[WebView2] Environment created successfully`；exe 打开后 `schema_version=2`、`user_version=2`、8 张 `local_*` 表、R0 旧诊断保留、自动生成 `desktop.key`（45 字节）与 WebView2 目录；验证后已结束进程 |
 | 无头浏览器 E2E（真实 Go 服务，版本化） | **63/63 检查通过**（`scripts/desktop-e2e.ps1`）：本地静态服务器 + Wails `/wails/runtime` 桥接（真实 `PlatformService`、真实 SQLite/加密，非纯 mock），Edge headless 驱动生产 `frontend/dist`；覆盖档案创建/v2 未知时间/历法 C-01/DST 缺口/未知时间/保存与查询/数据包成功与哈希失败/非 http 拒绝/离线验证/级联删除/R0 诊断/980 响应式/预期 422 之外的零 console error、零 pageerror；结果见 `docs/r1-e2e-results.json` |
 | E2E 截图 | `docs/screenshots/r1-*.png`（合成数据；来自无头 Edge + 真实 Go 桥接，不是真实窗口截图） |

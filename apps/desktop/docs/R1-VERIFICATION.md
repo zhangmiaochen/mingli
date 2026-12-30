@@ -24,10 +24,12 @@
 $ cd apps/desktop
 $ gofmt -l (Get-ChildItem -Filter *.go).Name
 (no output)
-$ go vet .
+$ go vet ./...
 (exit 0)
+$ govulncheck ./...
+No vulnerabilities found.
 $ go test -count=1 ./...
-ok      mingli.local/platform/apps/desktop       ~3.3s（实测 3.178s–3.492s，随机器负载波动）
+ok      mingli.local/platform/apps/desktop       ~3.2s（实测随机器负载波动）
 ?       mingli.local/platform/apps/desktop/build/android/scripts/deps  [no test files]
 ?       mingli.local/platform/apps/desktop/build/ios                   [no test files]
 ?       mingli.local/platform/apps/desktop/build/ios/scripts/deps      [no test files]
@@ -35,6 +37,8 @@ ok      mingli.local/platform/apps/desktop       ~3.3s（实测 3.178s–3.492s�
 ```
 
 默认 `go test -count=1 ./...` 实际运行 **64 个顶层测试函数**（另有表驱动子用例与 2 个测试辅助函数 `testPackageBytes`、`testContext`）；`e2e_bridge_test.go` 带 `//go:build e2e`，仅在显式 `-tags e2e` 时新增 1 个桥接测试（共 65 个）。此前文档写的“66 个”把 2 个辅助函数计入，且下表中 `datapackage_test.go` 与 `store_test.go + service_test.go` 两行各多计 1；现已按 `go test -list '^Test'` 与按文件计数更正。按文件：
+
+CI 的 `desktop` Windows 作业运行同一组门禁（`gofmt` 根包检查、`go vet ./...`、`govulncheck ./...`、`go test -count=1 ./...`），随后 `wails3 build` 与 `scripts/desktop-e2e.ps1`；本轮在本地按该顺序完整模拟通过（见第 5 节）。
 
 | 文件 | 顶层测试数 | 覆盖重点 |
 | --- | --- | --- |
@@ -58,7 +62,7 @@ Wails v3.2.0 › Generate Bindings
  INFO  Output directory: ...\apps\desktop\frontend\bindings
 ```
 
-最终 `wails3 build` 输出（节选）：
+最终 `wails3 build` 输出（节选；第 19 轮复跑，产物大小与 SHA-256 与第 12 轮一致）：
 
 ```text
 Wails v3.2.0 › Build
@@ -130,7 +134,7 @@ $env:MINGLI_DESKTOP_WEBVIEW_DIR = "apps/desktop/.tmp/final-smoke/webview2"
 - 实现 Wails `/wails/runtime` 的最小 HTTP 传输：按 `methodID` 调用**真实** `PlatformService`（真实 SQLite、真实 AES-256-GCM、真实 cryptox、真实数据包下载/哈希/SQLite 事务），成功返回 200 JSON，Go 错误按 Wails `CallError` 格式返回 422 `{kind:"RuntimeError",message}`；
 - 通过 `/e2e/package.json` 提供合成数据包（内容、SHA 在 Node 侧现算），下载由 Go 真实发起 HTTP 请求到本机桥接。
 
-结果：`RESULT 63/63 checks passed`（2026-12-30 以仓库内脚本复跑；启动脚本清理旧数据库与旧证据后，以隔离的 `MINGLI_DESKTOP_DB`、显式测试密钥 `MINGLI_DESKTOP_ENCRYPTION_KEY` 与默认端口 `18765`（可用 `-Port` 覆盖）启动桥接，运行结束以 `taskkill /T /F` 结束进程树并确认端口释放）。机器可读证据见 [r1-e2e-results.json](r1-e2e-results.json)（`ok=true`、`63` 项检查、`expectedRequestFailures=3`、`unexpectedRequestFailures=0`、`unexpectedConsoleErrors=0`、`pageErrors=0`）；自动 `desktop.key` 路径仍由第 4 节 exe 冒烟覆盖。
+结果：`RESULT 63/63 checks passed`（2026-12-30 按桌面 CI 作业顺序复跑：`gofmt`/`go vet ./...`/`govulncheck ./...`/`go test -count=1 ./...` 全部通过 → `wails3 build`（exe 哈希不变）→ `scripts/desktop-e2e.ps1`；启动脚本清理旧数据库与旧证据后，以隔离的 `MINGLI_DESKTOP_DB`、显式测试密钥 `MINGLI_DESKTOP_ENCRYPTION_KEY` 与默认端口 `18765`（可用 `-Port` 覆盖）启动桥接，运行结束以 `taskkill /T /F` 结束进程树并确认端口释放）。机器可读证据见 [r1-e2e-results.json](r1-e2e-results.json)（`ok=true`、`63` 项检查、`expectedRequestFailures=3`、`unexpectedRequestFailures=0`、`unexpectedConsoleErrors=0`、`pageErrors=0`）；自动 `desktop.key` 路径仍由第 4 节 exe 冒烟覆盖。
 
 | 组 | 覆盖（全部通过） |
 | --- | --- |

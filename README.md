@@ -103,7 +103,7 @@ docker compose up -d --build
 
 `web`、`admin` 镜像仅由 Docker 运行，不要求宿主机 Node.js，也不运行 Vite 开发服务器。`worker` 复用后端镜像并覆盖入口为 `/app/worker`。`docker compose down -v` 会删除数据库卷，仅用于本地丢弃式环境。
 
-生产使用前必须设置 `APP_ENV=production`、`COOKIE_SECURE=true` 并配置 TLS；当前 Compose 文件只是本地/测试基线。正式密钥、域名、证书、备份和监控方案仍按 OPEN-12 确定。CI 中独立运行 PostgreSQL + 全栈容器冒烟测试，并在同一作业内执行管理端与用户端真实浏览器 E2E；Windows 桌面作业在构建后以 `e2e` 构建标签启动真实 Go 桥接并无头 Edge 执行桌面 E2E。真实测试环境自动部署需在目标信息确定后接入。
+生产使用前必须设置 `APP_ENV=production`、`COOKIE_SECURE=true` 并配置 TLS；当前 Compose 文件只是本地/测试基线。正式密钥、域名、证书、备份和监控方案仍按 OPEN-12 确定。CI 中独立运行 PostgreSQL + 全栈容器冒烟测试，并在同一作业内执行管理端与用户端真实浏览器 E2E；Windows 桌面作业在构建前对独立 Go module 执行 `gofmt`、`go vet`、`govulncheck` 与 `go test -count=1`，构建后以 `e2e` 构建标签启动真实 Go 桥接并无头 Edge 执行桌面 E2E。真实测试环境自动部署需在目标信息确定后接入。
 
 ## Wails 3 桌面端
 
@@ -139,6 +139,7 @@ pnpm --filter @mingli/desktop build
 
 # 桌面端 Go 测试与 Wails 构建
 Set-Location apps/desktop; go vet .; go test -count=1 ./...; wails3 build; Set-Location ../..
+Set-Location apps/desktop; govulncheck ./...; Set-Location ../..
 
 # 桌面端无头浏览器 E2E（需要已构建的 frontend/dist；脚本自启 Go 桥接并在结束后清理进程）
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\desktop-e2e.ps1

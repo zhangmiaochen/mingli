@@ -125,9 +125,27 @@ jobs:
         run: |
           go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
           echo "$(go env GOPATH)\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Desktop Go format check
+        working-directory: apps/desktop
+        shell: pwsh
+        run: |
+          $unformatted = gofmt -l (Get-ChildItem -Filter *.go).Name
+          if ($unformatted) {
+            $unformatted
+            exit 1
+          }
+      - name: Desktop Go vet
+        working-directory: apps/desktop
+        run: go vet ./...
+      - name: Desktop Go vulnerability scan
+        working-directory: apps/desktop
+        shell: pwsh
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          & "$(go env GOPATH)\bin\govulncheck.exe" ./...
       - name: Desktop Go tests
         working-directory: apps/desktop
-        run: go test ./...
+        run: go test -count=1 ./...
       - name: Build desktop binary
         working-directory: apps/desktop
         run: wails3 build
