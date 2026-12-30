@@ -17,7 +17,8 @@
 - 第十三批：审计日志增加日期范围筛选（管理端按本机自然日含起止、API 按 RFC3339 `from` 包含 / `to` 排他），补齐 API 边界测试与组件测试；管理端 E2E 五条件筛选通过。另修复任务租约测试的时间竞态
 - 第十四批：CI `compose-smoke` 增加 Python 3.11、Playwright 1.60.0 Chromium 安装及三组管理端浏览器 E2E（主流程、记录表单、双管理员审核）和证据 artifact；本地按 CI 顺序在同栈复跑通过
 - 第十五批：用户端浏览器 E2E 正式化至 `apps/web/e2e/r1_ui_e2e.py`，增加步骤与机器可读结果并接入 CI；本地按完整 CI 顺序（compose-smoke → 管理端三组 → 用户端）同栈执行通过
-- 第十六批（本轮）：算法清单新增 `parametersConsumed` 运行时能力标记；管理端规则列表、规则详情参数区与验证中心明确提示 R1 引擎尚未消费发布参数，并补充 API、组件与浏览器 E2E 断言
+- 第十六批：算法清单新增 `parametersConsumed` 运行时能力标记；管理端规则列表、规则详情参数区与验证中心明确提示 R1 引擎尚未消费发布参数，并补充 API、组件与浏览器 E2E 断言
+- 第十七批（本轮）：桌面无头浏览器 E2E 正式化——桥接移入 `apps/desktop/e2e_bridge_test.go` 并加 `e2e` 构建标签，驱动移入 `apps/desktop/e2e/run-e2e.mjs`（脚本目录解析截图路径、支持浏览器覆盖、输出 `docs/r1-e2e-results.json`），新增 `scripts/desktop-e2e.ps1` 统一启停桥接/隔离数据库/显式测试密钥并接入 Windows CI `desktop` 作业；本地复跑 63/63
 - 结论：**上述可运行范围均已完成并通过本地、PostgreSQL 集成与真实浏览器验证；R1 全阶段与 G1 尚未通过，不标记完成。**
 
 ## 1. 第一批已交付（a313cd1）
@@ -99,10 +100,10 @@
 | `govulncheck ./...` | `No vulnerabilities found`（含 excelize 新依赖） |
 | Web `typecheck/test/build` | 通过；18 文件、155 用例；生产构建成功 |
 | Admin `typecheck/test/build` | 通过；14 文件、**151 用例**；生产构建通过 |
-| 桌面 `go vet .` / `go test -count=1 ./...` | 通过；**66 个顶层测试函数**；gofmt 无输出 |
+| 桌面 `go vet .` / `go test -count=1 ./...` | 通过；默认 **64 个顶层测试函数**（另有 2 个测试辅助函数；`e2e` 标签另增 1 个桥接测试，共 65）；gofmt 无输出。此前文档的“66”把辅助函数计入且两行分行计数多计 1，已按 `go test -list '^Test'` 更正 |
 | 桌面前端 `typecheck/build` | 通过；1797 modules，JS 211.35 kB、CSS 67.74 kB |
 | 桌面 Wails | `wails3 build` exit 0；重建后的 `bin/mingli-desktop.exe` 16,816,640 字节，SHA-256 `15EA2481…C52436E`，版本 0.2.0，go1.26.12；隔离 v1 旧库启动冒烟通过并保留 R0 诊断（schema v2、8 张表、自动 `desktop.key`）；重建后 63/63 无头 E2E 通过 |
-| 桌面无头 E2E（Edge headless + 真实 Go 服务桥接） | 63/63 通过；覆盖档案/版本、离线历法、DST、未知时间、数据包成功/失败、离线验证、级联删除、R0 诊断、980 响应式；无预期外错误 |
+| 桌面无头 E2E（Edge headless + 真实 Go 服务桥接） | 版本化：`apps/desktop/e2e_bridge_test.go`（`//go:build e2e`）+ `apps/desktop/e2e/run-e2e.mjs` + `scripts/desktop-e2e.ps1`；本地经脚本 **63/63 通过**，`apps/desktop/docs/r1-e2e-results.json` 记录 `ok=true`；3 个预期 422 请求（DST 缺口、哈希失败、非 http），0 未预期 console error、0 pageerror、0 预期外失败请求；覆盖档案/版本、离线历法、DST、未知时间、数据包成功/失败、离线验证、级联删除、R0 诊断、980 响应式；脚本结束后桥接进程树已退出、端口已释放 |
 | 用户端浏览器 E2E（最终 Docker 构建产物 + 容器 API/PostgreSQL + Chromium） | 脚本正式化至 `apps/web/e2e/r1_ui_e2e.py`：**9 步通过、0 console error**，结果 `apps/web/docs/r1-e2e-results.json`；覆盖总览、建档历法预览、v1 精确时间、v2 未知时间与 v1 不可变快照、识别信息更新、只读分享、接收者无编辑/邀请入口、本人数据导出与删除。在 v2 未知时间下展开 v1 历史，断言快照含 `2024-02-10T00:30:00Z` 与规则 `1.0.0`；下载 `mingli-user-export-*.json` 断言 schema、本人邮箱、仅本人档案、2 个出生版本、分享与计数，确认无 `enc:v1:`/`password_hash`；截图见 `apps/web/docs/screenshots/r1-*.png` |
 | 管理端浏览器 E2E（最终 Docker 构建产物 + 容器 API/PostgreSQL 17 + Chromium） | **19 步全通过**；记录/详情/来源/导入批次回滚/规则草稿/验证门禁/自审 403/第二位管理员发布/影响分析/验证中心；规则列表、详情参数区与验证中心显示 R1 引擎参数消费边界提示；从 UI 运行 calendar 黄金用例 9/9 并显示 C-09 冬至规范名称与当地日期；审计标签、五条件筛选（含昨日–今日日期范围）、非法筛选本地拦截、重置与 390px 无横向溢出；补验记录表单创建/编辑与双管理员审核；无预期外 console error 或 pageerror；脚本 `apps/admin/e2e/r1_admin_e2e.py`，结果 `apps/admin/docs/r1-e2e-results.json`，17 张截图在 `apps/admin/docs/screenshots/r1-*.png` |
 | 管理端 E2E PostgreSQL 证据 | **6 个迁移（0001–0006）**；7 数据集（主 E2E 后 hanzi 2 条，补验“测”后 3 条，其余空）；`明` v3 approved、`地` v3 draft、`测` v4 approved；10 条记录版本；导入批次 2 行（1 有效/1 错误/1 跳过）已回滚；规则：启动种子 `calendar.baseline 1.0.0 published`、`sample.formula 1.0.0` 后被 1.0.4 自动退役，sample 1.0.1 draft、1.0.4 published；验证 sample 3/3（基线种子未伪造验证运行）；审计含 source/data/import/rule/validation 动作 |
@@ -118,6 +119,7 @@
 | Docker Compose 五服务（最终镜像 + PostgreSQL） | 通过：健康启动、Nginx 配置与安全头、Admin 登录/概览、Web 登录/样例、加密档案与历法快照、未知时间 v2、分享与只读访问、Worker 任务；验证后已 `down -v` 清理 |
 | CI 全栈冒烟扩展 | `.github/workflows/ci.yml` 的 `compose-smoke` 新增断言：v2 未知时间无 instant、sample 工程记录、`/api/v1/me/export` 附件头/计数/v1 与 v2 快照/无凭据与密文、未认证 401、审计四条件筛选只返回 1 条 `user.data_exported`；从工作流提取同一脚本在本地 Docker/PostgreSQL 17 栈执行通过（本地端口 18081/13000/13001），`bash -n` 通过。**GitHub 远端 Actions 尚未运行（无远端仓库、未推送），不宣称 CI 已通过** |
 | CI 浏览器 E2E 接入 | `compose-smoke` 作业新增 `actions/setup-python@v5`（3.11）、`playwright==1.60.0` + Chromium（含系统依赖）；运行前清理仓库内旧结果与截图，依次运行 `r1_admin_e2e.py`、`r1_record_form_e2e.py`、`r1_record_review_e2e.py`、`apps/web/e2e/r1_ui_e2e.py`，并分别上传 admin/web 的 `r1-e2e-results.json` 与 `r1-*.png`；YAML 解析通过。本轮本地按完整 CI 顺序先执行 compose-smoke API 断言，再在同一 Docker/PostgreSQL 栈运行管理端三组与用户端 E2E：主流程 19 步、用户端 9 步、0 非预期 console error，两项补验均通过。**GitHub 远端 Actions 尚未运行，不宣称 CI 已通过** |
+| CI 桌面 E2E 接入 | `.github/workflows/ci.yml` 的 `desktop` Windows 作业（改名 `Wails desktop build + browser E2E`）在 `wails3 build` 与 exe 上传后清理旧证据、运行 `scripts/desktop-e2e.ps1`、以 `if: always()` 上传 `desktop-r1-browser-e2e`（`r1-e2e-results.json` + `r1-*.png`）；默认 `go test ./...` 不编译桥接，`e2e` 标签才启用。脚本本地经 Windows PowerShell 5.1 实际执行通过（`-SkipNpmInstall` 未用，依赖自动安装）；**GitHub 远端 Actions 尚未运行，不宣称 CI 已通过** |
 | Docker 镜像重建 | API（114MB）、Web（74.4MB）、Admin（74.3MB）均由最终 Dockerfile 成功构建并参与上述验证；Web/Admin 使用 npm 安装 pnpm 12 以规避 Corepack 首次原生二进制下载卡顿 |
 | 桌面真实 exe 冒烟 | 旧 v1 库启动后 schema v2、8 张本地表、R0 诊断保留、自动 `desktop.key` 生成；进程 Responding；验证后已结束；无残留 |
 | 管理端 R1 API/UI 自动化 | Admin 151 用例（R1 新增 65，其中审计 22、规则参数边界 1）；数据后端/API 测试、规则包/API 测试覆盖权限、CSRF、自审、来源授权与许可证据、导入摘要/跳过、批次回滚冲突、发布门禁、回滚与影响真实计数；审计映射、筛选输入校验、日期范围换算、筛选查询/分页/总数与 422 恢复；规则能力标记与三处边界提示展示/隐藏；详见 [管理端 R1 验证记录](../apps/admin/docs/r1-verification.md) |
@@ -137,7 +139,7 @@
 
 1. 冻结并签署 R1/G1 所需的数据来源与授权清单（OPEN-04/05/06/07/08）及 R2 规则口径（D-01 至 D-04、OPEN-01/03）；对已授权来源按批次导入、审核并记录校验证据。
 2. 为 R2 的八字、占星、命名、合盘、黄历实现引擎对已发布规则参数的消费、参数级验证、字段影响与保存版本引用，满足“未通过不得发布”。
-3. 继续桌面收口（真实窗口交互验收、平台矩阵/签名按 D-07）与 R1 数据质量专项（笔画、五行、夏令时、节气边界）。
+3. 桌面浏览器 E2E 已进入仓库与 Windows CI 工作流；仍需真实窗口交互验收、平台矩阵/签名（按 D-07）与 R1 数据质量专项（笔画、五行、夏令时、节气边界）。
 4. 按 [R1 验收追踪](r1-acceptance.md) 在真实数据与规则样例具备后重新执行 G1 核对，并由责任人对 ADR-0004（D-08/OPEN-11）与 D-10 备份/保留事项给出结论；在此之前保持 R1 进行中，不将空数据集、合成样例或规划类别冒充已完成数据。
 
 架构与边界见 [ADR-0002](adr/0002-r1-profile-and-calendar.md)、[ADR-0003](adr/0003-r1-data-rules-offline.md)，同步/删除语义见 [ADR-0004 提案](adr/0004-r1-sync-conflict-and-deletion.md)；验收追踪见 [R1 验收追踪与 G1 准备状态](r1-acceptance.md)；验证基线见 [R1 黄金样例](r1-golden-samples.md)；数据来源状态见 [数据来源登记](data-sources.md)；待签决策与数据授权清单见 [G1 决策准备包](r1-g1-decision-pack.md) 与 [数据授权证据清单](r1-data-license-checklist.md)。

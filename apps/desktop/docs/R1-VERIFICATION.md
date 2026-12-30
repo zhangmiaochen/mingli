@@ -16,7 +16,7 @@
 | WebView2 Runtime | 159.0.4402.78 |
 | SQLite 驱动 | `modernc.org/sqlite` v1.64.0（纯 Go，WAL） |
 | 历法库 | 根模块 `github.com/6tail/lunar-go@v1.4.9`（经 `pkg/core/calendar` 复用） |
-| 无头浏览器 | Microsoft Edge 159.0.4402.78，headless；Playwright `playwright-core@1.66.1`（仅本地 `.tmp` harness） |
+| 无头浏览器 | Microsoft Edge 159.0.4402.78，headless；Playwright `playwright-core@1.66.1`（`apps/desktop/e2e` 独立依赖，不进入根工作区） |
 
 ## 2. Go 质量门禁
 
@@ -34,7 +34,7 @@ ok      mingli.local/platform/apps/desktop       ~3.3s（实测 3.178s–3.492s�
 (exit 0)
 ```
 
-66 个顶层测试函数（另有表驱动子用例），按文件：
+默认 `go test -count=1 ./...` 实际运行 **64 个顶层测试函数**（另有表驱动子用例与 2 个测试辅助函数 `testPackageBytes`、`testContext`）；`e2e_bridge_test.go` 带 `//go:build e2e`，仅在显式 `-tags e2e` 时新增 1 个桥接测试（共 65 个）。此前文档写的“66 个”把 2 个辅助函数计入，且下表中 `datapackage_test.go` 与 `store_test.go + service_test.go` 两行各多计 1；现已按 `go test -list '^Test'` 与按文件计数更正。按文件：
 
 | 文件 | 顶层测试数 | 覆盖重点 |
 | --- | --- | --- |
@@ -42,10 +42,10 @@ ok      mingli.local/platform/apps/desktop       ~3.3s（实测 3.178s–3.492s�
 | `crypto_test.go` | 8 | 自动生成 `desktop.key` 与 0600（Unix 断言）；环境变量优先且重启可读；无效/过短/过长环境变量失败关闭；损坏 key 文件失败关闭后修复可恢复；错误密钥失败关闭后恢复原密钥可读；密文篡改失败关闭；跨记录密文替换被 AAD 拒绝；SQLite/WAL/SHM/key 文件扫描不到姓名/备注/地点/日期/时区/干支明文 |
 | `profiles_test.go` | 9 | 档案生命周期、v1→v2→v3 版本历史、v2 未知时间不补全、v1 历史不被后续版本改写；SQL 层 UPDATE 触发器；approximate/range/shichen/unknown 五类不确定度；20 类非法输入零写入；删除级联出生版本与关联历法记录、不影响未关联记录/R0 诊断；不存在/非法 ID；按最近活动排序；JSON 不泄露密文；自动密钥重启可读 |
 | `calendar_records_test.go` | 7 | `ConvertCalendar` 复用根核心（UTC/农历/干支/节气/DST 缺口/重叠）；保存的输入/结果/来源快照完整且只读；UPDATE 触发器；删除触发器后篡改版本列仍被密文快照交叉校验拒绝；非法输入零写入、缺失档案不产生孤儿记录；按档案/创建时间/解析后公历日期（含农历闰月换算）查询与限制；加密落盘扫描；不存在记录与 JSON 形状 |
-| `datapackage_test.go` | 9 | 数据包 17 类非法格式；URL 协议/凭据/主机/长度与 SHA 格式；成功下载→版本/记录数/来源/三段 SHA/历史/原始字节/离线查询；13 类失败（哈希、网络、超时、超限、JSON、schema、HTTP 500/404、URL、SHA）均不改变当前包与历史；v1→v2 版本切换与失败 v3 不影响生效包；冷启动重开哈希复核与 `raw_content`/`expected_sha256` 篡改检测；离线操作零网络调用；空 URL/SHA 无默认值 |
+| `datapackage_test.go` | 8 | 数据包 17 类非法格式；URL 协议/凭据/主机/长度与 SHA 格式；成功下载→版本/记录数/来源/三段 SHA/历史/原始字节/离线查询；13 类失败（哈希、网络、超时、超限、JSON、schema、HTTP 500/404、URL、SHA）均不改变当前包与历史；v1→v2 版本切换与失败 v3 不影响生效包；冷启动重开哈希复核与 `raw_content`/`expected_sha256` 篡改检测；离线操作零网络调用；空 URL/SHA 无默认值 |
 | `verification_test.go` | 3 | 12 个黄金样例（11 历法 + 1 工程样例）全部通过，含 C-01 UTC/农历/干支、立春 `2024-02-04T08:27:07Z`、未知时间不生成 instant、`samplecalc` 向量；运行持久化并按最新在前；运行次数进入 `Status` |
 | `service_r1_test.go` | 5 | `Status` R0/R1 全部 JSON 键与嵌套 `dataPackage` 键；档案/历法服务流程；无效密钥失败关闭且 `ConvertCalendar` 仍可纯离线计算、补有效密钥后恢复；R1 方法在数据库不可用时失败、修复后恢复；冷启动篡改包在 `Status` 中显示 invalid 且拒绝记录 |
-| `store_test.go` + `service_test.go` | 20 | R0 原有测试保留（版本期望更新为 0.2.0 / schema 2 / user_version 2）：schema 创建、幂等、并发写、排序、上限、降级恢复、JSON 契约 |
+| `store_test.go` + `service_test.go` | 19 | R0 原有测试保留（版本期望更新为 0.2.0 / schema 2 / user_version 2）：schema 创建、幂等、并发写、排序、上限、降级恢复、JSON 契约 |
 
 测试全部使用合成数据（合成姓名、备注、地点、坐标、数据包记录），不包含真实个人信息。
 
@@ -124,13 +124,13 @@ $env:MINGLI_DESKTOP_WEBVIEW_DIR = "apps/desktop/.tmp/final-smoke/webview2"
 
 ## 5. 无头浏览器 E2E（真实 Go 服务桥接）：63/63
 
-方法：本地启动临时 `e2e_bridge_test.go`（**验证后已移除，不属交付物**；副本在 git 忽略的 `.tmp/e2e/`）：
+方法：仓库版本化的 `apps/desktop/e2e_bridge_test.go`（`//go:build e2e`，只能以 `-tags e2e -run '^TestE2EBridge$'` 启动，默认 `go test ./...` 不编译）、`apps/desktop/e2e/run-e2e.mjs` 与 `scripts/desktop-e2e.ps1`：
 - 静态托管最终 `frontend/dist`；
 - 以 Playwright 驱动本机 Edge headless（1280×820 与 980×680）；
 - 实现 Wails `/wails/runtime` 的最小 HTTP 传输：按 `methodID` 调用**真实** `PlatformService`（真实 SQLite、真实 AES-256-GCM、真实 cryptox、真实数据包下载/哈希/SQLite 事务），成功返回 200 JSON，Go 错误按 Wails `CallError` 格式返回 422 `{kind:"RuntimeError",message}`；
 - 通过 `/e2e/package.json` 提供合成数据包（内容、SHA 在 Node 侧现算），下载由 Go 真实发起 HTTP 请求到本机桥接。
 
-结果：`RESULT 63/63 checks passed`（在包含冬至名称修复的重建后最终代码与前端构建上复跑；本轮 E2E 使用显式测试密钥 `MINGLI_DESKTOP_ENCRYPTION_KEY`，自动 `desktop.key` 路径由第 4 节 exe 冒烟覆盖；本地证据不提交）。
+结果：`RESULT 63/63 checks passed`（2026-12-30 以仓库内脚本复跑；启动脚本清理旧数据库与旧证据后，以隔离的 `MINGLI_DESKTOP_DB`、显式测试密钥 `MINGLI_DESKTOP_ENCRYPTION_KEY` 与默认端口 `18765`（可用 `-Port` 覆盖）启动桥接，运行结束以 `taskkill /T /F` 结束进程树并确认端口释放）。机器可读证据见 [r1-e2e-results.json](r1-e2e-results.json)（`ok=true`、`63` 项检查、`expectedRequestFailures=3`、`unexpectedRequestFailures=0`、`unexpectedConsoleErrors=0`、`pageErrors=0`）；自动 `desktop.key` 路径仍由第 4 节 exe 冒烟覆盖。
 
 | 组 | 覆盖（全部通过） |
 | --- | --- |
@@ -146,7 +146,7 @@ $env:MINGLI_DESKTOP_WEBVIEW_DIR = "apps/desktop/.tmp/final-smoke/webview2"
 | 响应式 | 980×680 总览与离线历法 `documentElement.scrollWidth=980`，内容区 `scrollWidth=clientWidth=776`，无横向溢出 |
 | 稳定性 | 3 个预期 422 RuntimeError（DST 缺口、哈希失败、非 http URL）；除此之外 **0 未处理 console error、0 pageerror、0 预期外失败请求** |
 
-说明：Wails 浏览器环境会输出一条 “Browser Environment Detected” **warning**（非 error，R0 同样存在）；预期负向用例的 422 会被浏览器记为 failed resource load，已单独计数断言为 3。harness 仅存在于被忽略的 `.tmp/e2e/`（`run-e2e.mjs`、`e2e_bridge_test.go.txt`、`e2e.log`、`node_modules`），不进入交付与 git。
+说明：Wails 浏览器环境会输出一条 “Browser Environment Detected” **warning**（非 error，R0 同样存在）；预期负向用例的 422 会被浏览器记为 failed resource load，已单独计数断言为 3。桥接与 Node 驱动已进入仓库：`apps/desktop/e2e_bridge_test.go`、`apps/desktop/e2e/{run-e2e.mjs,package.json,package-lock.json}`、`scripts/desktop-e2e.ps1`；`node_modules`、桥接数据库与临时日志均被 git 忽略。GitHub Actions 的 `desktop` Windows 作业在 `wails3 build` 后调用该脚本并上传结果 JSON 与截图；**远端 Actions 尚未运行**，当前证据来自本地按相同脚本执行。
 
 ### 截图（无头 Edge 渲染最终 `frontend/dist`，数据来自真实 Go 桥接；非真实窗口截图）
 
@@ -161,11 +161,12 @@ $env:MINGLI_DESKTOP_WEBVIEW_DIR = "apps/desktop/.tmp/final-smoke/webview2"
 - [r1-verification-1280.png](screenshots/r1-verification-1280.png)
 - [r1-r0-1280.png](screenshots/r1-r0-1280.png)
 
-截图中出现的文件名/路径来自虚构的合成测试；`.tmp/e2e` 与最终 exe 冒烟目录已清理或保留在 git 忽略目录中。
+截图中出现的文件名/路径来自虚构的合成测试；旧 `.tmp/e2e` 临时副本已不再需要，最终 exe 冒烟目录保留在 git 忽略目录中。
 
 ## 6. 未验证 / 已知风险
 
 - 未做真实桌面窗口的交互式操作/窗口截图（仅无头 Edge + 真实 Go RPC 桥接，以及最终 exe 的进程/窗口/数据库/WebView2 启动冒烟）；未使用 CUA。
+- 桌面 E2E 依赖 Microsoft Edge 与已构建的 `frontend/dist`；未在 GitHub 托管 runner 上实际执行（仅本地用同一脚本验证），Edge 路径可由 `MINGLI_DESKTOP_E2E_BROWSER` 覆盖。
 - 未测试真实公网数据包 URL；数据包成功/失败路径由 `httptest` 与本地桥接 `/e2e/package.json` 覆盖；TLS 使用 Go 默认校验，未配置企业代理/自定义 CA。
 - 未在 macOS/Linux 上运行；未构建 NSIS/MSIX 安装包；未验证 `wails3 dev`。
 - 未做多进程同时写同一 SQLite 文件的压力测试；单实例 20 goroutine 写入已由 R0 测试覆盖。

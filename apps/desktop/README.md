@@ -28,7 +28,10 @@ apps/desktop/
 ├─ calendar_records.go       离线历法转换调用、只读加密快照、查询
 ├─ datapackage.go            数据包格式校验、下载、SHA-256、事务入库、冷启动复核
 ├─ verification.go           内置只读黄金样例、运行持久化
-├─ *_test.go                 迁移/加密/档案/历法/数据包/验证/服务测试（66 个顶层测试函数）
+├─ *_test.go                 迁移/加密/档案/历法/数据包/验证/服务测试（默认 64 个顶层测试函数 + 2 个测试辅助函数）
+├─ e2e_bridge_test.go        `e2e` 构建标签专用的真实 Go 桥接（默认 `go test ./...` 不编译）
+├─ e2e/run-e2e.mjs           无头 Edge 浏览器 E2E（63 项检查，输出结果 JSON 与截图）
+├─ e2e/package.json          E2E 独立 Node 依赖（playwright-core）
 ├─ frontend/src/App.vue      R1 工作台壳：导航、状态、总览、范围边界、R0 入口
 ├─ frontend/src/components/  BirthForm、ProfilesPanel、CalendarPanel、DataPackagePanel、
 │                            VerificationPanel、StatusOverview、DiagnosticsPanel 等
@@ -131,7 +134,17 @@ pnpm --filter @mingli/desktop build
 # 最终构建（生成绑定 → 前端 → 资源 → exe）
 wails3 build
 # 产物：bin/mingli-desktop.exe
+
+# 仓库根目录：桌面无头浏览器 E2E（自启 e2e 标签桥接，隔离数据库/显式测试密钥，结束后清理进程）
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\desktop-e2e.ps1
 ```
+
+### 桌面浏览器 E2E（版本化）
+
+- 桥接：`e2e_bridge_test.go` 使用 `//go:build e2e`，提供真实 `PlatformService` 的 `/wails/runtime` 最小 RPC 与 `/e2e/package.json` 合成数据包，并直接服务生产 `frontend/dist`；因此默认 `go test ./...` 的测试集不包含它，需用 `go test -tags e2e -run '^TestE2EBridge$' -count=1 -v` 显式运行，且仍要求 `MINGLI_DESKTOP_E2E_BRIDGE=1`。
+- 驱动：`e2e/run-e2e.mjs` 使用 `playwright-core` 启动无头 Microsoft Edge（可用 `MINGLI_DESKTOP_E2E_BROWSER` 指定路径），输出结构化结果 `docs/r1-e2e-results.json` 并刷新 `docs/screenshots/r1-*.png`。
+- 入口：`scripts/desktop-e2e.ps1` 负责安装 `apps/desktop/e2e` 依赖（缺失时）、清理旧数据库/旧证据、以隔离的 `MINGLI_DESKTOP_DB` 与显式测试密钥启动桥接、等待就绪、执行 Node 脚本，并在 `finally` 中结束桥接进程树；CI 的 `desktop` Windows 作业在 `wails3 build` 后调用它并上传结果 JSON 与截图。
+- 证据：2026-12-30 通过 `scripts/desktop-e2e.ps1` 复跑 **63/63**，`expectedRequestFailures` 为 3（DST 缺口、哈希失败、非 http 三个预期 422），其余 console error、pageerror 与失败请求为 0。
 
 ### R1 实测结果（2026-12-30）
 
@@ -139,13 +152,13 @@ wails3 build
 | --- | --- |
 | `gofmt -l`（`apps/desktop/*.go`） | 无输出 |
 | `go vet .` | 通过（exit 0） |
-| `go test -count=1 ./...` | 通过（`ok mingli.local/platform/apps/desktop`，约 3.3s；66 个顶层测试函数，含表驱动子用例） |
+| `go test -count=1 ./...` | 通过（`ok mingli.local/platform/apps/desktop`，约 3.2s；默认 64 个顶层测试函数 + 2 个测试辅助函数，含表驱动子用例；`e2e` 标签另增 1 个桥接测试） |
 | `pnpm --filter @mingli/desktop typecheck` | 通过（exit 0） |
 | `pnpm --filter @mingli/desktop build` | 通过（exit 0；Vite 8.4.6，1797 modules） |
 | `wails3 generate bindings -ts -i -clean=true` | 通过：1 Service / 18 Methods / 0 Enums / 27 Models |
 | `wails3 build`（最终） | exit 0；`bin/mingli-desktop.exe` **16,816,640 字节**，SHA-256 `15EA2481C3D86A633BABE05E2BFFA38FD4596D7CBB5DA38F12F502CF9C52436E`，go1.26.12；FileVersion/ProductVersion 0.2.0 |
 | 最终 exe 启动冒烟 | 用 v1 旧库启动：进程 `Responding=True`、窗口标题“综合命理与占星平台”、stderr `[WebView2] Environment created successfully`；exe 打开后 `schema_version=2`、`user_version=2`、8 张 `local_*` 表、R0 旧诊断保留、自动生成 `desktop.key`（45 字节）与 WebView2 目录；验证后已结束进程 |
-| 无头浏览器 E2E（真实 Go 服务） | **63/63 检查通过**：本地静态服务器 + Wails `/wails/runtime` 桥接（真实 `PlatformService`、真实 SQLite/加密，非纯 mock），Edge headless 驱动生产 `frontend/dist`；覆盖档案创建/v2 未知时间/历法 C-01/DST 缺口/未知时间/保存与查询/数据包成功与哈希失败/非 http 拒绝/离线验证/级联删除/R0 诊断/980 响应式/预期 422 之外的零 console error、零 pageerror |
+| 无头浏览器 E2E（真实 Go 服务，版本化） | **63/63 检查通过**（`scripts/desktop-e2e.ps1`）：本地静态服务器 + Wails `/wails/runtime` 桥接（真实 `PlatformService`、真实 SQLite/加密，非纯 mock），Edge headless 驱动生产 `frontend/dist`；覆盖档案创建/v2 未知时间/历法 C-01/DST 缺口/未知时间/保存与查询/数据包成功与哈希失败/非 http 拒绝/离线验证/级联删除/R0 诊断/980 响应式/预期 422 之外的零 console error、零 pageerror；结果见 `docs/r1-e2e-results.json` |
 | E2E 截图 | `docs/screenshots/r1-*.png`（合成数据；来自无头 Edge + 真实 Go 桥接，不是真实窗口截图） |
 
 详细验证记录见 [docs/R1-VERIFICATION.md](docs/R1-VERIFICATION.md)；R0 历史记录见 [docs/R0-VERIFICATION.md](docs/R0-VERIFICATION.md)。
@@ -159,5 +172,6 @@ wails3 build
 - **查询分页**：历法记录/数据包记录默认 50、上限 200，未做游标分页；档案列表不分页；历史仅保留最近 N 条。
 - **跨平台**：仅验证 Windows x64；macOS/Linux 仅保留 Wails 构建资产，未运行验证；未构建 NSIS/MSIX 安装包。
 - **真实窗口 UI**：E2E 用无头 Edge + 本地 Wails RPC 桥接驱动最终 `dist`；最终 exe 仅做启动/迁移/密钥/WebView2 冒烟，未做真实窗口交互截图（未使用 CUA）。
+- **E2E 运行依赖**：桌面 E2E 需要 Microsoft Edge（CI 的 `windows-latest` 自带）与已构建的 `frontend/dist`；`e2e` 构建标签的桥接只用于测试，不进入发布 exe。
 - **并发**：面向单实例桌面；WAL + busy_timeout 允许其他进程访问，但未做多进程写入压力测试。
 - **本地隐私边界**：R1 无日志明文；测试仅使用合成数据；`desktop.key` 与数据库位于本机用户目录（`MINGLI_DESKTOP_DB` 可覆盖），需依赖操作系统账户隔离。

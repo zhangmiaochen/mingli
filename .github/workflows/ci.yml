@@ -104,7 +104,7 @@ jobs:
         run: pnpm --filter ${{ matrix.package }} build
 
   desktop:
-    name: Wails desktop build
+    name: Wails desktop build + browser E2E
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -136,6 +136,24 @@ jobs:
           name: mingli-desktop-windows-amd64
           path: apps/desktop/bin/*.exe
           if-no-files-found: error
+      - name: Reset desktop E2E evidence
+        shell: pwsh
+        run: |
+          Remove-Item -Force -ErrorAction SilentlyContinue apps/desktop/docs/r1-e2e-results.json
+          Get-ChildItem -Path apps/desktop/docs/screenshots -Filter "r1-*.png" -File -ErrorAction SilentlyContinue |
+            Remove-Item -Force
+      - name: Desktop browser E2E
+        shell: pwsh
+        run: ./scripts/desktop-e2e.ps1
+      - name: Upload desktop E2E evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-r1-browser-e2e
+          path: |
+            apps/desktop/docs/r1-e2e-results.json
+            apps/desktop/docs/screenshots/r1-*.png
+          if-no-files-found: warn
 
   images:
     name: Image (${{ matrix.component }})

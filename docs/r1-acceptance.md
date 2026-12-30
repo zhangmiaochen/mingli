@@ -19,7 +19,7 @@ G1 条件取自 [开发计划 R1 节](../综合命理与占星平台_开发计�
 | 时间与历法边界样例通过 | **部分 / 待签** | C-01 至 C-09：农历新年、闰月、立春、DST 缺口/回拨重叠/夏季偏移、未知时间、历史日期、冬至规范名称与当地日期；历史中国/南半球/欧洲 DST 与节气名称单元测试；PostgreSQL/桌面复用同一核心；夏令时与节气边界有专项记录（见 §2） | R1-06 要求的各领域标准样例尚未由领域负责人签署；真实历史时区/地理数据源按 OPEN-08；极端早/晚年份的精度与年界顺序未做领域确认 |
 | 计算记录可复现且规则升级不覆盖历史 | **工程通过（限 R1 基线）** | 出生版本加密历法快照与算法/规则/数据版本；不可变版本；规则发布/退役/回滚均追加历史；影响分析真实计数；验证运行不伪造 | R1 引擎仍只使用代码基线；R2 规则参数消费和参数级业务验证未实现，详见 §3 |
 | 后台导入、按批次回滚与权限可用 | **工程通过** | 资料中心 API/服务/PostgreSQL 测试；管理端 19 步 E2E；批次回滚冲突报告；来源授权证据门禁；RBAC 与审计筛选 | 真实授权数据尚未导入；生产运营角色与最小权限复核尚未进行 |
-| 桌面本地存储和数据包可离线启动 | **工程通过（Windows 验证范围）** | 本地 SQLite v2 加密档案/版本/历法快照；数据包哈希/结构/冷启动校验；66 个 Go 顶层测试；63/63 无头 E2E；Windows exe 冒烟 | D-07 的首发平台、最低系统、签名与升级策略待签；macOS/Linux 与密钥轮换未验证；同步按 R5 |
+| 桌面本地存储和数据包可离线启动 | **工程通过（Windows 验证范围）** | 本地 SQLite v2 加密档案/版本/历法快照；数据包哈希/结构/冷启动校验；默认 64 个 Go 顶层测试（`e2e` 标签另增 1 个桥接测试）；版本化 63/63 无头 E2E（结果 JSON）；Windows exe 冒烟 | D-07 的首发平台、最低系统、签名与升级策略待签；macOS/Linux 与密钥轮换未验证；同步按 R5 |
 | R2 流派、规则、默认配置、D-01 与 D-02 首期范围已签署 | **未满足** | 已提供决策问题、范围建议、黄金样例模板与数据授权清单 | D-01 至 D-04、OPEN-01/03/05 等均待责任人签署；六个业务验证类别仍为规划占位 |
 | R1-07 要求 G1 前完成同步冲突与删除语义 ADR | **待签** | [ADR-0004](adr/0004-r1-sync-conflict-and-deletion.md) 已给出 S-01 至 S-10 决策基线、冲突/墓碑/备份恢复规则与 R5 验收清单；R1 未实现同步 | D-08/OPEN-11 签署；D-10 的备份与保留生命周期；R5-02 实现前仍需协议/故障注入详细设计 |
 
@@ -35,7 +35,7 @@ G1 条件取自 [开发计划 R1 节](../综合命理与占星平台_开发计�
 | **R1-04 后台资料中心** | 单条维护、停用/启用、CSV/XLSX/JSON 导入预览、映射、错误行、重复/缺失检查、摘要防过期、跳过错误行、批次回滚冲突报告、导出、来源授权门禁、双人审核与审计 | 资料中心 README；Go 单元/API/PostgreSQL 测试；管理端 19 步 E2E；审计多条件与日期范围筛选、筛选后总数 | 工程通过（合成夹具）；真实来源和内容、运营签署待外部；无真实业务记录 |
 | **R1-05 规则与引擎框架** | 代码算法只读；规则版本草稿/提交/验证门禁/双人审批/发布/自动退役/回滚起草；影响分析真实计数；API 启动幂等系统基线；验证中心 9 个历法 + 3 个工程样例；算法清单返回 `parametersConsumed` 能力且管理端三处提示 R1 参数尚未消费 | `internal/rules` 测试；管理端 E2E；[ADR-0003](adr/0003-r1-data-rules-offline.md) | 框架通过；R1 引擎不消费后台规则参数，验证为算法级；R2 须实现发布版本读取、参数 schema 校验与参数级黄金样例 |
 | **R1-06 R2 规则与数据准备** | 无已批准 R2 规则/数据；已整理决策问题、范围建议、黄金样例模板、数据授权清单；六个验证类别为规划占位 | [G1 决策准备包](r1-g1-decision-pack.md)；[数据授权清单](r1-data-license-checklist.md)；[R1 黄金样例](r1-golden-samples.md) | **未完成**：D-01 至 D-04、OPEN-01/03/05、真实授权数据均待签；不得用占位类别或建议口径充当已批准规则 |
-| **R1-07 桌面离线基础** | 本地 SQLite v2；加密本地档案/不可变出生版本；离线历法快照与本地记录；数据包下载、SHA-256/结构/冷启动校验；12 项离线验证；R0 诊断保留 | [桌面 R1 验证记录](../apps/desktop/docs/R1-VERIFICATION.md)；66 个 Go 测试；63/63 无头 E2E；Windows exe | 工程通过；ADR-0004 为待签提案（G1 前置）；D-07 平台/签名/升级待签；无账号/不上传/云同步按 R5，不宣称跨设备 |
+| **R1-07 桌面离线基础** | 本地 SQLite v2；加密本地档案/不可变出生版本；离线历法快照与本地记录；数据包下载、SHA-256/结构/冷启动校验；12 项离线验证；R0 诊断保留 | [桌面 R1 验证记录](../apps/desktop/docs/R1-VERIFICATION.md)；默认 64 个 Go 测试（`e2e` 标签 +1 桥接）；版本化 63/63 无头 E2E（`scripts/desktop-e2e.ps1`）；Windows exe | 工程通过；ADR-0004 为待签提案（G1 前置）；D-07 平台/签名/升级待签；无账号/不上传/云同步按 R5，不宣称跨设备 |
 | **R1-08 验证与数据责任** | 验证分类骨架、12 个真实黄金样例、回归运行与审计；数据来源/版权/授权清单；DST 缺口/回拨重叠/夏季偏移、历史中国/南半球时区、立春/冬至规范名称与当地日期的自动化样例；同步/删除语义需求与提案 | 验证中心 API/UI；[R1 黄金样例](r1-golden-samples.md)；[数据授权清单](r1-data-license-checklist.md)；`pkg/core/calendar` 测试；Docker/PostgreSQL 实测日历验证 9/9；管理端浏览器 E2E 运行 calendar 9/9 并显示 C-09；[ADR-0004](adr/0004-r1-sync-conflict-and-deletion.md) | 工程样例通过；汉字笔画/五行/频率等专项核对需真实授权数据与领域负责人，当前无法完成；夏令时/节气领域标准签署仍待 R1-06 |
 
 ## 3. 已执行验证基线
@@ -46,9 +46,10 @@ G1 条件取自 [开发计划 R1 节](../综合命理与占星平台_开发计�
 | PostgreSQL 集成 | PostgreSQL 17 迁移 0001–0006；`TestPostgresFoundation` 与资料中心 PostgreSQL 测试通过；审计筛选与通配符字面转义在真实 PostgreSQL 通过 | `internal/infrastructure/database/postgres_integration_test.go`、`internal/modules/datacenter/postgres_integration_test.go`；Docker E2E |
 | Web | `typecheck/test/build` 通过；18 文件、155 用例；正式化浏览器 E2E 9 步、0 console error（含本人导出真实下载）；结果 `apps/web/docs/r1-e2e-results.json` | `apps/web` 测试；`apps/web/e2e/r1_ui_e2e.py`；Web 截图 `r1-*.png` |
 | Admin | `typecheck/test/build` 通过；14 文件、151 用例；19 步真实浏览器 E2E、0 非预期 console error；截图 17 张（含 calendar 9/9、C-09、R1 参数边界提示、五条件审计筛选） | [管理端 R1 验证记录](../apps/admin/docs/r1-verification.md)、[r1-e2e-results.json](../apps/admin/docs/r1-e2e-results.json) |
-| 桌面 | 66 个 Go 顶层测试；`go vet`/gofmt 通过；Wails 重建；重建后 63/63 无头 E2E；Windows exe 的 v1→v2 隔离冒烟通过 | [桌面 R1 验证记录](../apps/desktop/docs/R1-VERIFICATION.md) |
+| 桌面 | 默认 64 个 Go 顶层测试（另 2 个辅助函数；`e2e` 标签 +1 桥接测试）；`go vet`/gofmt 通过；Wails 重建；仓库内脚本复跑 63/63 无头 E2E、0 未预期 console/page error；Windows exe 的 v1→v2 隔离冒烟通过 | [桌面 R1 验证记录](../apps/desktop/docs/R1-VERIFICATION.md)、[r1-e2e-results.json](../apps/desktop/docs/r1-e2e-results.json) |
 | 容器 | 最终 API/Web/Admin 镜像构建；PostgreSQL 17 五服务栈健康启动；管理端 E2E 在最终镜像上通过；验证后清理 | [R1 进展](r1-progress.md) 的审计筛选轮次记录 |
 | CI 全栈冒烟 | 扩展后的 `compose-smoke` API 断言在本地 Docker/PostgreSQL 17 栈按同一脚本等价执行通过（未知时间 v2、导出、401、审计四条件筛选与总数）；随后在同一栈按 CI 顺序运行管理端三组（主流程 19 步、补验两项）与用户端 E2E（9 步）通过；工作流 YAML 解析通过 | [CI 工作流](../.github/workflows/ci.yml)、[R1 进展](r1-progress.md)；**GitHub 远端 Actions 未运行，不宣称 CI 已通过** |
+| CI 桌面 E2E | `desktop` 作业在 `wails3 build` 后清理旧证据、运行 `scripts/desktop-e2e.ps1`（`e2e` 标签桥接 + 隔离 SQLite + 显式测试密钥 + 无头 Edge）并上传结果 JSON/截图；该脚本本地用 Windows PowerShell 5.1 执行通过（63/63） | [CI 工作流](../.github/workflows/ci.yml)、[桌面验证记录](../apps/desktop/docs/R1-VERIFICATION.md)；**GitHub 远端 Actions 未运行，不宣称 CI 已通过** |
 
 说明：当前证据全部使用合成/测试夹具或代码基线；**没有真实汉字、典籍、天文/占星数据记录**。`go test -race` 本机不可用，CI 在 Ubuntu 执行，不能将本机未运行的竞态检查写成本地通过。
 

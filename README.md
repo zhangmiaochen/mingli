@@ -103,7 +103,7 @@ docker compose up -d --build
 
 `web`、`admin` 镜像仅由 Docker 运行，不要求宿主机 Node.js，也不运行 Vite 开发服务器。`worker` 复用后端镜像并覆盖入口为 `/app/worker`。`docker compose down -v` 会删除数据库卷，仅用于本地丢弃式环境。
 
-生产使用前必须设置 `APP_ENV=production`、`COOKIE_SECURE=true` 并配置 TLS；当前 Compose 文件只是本地/测试基线。正式密钥、域名、证书、备份和监控方案仍按 OPEN-12 确定。CI 中独立运行 PostgreSQL + 全栈容器冒烟测试，并在同一作业内执行管理端与用户端真实浏览器 E2E；真实测试环境自动部署需在目标信息确定后接入。
+生产使用前必须设置 `APP_ENV=production`、`COOKIE_SECURE=true` 并配置 TLS；当前 Compose 文件只是本地/测试基线。正式密钥、域名、证书、备份和监控方案仍按 OPEN-12 确定。CI 中独立运行 PostgreSQL + 全栈容器冒烟测试，并在同一作业内执行管理端与用户端真实浏览器 E2E；Windows 桌面作业在构建后以 `e2e` 构建标签启动真实 Go 桥接并无头 Edge 执行桌面 E2E。真实测试环境自动部署需在目标信息确定后接入。
 
 ## Wails 3 桌面端
 
@@ -140,6 +140,9 @@ pnpm --filter @mingli/desktop build
 # 桌面端 Go 测试与 Wails 构建
 Set-Location apps/desktop; go vet .; go test -count=1 ./...; wails3 build; Set-Location ../..
 
+# 桌面端无头浏览器 E2E（需要已构建的 frontend/dist；脚本自启 Go 桥接并在结束后清理进程）
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\desktop-e2e.ps1
+
 # SQLite 快照与恢复校验（生产备份方案仍待 OPEN-12 确认）
 go run ./cmd/dbbackup -source .work/mingli.db -target .work/mingli-backup.db
 
@@ -150,7 +153,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\perf-smoke.ps1
 
 需要 PostgreSQL 的集成测试由 `POSTGRES_TEST_DSN` 开启；CI 使用独立 `mingli_test` 数据库运行该测试，并验证 PostgreSQL 方言迁移、登录、审计和任务领取。资料中心另提供 `DATACENTER_POSTGRES_TEST_DSN` 集成测试（会清理所给测试库的 public schema，仅用于丢弃式测试库）。普通 `go test ./...` 在未设置这些变量时会跳过 PostgreSQL 用例。容器冒烟需要 Docker 守护进程，CI 在本机没有 Docker 时仍是有效门禁；全栈容器冒烟同时断言未知时间 v2、本人数据导出（附件头、范围与计数、隐私排除项、未认证 401）和审计四条件筛选后的行与总数，随后安装 Playwright Chromium 并依次运行管理端主流程、记录表单、双管理员审核三组及用户端一组真实浏览器 E2E。
 
-管理端 R1 页面已通过 **Docker Compose + PostgreSQL 17 + Chromium** 的真实后端浏览器验收，脚本与证据见 [管理端 R1 验证记录](apps/admin/docs/r1-verification.md)；这些脚本已加入 CI 的 `compose-smoke` 作业（GitHub 远端 Actions 尚未运行，当前仅完成本地同栈顺序验证）。
+管理端 R1 页面已通过 **Docker Compose + PostgreSQL 17 + Chromium** 的真实后端浏览器验收，脚本与证据见 [管理端 R1 验证记录](apps/admin/docs/r1-verification.md)；这些脚本已加入 CI 的 `compose-smoke` 作业（GitHub 远端 Actions 尚未运行，当前仅完成本地同栈顺序验证）。Windows 桌面作业在 `wails3 build` 后运行 [scripts/desktop-e2e.ps1](scripts/desktop-e2e.ps1)：以 `e2e` 构建标签启动真实 Go 桥接、隔离 SQLite 数据库并使用显式测试密钥，无头 Edge 执行 63 项检查，随后上传结果 JSON 与 `r1-*.png` 截图；默认 `go test ./...` 不含桥接测试。
 
 `cmd/dbbackup` 只面向 SQLite，使用 `VACUUM INTO` 创建新快照并执行 `PRAGMA integrity_check`；目标文件必须不存在，避免覆盖已有备份。正式环境的 PostgreSQL 备份、恢复周期、RPO/RTO 和演练记录需按 OPEN-12、D-09 确认。
 
@@ -186,7 +189,7 @@ CI 在 `develop`、`main` 和版本 Tag 上推送通过扫描的 GHCR 镜像；f
 - **规则与验证中心**（`/api/v1/admin/rules/**` 与管理端“规则与验证”）：代码所有的只读算法版本（`calendar`、`sample`）；API 启动时为尚无历史的规则键幂等写入代码常量对应的已发布系统基线 `calendar.baseline@1.0.0`、`sample.formula@1.0.0`（不覆盖已有版本历史、不伪造验证运行）；规则版本草稿/提交/审核/发布/自动退役旧版本/停用/基于旧版本起草回滚；发布前必须由非创建人/非提交人审核，且提交后存在同模块、同算法版本的通过与验证运行；影响分析只报告真实统计并明确 `autoRecompute=false`——`sample` 按 `sample_calculations.rule_version` 计数，`calendar` 按出生版本固化快照的规则键/版本计数（升级前旧行只计入总数）；验证中心 `calendar` 9 例、`sample` 3 例真实黄金样例，其余 6 类为后续阶段规划占位。算法清单返回 `parametersConsumed` 能力标记；R1 的 `calendar`/`sample` 为 `false`，管理端规则列表、规则详情与验证中心均明确提示“新发布参数不会改变 R1 计算”。规则参数仅为 JSON 数据，后台不执行任意脚本。**R1 的历法与工程样例引擎仍直接使用代码基线，尚未读取后台发布参数；R2 引擎接入时必须消费发布版本并绑定参数级验证。**
 - **审计日志查询（ADM-12）**：管理端“审计日志”支持按动作代码、操作者邮箱做包含匹配，按资源类型、结果做精确筛选，并可按日期范围（本机自然日，含起止日）筛选；条件同时作用于总数与分页；动作/操作者大小写不敏感，`LIKE` 通配符按字面转义，非法输入或起止时间倒置返回 422 `validation_failed`；补全 R0/R1 共 33 个动作的中文映射与 12 类资源标签，未知动作仍保留原始代码。
 - **桌面端 R1**：本地 SQLite v2、加密本地档案与只增不改出生版本、离线历法转换与只读快照、本地历法记录、数据包 HTTP(S) 下载 + SHA-256/格式校验 + 冷启动完整性检查、12 项离线黄金验证、R0 诊断保留。入口与限制见 [桌面端 README](apps/desktop/README.md)。
-- **验证基线**：Web 18 文件/155 用例；Admin 14 文件/151 用例；桌面 Go 66 个顶层测试；后端 Go 测试包含资料中心、规则中心、档案、审计筛选与日期范围、历法、任务与 PostgreSQL 迁移集成；R1 Docker 五服务 PostgreSQL 冒烟、管理端浏览器 E2E 与用户端浏览器 E2E 通过。
+- **验证基线**：Web 18 文件/155 用例；Admin 14 文件/151 用例；桌面 Go 默认 64 个顶层测试（另有 2 个测试辅助函数；`e2e` 标签另增 1 个桥接测试）；后端 Go 测试包含资料中心、规则中心、档案、审计筛选与日期范围、历法、任务与 PostgreSQL 迁移集成；R1 Docker 五服务 PostgreSQL 冒烟、管理端浏览器 E2E、用户端浏览器 E2E 与桌面无头 Edge E2E（63/63）通过。
 
 尚未完成的 R1/G1 范围：经授权可追溯的汉字/笔画/五行/频率/典籍/天文/占星真实资料导入与校验；R2 首批业务的流派、规则、默认配置与标准样例（D-01 至 D-04、OPEN-01/03/05/06/07/08 等）；R1 引擎尚未消费后台发布的新规则参数（规则中心为治理与版本框架，R2 引擎须读取发布版本并做参数级验证）；G1 决策门与数据授权尚未签署。未取得合法授权的数据源按 OPEN-06/07/08 保持未导入，**不以合成样例或空数据集冒充 R1 验收通过**。
 
