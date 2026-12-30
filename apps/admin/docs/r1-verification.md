@@ -11,7 +11,7 @@
 |---|---|---|
 | 严格类型检查 | `pnpm --filter @mingli/admin typecheck` | exit 0 |
 | 单元/组件测试 | `pnpm --filter @mingli/admin test` | **14 个文件、168 个用例全部通过**（原 R0 86 + R1 新增 82，其中审计筛选/标签/日期 22、规则参数边界 1、数据集影响接口 1、导入状态清理 1、版本字段差异 4、审计导出 3、请求编号筛选 1、导入错误行报告 3、规则版本对比 4） |
-| 生产构建 | `pnpm --filter @mingli/admin build` | exit 0；1825 modules；JS 409.46 kB（gzip 122.43 kB）、CSS 106.64 kB（gzip 18.49 kB） |
+| 生产构建 | `pnpm --filter @mingli/admin build` | exit 0；1825 modules；JS 409.64 kB（gzip 122.56 kB）、CSS 106.64 kB（gzip 18.49 kB） |
 
 新增/修改的测试域：
 
@@ -35,7 +35,7 @@
 
 CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言后安装 Python 3.11、Playwright 1.60.0、openpyxl 3.1.5（生成合成 XLSX）与 Chromium，并按 `r1_admin_e2e.py` → `r1_record_form_e2e.py` → `r1_record_review_e2e.py` → `apps/web/e2e/r1_ui_e2e.py` 顺序执行，分别上传管理端与用户端结果和截图。本轮已在本地按相同顺序（先运行 compose-smoke 的 API 断言，再在同一 Docker/PostgreSQL 栈运行管理端三组与用户端 E2E）复跑通过；GitHub 远端 Actions 尚未运行。
 
-### 2.1 步骤结果（38 项全通过）
+### 2.1 步骤结果（39 项全通过）
 
 | 步骤 | 结果 |
 |---|---|
@@ -77,6 +77,7 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 | 审计请求编号筛选 | 通过；读取未筛选列表首行显示的请求编号（`af98f1df50a01570dedff4f1`），以大写输入后应用：筛选摘要仅显示“请求编号：af98f1df50a01570dedff4f1”，`筛选后共 1 条留痕`，页面唯一行 requestId 与该编号一致，其余 46 条未返回（1/47） |
 | 审计请求编号筛选重置 | 通过；重置后筛选摘要消失、请求编号输入清空，未筛选列表与 47 条总数恢复，随后导出 47 行仍与页面一致 |
 | 审计 CSV 导出 | 通过；恢复 1440px 视口后在未筛选状态点击“导出筛选结果（CSV）”，下载 `mingli-audit-logs-<UTC>Z.csv`；11 列表头，数据行 47 行，与页面“共 47 条留痕”一致；包含 `data.record.reviewed` 与 `rule.published`；导出后提示条自动消失，导出本身写入 `audit.exported` |
+| 审计导出完整性摘要 | 通过；计算下载 CSV 的 SHA-256 为 `a2c1e02025ce5d629764c344cf8aab7c471fae951224a77d83414ba2cb35b888`（18062 字节）；在审计页筛选动作 `audit.exported` 并展开该行，details 显示相同 `sha256`、`rows=47` 与 `bytes=18062`，截图 27 |
 | 浏览器稳定性 | `unexpectedConsoleErrors: []`；仅三条预期错误：登录前会话探测 401、自审故意触发的 403、空导入模板预览故意触发的 422（E2E 断言其恰好出现一次）；无 pageerror |
 
 ### 2.2 PostgreSQL 侧证据（主 E2E 与同栈补验）
@@ -91,7 +92,7 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 - `validation_runs`：`sample 0.1.0 passed 3/3` 与 `calendar 0.1.0 passed 9/9`（均由 E2E 实际运行）；系统基线种子不伪造验证运行，日历基线未伪造运行记录。
 - 补验创建 2 条合成出生版本（v1 精确 08:30、v2 未知时间）：两行均有 `enc:v1:` 加密 `calendar_snapshot_encrypted`、算法 `0.1.0`、规则键 `calendar.baseline`、规则版本 `1.0.0`、数据版本 `builtin:github.com/6tail/lunar-go@v1.4.9`；未知时间 v2 无 instant 且保留警告。对系统基线 `calendar.baseline 1.0.0` 的 impact 直接返回 `versionTracked=true`、`recordCount=2`、`versionReferences=2`、`ruleKeyReferences=2`。
 - `audit_logs` 可见 `source.created`（2 次：种子与浏览器创建）、`source.updated`（1 次：浏览器编辑）、`data.record.created`（5 次）、`data.record.updated`（3 次）、`data.record.submitted`（3 次：明 1 次、测 提交与重新提交各 1 次）、`data.record.reviewed`（3 次：明通过、测驳回与通过）、`data.record.retired`（3 次）、`data.record.reactivated`（1 次）、`data.import.applied/rolled_back`（各 3 次：种子导入、浏览器导入与浏览器错误行跳过导入）；规则侧 `reviewer2` 完成 `rule.reviewed` 1、`rule.published` 1、`rule.retired` 2（自动替换 `1.0.0` 与手动停用 `1.0.4`）、`rule.rollback_drafted` 1；另有 `rule.created/submitted`、`validation.run`（sample 3/3、calendar 9/9）。
-- 审计导出与请求编号回溯：E2E 在确认筛选与重置断言完成后执行未筛选导出，页面当时显示 `共 47 条留痕`，CSV 数据行亦为 47；导出写入一条 `audit.exported`（`resource_type=audit_log`、操作者 `reviewer2@example.test`、`details={"rows":47,"action":"","actor":"","from":"","requestId":"","resourceType":"","result":"","to":""}`），导出文件不包含这条新事件。同栈补验（记录表单/审核两次登录与记录操作）后 `audit_logs` 共 72 行、`audit.exported` 1 行（本轮未另做实时导出），记录版本 18、3 个批次均 `rolled_back`。请求编号回溯的实时验证在上一轮同栈执行：`60638be05c90e93b01e30f56` 一次请求写入 `rule.reviewed`/`rule.published`/`rule.retired`，大写查询 `total=3`、叠加 `action=rule.published` 为 1、按编号导出 3 行；本轮 API 测试与浏览器筛选（大写输入 1/47）继续通过。
+- 审计导出与请求编号回溯：E2E 在确认筛选与重置断言完成后执行未筛选导出，页面当时显示 `共 47 条留痕`，CSV 数据行亦为 47；导出写入一条 `audit.exported`（`resource_type=audit_log`、操作者 `reviewer2@example.test`、`details={"action":"","actor":"","bytes":18062,"from":"","requestId":"","resourceType":"","result":"","rows":47,"sha256":"a2c1e02025ce5d629764c344cf8aab7c471fae951224a77d83414ba2cb35b888","to":""}`），导出文件不包含这条新事件；响应头 `X-Content-SHA256` 与 details 的 `sha256` 均为该值（API 测试断言响应头等于响应体 SHA-256）。E2E 实测下载文件 SHA-256 为 `a2c1e020…b888`、18062 字节，并在审计页筛选 `action=audit.exported` 展开详情核对 `sha256`、`rows=47`、`bytes=18062` 一致。同栈补验（记录表单/审核两次登录与记录操作）后 `audit_logs` 共 72 行、`audit.exported` 1 行（本轮未另做实时导出），记录版本 18、3 个批次均 `rolled_back`。请求编号回溯的实时验证在上一轮同栈执行：`60638be05c90e93b01e30f56` 一次请求写入 `rule.reviewed`/`rule.published`/`rule.retired`，大写查询 `total=3`、叠加 `action=rule.published` 为 1、按编号导出 3 行；本轮 API 测试与浏览器筛选（大写输入 1/47）继续通过。
 - 导入报告下载不写库：预览错误行与批次跳过行报告在浏览器内由已加载数据生成，E2E 后 `audit_logs` 仍为 72 行、`audit.exported` 仅 1 条（审计 CSV 导出）；`reference_import_rows` 中 `browser-import-errors.csv` 的跳过行 2（key=甲）`errors_json` 含 3 条 `invalid_value`（`strokeSystems`/`categories`/`wuxing`），与下载的跳过行报告 3 行一致；批次合计仍 3 条、记录版本 18。
 - 记录“测”的审核循环：v1 创建、v2 编辑（notes 变更）、v3 提交、v4 审核驳回（备注“第一位审核人驳回：请补充笔画来源说明（合成）”）、v5 重新提交、v6 审核通过（备注“第二位管理员审核通过（合成）”）；每次动作都追加不可变版本并保留审核备注。
 - 审计筛选经真实 PostgreSQL 栈与浏览器验证：`action=rule.&resourceType=rule_version&result=success&actor=reviewer2` 加本机日期 `from`/`to`（前端换算为 UTC 边界）只返回匹配的 5 条；独立 PostgreSQL 集成测试另外验证了大小写不敏感的操作者、组合筛选、筛选后 total、`%` 按字面转义与空结果。
@@ -114,6 +115,7 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 - [JSON/XLSX 导入预览（合成 XLSX：星）](screenshots/r1-admin-ui-real-24-json-xlsx-import-preview.png)
 - [审计请求编号精确筛选（1/47 行）](screenshots/r1-admin-ui-real-25-audit-request-id.png)
 - [规则版本对比：1.0.4 对上一版本 1.0.1](screenshots/r1-admin-ui-real-26-rule-version-diff.png)
+- [审计导出完整性：下载文件 SHA-256 与 audit.exported 详情](screenshots/r1-admin-ui-real-27-audit-export-integrity.png)
 - [规则版本列表](screenshots/r1-admin-ui-real-05-rules-list.png)
 - [规则草稿创建](screenshots/r1-admin-ui-real-06-rule-created.png)
 - [待审核：验证门禁关闭](screenshots/r1-admin-ui-real-07-in-review-gate-closed.png)
@@ -157,14 +159,14 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 - 规则生命周期：仅已发布版本可停用，停用必须填写备注；停用后历史保留且仍可基于该版本起草回滚。回滚草稿必须填写备注，复制源版本的名称、参数、范围、算法版本与数据引用，生成同 ruleKey 的下一个补丁版本草稿，`based_on_id` 记录来源，不自动发布也不修改旧版本。
 - 规则版本对比：详情抽屉的“与上一版本对比”通过 `GET /api/v1/admin/rules/{id}/versions` 获取同 `ruleKey` 的全部版本（只读、读取权限；服务端按每页 100 拼接，`total` 为全部同键版本数，顺序同列表最新在前）；前端按语义版本选取严格小于当前版本的最近版本（同键、排除当前 id），与生命周期状态无关。比较参数（结构比较：对象键序不敏感、数组顺序敏感）与治理字段（名称、模块、算法版本、适用范围、规则说明、引用数据集、影响字段）；版本号、状态、生命周期时间与变更备注不参与比较。无可比较的更早版本时显示说明；历史加载失败只显示警告与重试，不阻塞查看/验证/审批；刷新或重试会重新拉取版本列表。对比为只读计算，不写库、不改变任何版本。规则列表另支持 `ruleKey` 精确筛选（经 ruleKey 格式校验，非法 422），可与 module/status/query/分页组合，与版本接口共用同一查询与排序。
 - 审计查询：`action` 与 `actor` 为大小写不敏感的包含匹配，`resourceType`、`result` 与 `requestId` 为精确匹配；`requestId` 不区分大小写并按完整编号匹配（不接受前缀），一次请求写入的多条审计（例如审批发布同时写入 `rule.reviewed`、`rule.published`、`rule.retired`）会一并返回，并可继续与其他条件组合；`from` 为包含下界、`to` 为排他上界，均为 RFC3339 时间并按 UTC 比较；管理端日期输入按浏览器本机时区的自然日换算，包含起止日期。筛选条件同时作用于列表与 `total`，分页保留筛选；非法动作/资源/结果/操作者/请求编号（仅允许字母、数字、点、下划线和连字符，最多 64 字符）或日期输入、起止时间倒置返回 422 `validation_failed`。查询参数全部绑定，`LIKE` 中的 `%`、`_` 与 `\` 按字面转义；`requestId` 使用 `LOWER(request_id) = ?` 精确比较。
-- 审计导出：`GET /api/v1/admin/audit-logs/export` 使用与列表相同的筛选与校验（含 `requestId`），按时间倒序导出最多 5000 条 CSV（11 列：id、created_at[UTC RFC3339Nano]、action、actor_user_id、actor_email、resource_type、resource_id、result、request_id、ip、details_json；UTF-8 无 BOM）。空结果 `422 empty_export`、超出上限 `422 export_too_large`（含 total/maxRows，不静默截断）、非法筛选 `422 validation_failed`；`= + - @`、Tab、CR 开头的单元格加 `'` 前缀防表格公式注入；成功导出在返回文件前写入 `audit.exported`（资源 `audit_log`，details 含行数、归一筛选与 `requestId`，from/to 为 UTC RFC3339 或空），导出文件不含该新事件；为空/超限/非法筛选时不会写 `audit.exported`。
+- 审计导出：`GET /api/v1/admin/audit-logs/export` 使用与列表相同的筛选与校验（含 `requestId`），按时间倒序导出最多 5000 条 CSV（11 列：id、created_at[UTC RFC3339Nano]、action、actor_user_id、actor_email、resource_type、resource_id、result、request_id、ip、details_json；UTF-8 无 BOM）。空结果 `422 empty_export`、超出上限 `422 export_too_large`（含 total/maxRows，不静默截断）、非法筛选 `422 validation_failed`；`= + - @`、Tab、CR 开头的单元格加 `'` 前缀防表格公式注入；成功导出在返回文件前写入 `audit.exported`（资源 `audit_log`，details 含行数、归一筛选、`requestId`、`bytes` 与 `sha256`，from/to 为 UTC RFC3339 或空），导出文件不含该新事件；为空/超限/非法筛选时不会写 `audit.exported`。摘要对最终写入响应的 CSV 字节计算（含表头、表头之外的行与行尾换行），响应头 `X-Content-SHA256` 为同一小写十六进制值；`audit.exported` 先于响应写出，因此记录与客户端收到的字节一致，导出文件被改动后重新计算的 SHA-256 将无法匹配留痕。审计页提示中说明 details 与 `X-Content-SHA256` 的核验用途。
 
 ## 4. 未在浏览器内逐项覆盖
 
 - 记录/来源的新建与编辑表单提交到真实后端：来源新建/编辑与授权门禁、记录停用/启用已在浏览器覆盖；记录新建/编辑由 `r1_record_form_e2e.py` 覆盖；记录审核驳回→重新提交→通过已在 `r1_record_review_e2e.py` 覆盖；更复杂的并发冲突与并发审核竞争仍由组件/API 测试覆盖，未在浏览器逐项操作。
 - 导入向导的浏览器流程：已通过浏览器真实上传 CSV、JSON、XLSX，自动映射、预览影响、错误行拦截、跳过、调整/忽略映射、重新预览、确认导入与批次回滚；预览错误行报告与批次跳过行报告已在浏览器真实下载并核对行数、行号、记录键与字段；报告的公式前缀防护、引号/换行转义与文件名由 `dataCenter.spec.ts` 覆盖，浏览器未上传含公式前缀的错误文件。其中 JSON/XLSX 只验证上传与预览（未在浏览器点击确认导入），其 apply 由 API 测试覆盖。
 - 导出文件实际下载：CSV/JSON/XLSX 三种格式均已在浏览器下载并校验内容与 active 过滤；其他数据集（dictionary/classics 等）未在浏览器逐个导出。
-- 审计日志导出与请求编号回溯：浏览器 E2E 验证请求编号筛选（首行编号、大写输入、1/47 命中、摘要与每行 requestId 一致）、重置恢复，以及未筛选导出（47 行与页面总数一致、11 列表头、含数据与规则动作）；按请求编号过滤的导出（3 行 CSV）由运行栈实时 API 检查与 API 测试覆盖，浏览器未逐项点击带筛选导出；带筛选条件的导出 URL 由组件测试覆盖，筛选/空结果/上限/公式防护/组合条件/导出审计由 API 测试覆盖。
+- 审计日志导出与请求编号回溯：浏览器 E2E 验证请求编号筛选（首行编号、大写输入、1/47 命中、摘要与每行 requestId 一致）、重置恢复，未筛选导出（47 行与页面总数一致、11 列表头、含数据与规则动作），并计算下载文件的 SHA-256 后展开 `audit.exported` 详情核对 `sha256`/`rows`/`bytes`；下载响应头 `X-Content-SHA256` 本身不在浏览器下载中读取，其等于响应体 SHA-256 由 API 测试断言；按请求编号过滤的导出（3 行 CSV）由上一轮运行栈实时 API 检查与 API 测试覆盖，浏览器未逐项点击带筛选导出；带筛选条件的导出 URL 由组件测试覆盖，筛选/空结果/上限/公式防护/组合条件/导出审计与摘要由 API 测试覆盖。
 - 规则版本对比：浏览器验证 1.0.4 对 1.0.1 与 1.0.5 对 1.0.4；语义版本排序、同键过滤、无更早版本、历史加载失败与重试、嵌套对象键序不敏感由 `RulesPage.spec.ts` 与 Go API 测试覆盖；未在浏览器构造跨 ruleKey 同名版本或超过 100 个版本的规则族。
 - 规则停用与基于旧版本起草回滚：本轮已在浏览器覆盖停用（备注必填）与基于已停用版本起草回滚草稿（备注必填、参数复制、草稿未发布）；回滚草稿的再次提交、验证与审批未在浏览器重复走完，由规则 API/服务测试覆盖。
 

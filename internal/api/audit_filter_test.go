@@ -3,7 +3,9 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/csv"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -14,6 +16,11 @@ import (
 
 	"mingli.local/platform/internal/modules/audit"
 )
+
+func csvDigestHex(body []byte) string {
+	sum := sha256.Sum256(body)
+	return hex.EncodeToString(sum[:])
+}
 
 type auditListItem struct {
 	ActorEmail   string `json:"actorEmail"`
@@ -299,8 +306,12 @@ func TestAuditLogRequestIDFilterAndExport(t *testing.T) {
 	}
 
 	// The export applies the same filter and records it in the audit.exported entry.
-	status, csvBody, _ := env.getRaw(admin, "/api/v1/admin/audit-logs/export?requestId=REQ-BETA-2")
+	status, csvBody, headers := env.getRaw(admin, "/api/v1/admin/audit-logs/export?requestId=REQ-BETA-2")
 	mustStatus(t, status, csvBody, http.StatusOK)
+	requestDigest := csvDigestHex(csvBody)
+	if headers.Get("X-Content-SHA256") != requestDigest {
+		t.Fatalf("request-filtered export digest = %q, want %q", headers.Get("X-Content-SHA256"), requestDigest)
+	}
 	records, err := csv.NewReader(bytes.NewReader(csvBody)).ReadAll()
 	if err != nil {
 		t.Fatalf("parse request-filtered export: %v", err)
@@ -312,7 +323,10 @@ func TestAuditLogRequestIDFilterAndExport(t *testing.T) {
 	if err := env.db.Get(&detailsJSON, `SELECT details_json FROM audit_logs WHERE action = ?`, "audit.exported"); err != nil {
 		t.Fatalf("load audit.exported details: %v", err)
 	}
-	for _, want := range []string{`"rows":1`, `"requestId":"req-beta-2"`} {
+	for _, want := range []string{
+		`"rows":1`, `"requestId":"req-beta-2"`, `"sha256":"` + requestDigest + `"`,
+		`"bytes":` + strconv.Itoa(len(csvBody)),
+	} {
 		if !strings.Contains(detailsJSON, want) {
 			t.Fatalf("audit.exported details missing %s: %s", want, detailsJSON)
 		}
@@ -372,10 +386,14 @@ func TestAuditLogCSVExportFiltersAuditAndLimits(t *testing.T) {
 	// Same filters as the list endpoint; the CSV has one header plus one row.
 	status, csvBody, headers := env.getRaw(admin, "/api/v1/admin/audit-logs/export?action=test.audit.export&resourceType=audit_export_test")
 	mustStatus(t, status, csvBody, http.StatusOK)
+	firstDigest := csvDigestHex(csvBody)
 	if !strings.Contains(headers.Get("Content-Type"), "text/csv") ||
 		!strings.Contains(headers.Get("Content-Disposition"), `attachment; filename="mingli-audit-logs-`) ||
 		!strings.HasSuffix(strings.TrimSpace(headers.Get("Content-Disposition")), `.csv"`) {
 		t.Fatalf("unexpected audit export headers: %v", headers)
+	}
+	if headers.Get("X-Content-SHA256") != firstDigest {
+		t.Fatalf("audit export digest header = %q, want %q", headers.Get("X-Content-SHA256"), firstDigest)
 	}
 	records, err := csv.NewReader(bytes.NewReader(csvBody)).ReadAll()
 	if err != nil {
@@ -401,15 +419,21 @@ func TestAuditLogCSVExportFiltersAuditAndLimits(t *testing.T) {
 	if err := env.db.Get(&detailsJSON, `SELECT details_json FROM audit_logs WHERE action = ?`, "audit.exported"); err != nil {
 		t.Fatalf("load audit.exported details: %v", err)
 	}
-	for _, want := range []string{`"rows":1`, `"action":"test.audit.export"`, `"resourceType":"audit_export_test"`, `"actor":""`} {
+	for _, want := range []string{
+		`"rows":1`, `"bytes":` + strconv.Itoa(len(csvBody)), `"sha256":"` + firstDigest + `"`,
+		`"action":"test.audit.export"`, `"resourceType":"audit_export_test"`, `"actor":""`,
+	} {
 		if !strings.Contains(detailsJSON, want) {
 			t.Fatalf("audit.exported details missing %s: %s", want, detailsJSON)
 		}
 	}
 
 	// Date filters apply to the export; newest first.
-	status, dateBody, _ := env.getRaw(admin, "/api/v1/admin/audit-logs/export?from=2020-01-01T08:00:00Z&to=2020-01-01T09:02:00Z")
+	status, dateBody, dateHeaders := env.getRaw(admin, "/api/v1/admin/audit-logs/export?from=2020-01-01T08:00:00Z&to=2020-01-01T09:02:00Z")
 	mustStatus(t, status, dateBody, http.StatusOK)
+	if dateHeaders.Get("X-Content-SHA256") != csvDigestHex(dateBody) {
+		t.Fatalf("date-filtered export digest = %q, want %q", dateHeaders.Get("X-Content-SHA256"), csvDigestHex(dateBody))
+	}
 	dateRecords, err := csv.NewReader(bytes.NewReader(dateBody)).ReadAll()
 	if err != nil {
 		t.Fatalf("parse date-filtered export: %v", err)

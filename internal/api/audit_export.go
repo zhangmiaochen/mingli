@@ -2,7 +2,9 @@ package api
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/csv"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -39,9 +41,11 @@ func csvSafeCell(value string) string {
 	return value
 }
 
-func auditFilterDetails(filter audit.Filter, rows int) map[string]any {
+func auditFilterDetails(filter audit.Filter, rows, bytes int, sha256Hex string) map[string]any {
 	details := map[string]any{
 		"rows":         rows,
+		"bytes":        bytes,
+		"sha256":       sha256Hex,
 		"action":       filter.Action,
 		"resourceType": filter.ResourceType,
 		"result":       filter.Result,
@@ -115,6 +119,10 @@ func (h *handler) adminExportAudit(w http.ResponseWriter, r *http.Request) {
 		h.writeServiceError(w, r, fmt.Errorf("flush audit export: %w", err))
 		return
 	}
+	// The digest binds the exact bytes handed to the client to the audit trail:
+	// anyone holding the CSV can hash it and match audit.exported details.
+	digest := sha256.Sum256(buffer.Bytes())
+	digestHex := hex.EncodeToString(digest[:])
 
 	// Audit the export before releasing the file: if the audit row cannot be
 	// written, do not hand out an unlogged copy of the audit trail.
@@ -124,7 +132,7 @@ func (h *handler) adminExportAudit(w http.ResponseWriter, r *http.Request) {
 			ActorUserID: principal.User.ID, ActorEmail: principal.User.Email,
 			Action: "audit.exported", ResourceType: "audit_log",
 			RequestID: httpx.RequestIDFromContext(r.Context()), IP: clientIP(r),
-			Details: auditFilterDetails(filter, len(logs)),
+			Details: auditFilterDetails(filter, len(logs), buffer.Len(), digestHex),
 		})
 	})
 	if err != nil {
@@ -135,6 +143,7 @@ func (h *handler) adminExportAudit(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
 	w.Header().Set("Content-Length", strconv.Itoa(buffer.Len()))
+	w.Header().Set("X-Content-SHA256", digestHex)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(buffer.Bytes())
 }

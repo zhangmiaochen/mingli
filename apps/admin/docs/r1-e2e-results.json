@@ -40,7 +40,7 @@
     },
     {
       "step": "import error report download",
-      "detail": "mingli-import-errors-hanzi-20261230T135405Z.csv: 3 error entries match the displayed error table; 6-column header"
+      "detail": "mingli-import-errors-hanzi-20261230T135959Z.csv: 3 error entries match the displayed error table; 6-column header"
     },
     {
       "step": "browser import blocks error rows",
@@ -48,7 +48,7 @@
     },
     {
       "step": "batch skipped-row report download",
-      "detail": "mingli-import-skipped-hanzi-20261230T135412Z.csv: 3 persisted error entries for skipped row 2 (甲), including strokeSystems"
+      "detail": "mingli-import-skipped-hanzi-20261230T140006Z.csv: 3 persisted error entries for skipped row 2 (甲), including strokeSystems"
     },
     {
       "step": "browser import skipped error row and rolled back",
@@ -96,7 +96,7 @@
     },
     {
       "step": "self-review rejected by backend and surfaced",
-      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：b60bb596725bbc9c2871e8d7"
+      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：9e7ad2bd1de8415da154e93e"
     },
     {
       "step": "second admin approved through UI",
@@ -144,7 +144,7 @@
     },
     {
       "step": "audit requestId filter",
-      "detail": "requestId 5e5f76e51b039e87c9e05966 (entered upper-case) returned 1 of 47 rows; every shown row shares it"
+      "detail": "requestId cb042434e4a29efe89e0542c (entered upper-case) returned 1 of 47 rows; every shown row shares it"
     },
     {
       "step": "audit requestId filter reset",
@@ -152,7 +152,11 @@
     },
     {
       "step": "audit CSV export",
-      "detail": "mingli-audit-logs-20261230T135508Z.csv: 47 data rows match the displayed unfiltered total; 11-column header"
+      "detail": "mingli-audit-logs-20261230T140100Z.csv: 47 data rows match the displayed unfiltered total; 11-column header"
+    },
+    {
+      "step": "audit export integrity digest",
+      "detail": "SHA-256 a2c1e02025ce5d62… matches audit.exported details; rows=47, bytes=18062"
     }
   ],
   "consoleErrors": [

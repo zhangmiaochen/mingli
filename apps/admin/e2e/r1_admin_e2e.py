@@ -14,6 +14,7 @@ under apps/admin/docs/. It requires a fresh stack because it creates fixed
 synthetic rule version 1.0.4 and imports "辰". No production data is used.
 """
 import csv
+import hashlib
 import http.cookiejar
 import io
 import urllib.error
@@ -1217,6 +1218,9 @@ def main():
             audit_name = audit_download.value.suggested_filename
             audit_path = os.path.join(audit_dir, audit_name)
             audit_download.value.save_as(audit_path)
+            with open(audit_path, "rb") as binary_handle:
+                audit_file_sha256 = hashlib.sha256(binary_handle.read()).hexdigest()
+            audit_file_bytes = os.path.getsize(audit_path)
             assert re.fullmatch(r"mingli-audit-logs-\d{8}T\d{6}Z\.csv", audit_name), audit_name
             with open(audit_path, encoding="utf-8", newline="") as handle:
                 audit_rows = list(csv.reader(handle))
@@ -1234,6 +1238,31 @@ def main():
             )
         finally:
             shutil.rmtree(audit_dir, ignore_errors=True)
+
+        # The digest recorded in the audit.exported event must match the exact
+        # bytes the operator downloaded, so exported evidence can be verified.
+        page.fill('[data-testid="audit-filter-action"]', "audit.exported")
+        with page.expect_response(
+            lambda response: "/api/v1/admin/audit-logs" in response.url and "action=audit.exported" in response.url,
+            timeout=15000,
+        ) as exported_filter_response:
+            page.click('[data-testid="audit-apply-filters"]')
+        assert exported_filter_response.value.status == 200, exported_filter_response.value.status
+        page.wait_for_selector('[data-testid="audit-filter-summary"]', timeout=15000)
+        expect(page.locator('[data-testid="audit-total"]')).to_contain_text("筛选后共", timeout=15000)
+        export_row = page.locator('.audit-table tr[data-audit-action="audit.exported"]').first
+        export_row.wait_for(state="visible", timeout=15000)
+        export_row.locator("button.details-toggle").click()
+        page.wait_for_selector(".audit-table tr.details-row .audit-details", timeout=15000)
+        export_details_text = page.locator(".audit-table tr.details-row .audit-details").first.inner_text()
+        assert '"sha256": "' + audit_file_sha256 + '"' in export_details_text, export_details_text[:400]
+        assert '"rows": ' + str(displayed_total) in export_details_text, export_details_text[:400]
+        assert '"bytes": ' + str(audit_file_bytes) in export_details_text, export_details_text[:400]
+        shot(page, "admin-ui-real-27-audit-export-integrity.png")
+        note(
+            "audit export integrity digest",
+            f"SHA-256 {audit_file_sha256[:16]}… matches audit.exported details; rows={displayed_total}, bytes={audit_file_bytes}",
+        )
 
         browser.close()
 
