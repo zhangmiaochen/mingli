@@ -532,6 +532,8 @@ export interface ImportPreview {
   skipInvalidRows?: boolean;
   sourceId?: string;
   canApply?: boolean;
+  /** ADM-11：确认导入前展示的基础资料影响分析（只读，不触发重算）。 */
+  dataImpact?: DatasetImpact;
 }
 
 export type ImportBatchStatus = "applied" | "rolled_back" | string;

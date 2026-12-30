@@ -167,6 +167,27 @@ describe('admin data API client', () => {
         previewDigest: 'digest-1',
         skipInvalidRows: false,
         canApply: false,
+        dataImpact: {
+          dataset: { key: 'hanzi', name: '汉字资料', schemaVersion: '3', fields: [] },
+          rules: [
+            {
+              id: 'rule-impact-import',
+              ruleKey: 'sample.formula',
+              name: '合成导入影响规则',
+              module: 'sample',
+              version: '9.9.8',
+              status: 'draft',
+              affectedFields: ['result'],
+              dataRefs: ['hanzi'],
+            },
+          ],
+          modules: ['sample'],
+          affectedFields: ['result'],
+          publishedRules: 0,
+          autoRecompute: false,
+          history: { supported: false, note: 'R1 计算引擎不消费基础资料' },
+          note: '基础资料变更不会自动改写历史计算结果',
+        },
       }),
     )
     vi.stubGlobal('fetch', mock)
@@ -184,6 +205,14 @@ describe('admin data API client', () => {
     expect(preview.impact).toMatchObject({ create: 1, update: 0, errorRows: 1, validRows: 1 })
     expect(preview.canApply).toBe(false)
     expect(preview.previewDigest).toBe('digest-1')
+    expect(preview.dataImpact?.dataset.key).toBe('hanzi')
+    expect(preview.dataImpact?.rules[0]).toMatchObject({
+      ruleKey: 'sample.formula',
+      status: 'draft',
+      dataRefs: ['hanzi'],
+    })
+    expect(preview.dataImpact?.autoRecompute).toBe(false)
+    expect(preview.dataImpact?.history.supported).toBe(false)
   })
 
   it('normalises batch detail rollback results and builds same-origin export URLs', async () => {

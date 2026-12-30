@@ -394,6 +394,10 @@ function normalizePreview(raw: unknown): ImportPreview {
     skipInvalidRows: body.skipInvalidRows === undefined ? undefined : bool(body.skipInvalidRows),
     sourceId: nullableStr(body.sourceId),
     canApply: body.canApply === undefined ? undefined : bool(body.canApply),
+    dataImpact:
+      body.dataImpact === undefined || body.dataImpact === null
+        ? undefined
+        : normalizeDatasetImpact(body.dataImpact),
   }
 }
 

@@ -275,6 +275,9 @@ def seed_fixtures():
     preview = expect_status("preview import", status, body, {200})
     assert preview["errorRows"] == 1 and preview["validRows"] == 1, preview
     assert preview["canApply"] is True, preview
+    preview_impact = preview.get("dataImpact")
+    assert preview_impact is not None and preview_impact["dataset"]["key"] == "hanzi", preview
+    assert preview_impact["autoRecompute"] is False and preview_impact["history"]["supported"] is False, preview_impact
     apply_fields = dict(base_fields)
     apply_fields["previewDigest"] = preview["previewDigest"]
     raw, headers = multipart(apply_fields, {"file": ("mingli-import.csv", csv_bytes, "text/csv")})

@@ -592,6 +592,30 @@ const previewBase: ImportPreview = {
   previewDigest: 'digest-first',
   skipInvalidRows: false,
   canApply: false,
+  dataImpact: {
+    dataset: hanziDataset,
+    rules: [
+      {
+        id: 'rule-impact-import',
+        ruleKey: 'sample.formula',
+        name: '合成导入影响规则',
+        module: 'sample',
+        version: '9.9.8',
+        status: 'draft',
+        affectedFields: ['result'],
+        dataRefs: ['hanzi'],
+      },
+    ],
+    modules: ['sample'],
+    affectedFields: ['result'],
+    publishedRules: 0,
+    autoRecompute: false,
+    history: {
+      supported: false,
+      note: 'R1 计算引擎不消费基础资料或数据包，暂无按数据版本统计的历史结果引用；R2 引擎接入后必须补齐数据版本引用与重算统计。',
+    },
+    note: '基础资料变更不会自动改写历史计算结果；重算必须创建新记录并保留旧版。',
+  },
 }
 
 const appliedBatch: ImportBatch = {
@@ -661,6 +685,15 @@ describe('DataPage · imports', () => {
     expect(firstPreviewInput?.file).toBeInstanceOf(File)
 
     expect(wrapper.get('[data-testid="preview-summary"]').text()).toContain('2')
+    const importImpact = wrapper.get('[data-testid="import-data-impact"]').text()
+    expect(importImpact).toContain('变更前规则影响')
+    expect(importImpact).toContain('自动重算：否')
+    expect(importImpact).toContain('引用该数据集的规则版本：1 个（已发布 0 个）')
+    expect(importImpact).toContain('sample.formula@9.9.8（draft · sample）')
+    expect(importImpact).toContain('受影响模块：sample')
+    expect(importImpact).toContain('受影响字段：result')
+    expect(importImpact).toContain('历史结果引用：暂不可统计')
+    expect(importImpact).toContain('不会自动改写历史计算结果')
     expect(wrapper.get('[data-testid="import-errors"]').text()).toContain('JSON 解析失败')
     expect(wrapper.get('[data-testid="import-errors"]').text()).toContain('invalid_json')
     expect(wrapper.get('[data-testid="import-rows"]').text()).toContain('明')

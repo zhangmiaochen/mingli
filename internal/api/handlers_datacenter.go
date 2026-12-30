@@ -135,6 +135,14 @@ type dataDatasetImpactResponse struct {
 	Note           string                  `json:"note"`
 }
 
+func datasetImpactView(dataset datacenter.Dataset, impact rules.DataImpact) dataDatasetImpactResponse {
+	return dataDatasetImpactResponse{
+		Dataset: dataset, Rules: impact.Rules, Modules: impact.Modules,
+		AffectedFields: impact.AffectedFields, PublishedRules: impact.PublishedRules,
+		AutoRecompute: impact.AutoRecompute, History: impact.History, Note: impact.Note,
+	}
+}
+
 func (h *handler) dataDatasetImpact(w http.ResponseWriter, r *http.Request) {
 	dataset, err := h.data.GetDataset(r.Context(), routeParam(r, "key"))
 	if err != nil {
@@ -146,11 +154,7 @@ func (h *handler) dataDatasetImpact(w http.ResponseWriter, r *http.Request) {
 		h.writeRulesError(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, dataDatasetImpactResponse{
-		Dataset: dataset, Rules: impact.Rules, Modules: impact.Modules,
-		AffectedFields: impact.AffectedFields, PublishedRules: impact.PublishedRules,
-		AutoRecompute: impact.AutoRecompute, History: impact.History, Note: impact.Note,
-	})
+	httpx.WriteJSON(w, http.StatusOK, datasetImpactView(dataset, impact))
 }
 
 // ------------------------------------------------------------------ records
@@ -343,7 +347,26 @@ func (h *handler) dataPreviewImport(w http.ResponseWriter, r *http.Request) {
 		h.writeDataError(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, preview)
+	dataset, err := h.data.GetDataset(r.Context(), preview.DatasetID)
+	if err != nil {
+		h.writeDataError(w, r, err)
+		return
+	}
+	impact, err := h.rules.ImpactForDataRef(r.Context(), preview.DatasetID)
+	if err != nil {
+		h.writeRulesError(w, r, err)
+		return
+	}
+	view := datasetImpactView(dataset, impact)
+	httpx.WriteJSON(w, http.StatusOK, dataImportPreviewResponse{ImportPreview: preview, DataImpact: &view})
+}
+
+// dataImportPreviewResponse keeps the existing import preview JSON shape and
+// adds the read-only ADM-11 dataset impact so operators see rule/module/field
+// references before confirming a bulk write.
+type dataImportPreviewResponse struct {
+	datacenter.ImportPreview
+	DataImpact *dataDatasetImpactResponse `json:"dataImpact,omitempty"`
 }
 
 func (h *handler) dataApplyImport(w http.ResponseWriter, r *http.Request) {

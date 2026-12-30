@@ -7,6 +7,7 @@ import type {
   ImportPreview,
 } from '@mingli/contracts'
 import {
+  Activity,
   ArrowRight,
   CheckCircle2,
   CircleAlert,
@@ -581,6 +582,45 @@ onBeforeUnmount(() => {
                 {{ formatNumber(preview.impact.skippedRows ?? (skipInvalidRows ? preview.errorRows : 0)) }}
               </strong>
             </div>
+          </div>
+
+          <div v-if="preview.dataImpact" class="import-impact" data-testid="import-data-impact">
+            <div class="import-impact__head">
+              <span class="import-impact__title">
+                <Activity :size="14" aria-hidden="true" />
+                变更前规则影响
+              </span>
+              <span class="import-impact__badge">自动重算：否</span>
+            </div>
+            <p class="import-impact__text">
+              引用该数据集的规则版本：{{ preview.dataImpact.rules.length }} 个（已发布
+              {{ preview.dataImpact.publishedRules }} 个）
+              <template v-if="preview.dataImpact.modules.length > 0">
+                · 受影响模块：{{ preview.dataImpact.modules.join('、') }}
+              </template>
+              <template v-if="preview.dataImpact.affectedFields.length > 0">
+                · 受影响字段：{{ preview.dataImpact.affectedFields.join('、') }}
+              </template>
+            </p>
+            <p
+              v-if="preview.dataImpact.rules.length === 0"
+              class="import-impact__text import-impact__text--muted"
+            >
+              当前没有规则版本在 dataRefs 中引用该数据集。
+            </p>
+            <ul v-else class="import-impact__rules">
+              <li v-for="rule in preview.dataImpact.rules" :key="rule.id">
+                {{ rule.ruleKey }}@{{ rule.version }}（{{ rule.status }} · {{ rule.module }}）
+              </li>
+            </ul>
+            <p class="import-impact__text">
+              历史结果引用：{{
+                preview.dataImpact.history.supported
+                  ? preview.dataImpact.history.note
+                  : '暂不可统计。' + preview.dataImpact.history.note
+              }}
+            </p>
+            <p class="import-impact__text import-impact__text--muted">{{ preview.dataImpact.note }}</p>
           </div>
 
           <div class="mapping-block">
@@ -1450,6 +1490,64 @@ onBeforeUnmount(() => {
 
 .stat-card--danger .stat-card__value {
   color: #a13a3a;
+}
+
+.import-impact {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  border: 1px solid #d7e7ee;
+  border-radius: 6px;
+  background: #f6fafb;
+}
+
+.import-impact__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.import-impact__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #2f5c70;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.import-impact__badge {
+  border-radius: 999px;
+  padding: 2px 8px;
+  background: #edf5f8;
+  color: #2f5c70;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.import-impact__text {
+  margin: 0;
+  color: #4e6274;
+  font-size: 11.5px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.import-impact__text--muted {
+  color: #7a8c9b;
+}
+
+.import-impact__rules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0;
+  padding-left: 16px;
+  color: #3f5566;
+  font-size: 11.5px;
+  line-height: 1.6;
 }
 
 .mapping-block,

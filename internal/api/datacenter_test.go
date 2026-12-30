@@ -1066,6 +1066,20 @@ func TestDataCenterImportPreviewApplyRollback(t *testing.T) {
 	reviewer, reviewerSession := env.createReviewer(admin, csrf, "import-reviewer@example.test", "ReviewerPassw0rd-2026!")
 	source := env.createSourceOK(admin, csrf, sourceInput("synthetic-import-hanzi", "合成汉字导入来源", "dictionary", "authorized"))
 	_ = reviewerSession
+	ruleService, err := rules.NewService(context.Background(), env.db)
+	if err != nil {
+		t.Fatalf("rules service: %v", err)
+	}
+	if _, err := ruleService.CreateRule(context.Background(),
+		rules.Actor{UserID: "import-rule-root", Email: "import-rule-root@example.test", RequestID: "req-import-impact", IP: "127.0.0.1"},
+		rules.RuleDraftInput{
+			RuleKey: rules.RuleKeySample, Name: "合成导入影响规则", Module: rules.ModuleSample, Version: "9.9.8",
+			AlgorithmVersion: core.AlgorithmVersion, Scope: "导入影响测试", Description: "仅用于导入预览影响分析的合成规则",
+			Params: json.RawMessage(`{"coefficient":3,"offset":7}`), DataRefs: []string{"hanzi"},
+			AffectedFields: []string{"result"}, ChangeNote: "导入预览影响测试",
+		}); err != nil {
+		t.Fatalf("create import impact rule: %v", err)
+	}
 
 	const previewPath = "/api/v1/admin/data/imports/preview"
 	const applyPath = "/api/v1/admin/data/imports"
@@ -1105,6 +1119,19 @@ func TestDataCenterImportPreviewApplyRollback(t *testing.T) {
 	status, body, _ = env.upload(admin, previewPath, fieldsWith(nil), fileName, csvData, csrf)
 	mustStatus(t, status, body, http.StatusOK)
 	preview := decode[datacenter.ImportPreview](t, body)
+	var previewWithImpact struct {
+		DataImpact *dcDatasetImpact `json:"dataImpact"`
+	}
+	if err := json.Unmarshal(body, &previewWithImpact); err != nil {
+		t.Fatalf("decode import preview impact: %v", err)
+	}
+	if previewWithImpact.DataImpact == nil || previewWithImpact.DataImpact.Dataset.Key != "hanzi" ||
+		len(previewWithImpact.DataImpact.Rules) != 1 || previewWithImpact.DataImpact.Rules[0].RuleKey != rules.RuleKeySample ||
+		previewWithImpact.DataImpact.PublishedRules != 0 || previewWithImpact.DataImpact.AutoRecompute ||
+		len(previewWithImpact.DataImpact.Modules) != 1 || previewWithImpact.DataImpact.Modules[0] != rules.ModuleSample ||
+		previewWithImpact.DataImpact.History.Supported {
+		t.Fatalf("import preview missing data impact: %+v", previewWithImpact.DataImpact)
+	}
 	if preview.TotalRows != 9 || preview.ValidRows != 2 || preview.ErrorRows != 7 || len(preview.Errors) != 7 {
 		t.Fatalf("unexpected preview counts: total=%d valid=%d errors=%d list=%d", preview.TotalRows, preview.ValidRows, preview.ErrorRows, len(preview.Errors))
 	}
