@@ -341,6 +341,16 @@ export function validateSourceForm(values: SourceFormValues): SourceFormErrors {
     errors.licenseUrl = '许可链接需以 http:// 或 https:// 开头'
   }
   if (values.authorizationStatus === '') errors.authorizationStatus = '必须选择授权状态'
+  // Mirror the backend compliance gate so an operator cannot mark a source as
+  // authorized without a named licence and a URL or written authorization basis.
+  if (values.authorizationStatus === 'authorized') {
+    if (values.licenseName.trim() === '') {
+      errors.licenseName = '授权状态为“已授权”时必须填写许可名称'
+    }
+    if (licenseUrl === '' && values.notes.trim() === '') {
+      errors.notes = '已授权来源必须填写许可链接，或在备注中写明授权依据'
+    }
+  }
   return errors
 }
 

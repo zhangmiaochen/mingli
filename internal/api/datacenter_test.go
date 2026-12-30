@@ -313,6 +313,18 @@ func TestDataCenterPermissionsCSRFAndSourceProtection(t *testing.T) {
 	if !dcFieldsPresent(details, "kind", "invalid_enum") {
 		t.Fatalf("kind validation detail missing: %s", body)
 	}
+	// A bare authorized status cannot unlock record approval without licence
+	// evidence: require a licence name and either a URL or a written basis.
+	noEvidence := sourceInput("synthetic-no-evidence", "合成无授权依据来源", "dictionary", "authorized")
+	delete(noEvidence, "licenseName")
+	delete(noEvidence, "licenseUrl")
+	delete(noEvidence, "notes")
+	status, body = env.do(admin, http.MethodPost, "/api/v1/admin/data/sources", noEvidence, csrf, nil)
+	expectError(t, status, body, http.StatusUnprocessableEntity, "validation_failed")
+	_, _, evidenceDetails := errorDetails[dcFieldErrorsDetails](t, body)
+	if !dcFieldsPresent(evidenceDetails, "licenseName", "missing_required") || !dcFieldsPresent(evidenceDetails, "licenseUrl", "missing_required") {
+		t.Fatalf("authorized source licence evidence details missing: %s", body)
+	}
 
 	// Create the authorized synthetic source used by fixtures.
 	authorized := env.createSourceOK(admin, csrf, sourceInput("synthetic-authorized-01", "合成已授权来源", "dictionary", "authorized"))

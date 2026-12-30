@@ -58,6 +58,7 @@ func TestPostgresReferenceDataFlow(t *testing.T) {
 	source, err := service.CreateSource(ctx, actor1, SourceInput{
 		Code: "synthetic-pg-01", Name: "合成 PostgreSQL 来源", Kind: SourceKindDictionary,
 		AuthorizationStatus: AuthorizationAuthorized, SourceVersion: "2026.1",
+		LicenseName: "合成许可", LicenseURL: "https://example.test/license",
 	})
 	if err != nil {
 		t.Fatalf("create source: %v", err)

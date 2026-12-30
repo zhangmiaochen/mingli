@@ -604,6 +604,107 @@ func TestParseImportTables(t *testing.T) {
 
 const dictionaryCSVHeader = "key,sourceId,headword,definition,notes\n"
 
+func TestAuthorizedSourceRequiresLicenceEvidence(t *testing.T) {
+	base := sourceValidation{Code: "synthetic-evidence", Name: "合成授权证据来源", Kind: SourceKindDictionary}
+	cases := []struct {
+		name       string
+		mutate     func(*sourceValidation)
+		wantFields []string
+		wantOK     bool
+	}{
+		{
+			name:   "pending source needs no licence yet",
+			mutate: func(s *sourceValidation) { s.AuthorizationStatus = AuthorizationPending },
+			wantOK: true,
+		},
+		{
+			name: "authorized source requires licence name and basis",
+			mutate: func(s *sourceValidation) {
+				s.AuthorizationStatus = AuthorizationAuthorized
+			},
+			wantFields: []string{"licenseName", "licenseUrl"},
+		},
+		{
+			name: "authorized source with licence name still needs basis",
+			mutate: func(s *sourceValidation) {
+				s.AuthorizationStatus = AuthorizationAuthorized
+				s.LicenseName = "CC BY 4.0"
+			},
+			wantFields: []string{"licenseUrl"},
+		},
+		{
+			name: "authorized source with licence name and URL is accepted",
+			mutate: func(s *sourceValidation) {
+				s.AuthorizationStatus = AuthorizationAuthorized
+				s.LicenseName = "CC BY 4.0"
+				s.LicenseURL = "https://example.test/license"
+			},
+			wantOK: true,
+		},
+		{
+			name: "written authorization basis in notes is accepted when no URL exists",
+			mutate: func(s *sourceValidation) {
+				s.AuthorizationStatus = AuthorizationAuthorized
+				s.LicenseName = "公有领域（合成）"
+				s.Notes = "授权依据：合成书面许可编号 SYN-001，留存于合同档案"
+			},
+			wantOK: true,
+		},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			input := base
+			testCase.mutate(&input)
+			validated, errs := validateSource(input)
+			if testCase.wantOK {
+				if len(errs) != 0 {
+					t.Fatalf("unexpected validation errors: %s", errorSummary(errs))
+				}
+				if validated.AuthorizationStatus != input.AuthorizationStatus {
+					t.Fatalf("authorization status changed unexpectedly: %+v", validated)
+				}
+				return
+			}
+			for _, field := range testCase.wantFields {
+				if !hasError(errs, field, "missing_required") {
+					t.Fatalf("expected %s/missing_required, got %s", field, errorSummary(errs))
+				}
+			}
+		})
+	}
+}
+
+func TestUpdateSourceToAuthorizedRequiresEvidence(t *testing.T) {
+	ctx := context.Background()
+	service, db := newTestService(t)
+	seedTestUser(t, db, "admin-1", "admin1@example.test")
+	actor := testActor("admin-1", "admin1@example.test")
+	source, err := service.CreateSource(ctx, actor, SourceInput{
+		Code: "synthetic-pending-proof", Name: "待补授权依据来源", Kind: SourceKindDictionary,
+		AuthorizationStatus: AuthorizationPending,
+	})
+	if err != nil {
+		t.Fatalf("create pending source: %v", err)
+	}
+	authorized := AuthorizationAuthorized
+	if _, err := service.UpdateSource(ctx, actor, source.ID, SourcePatch{AuthorizationStatus: &authorized}); err == nil {
+		t.Fatalf("authorizing without licence evidence must fail")
+	} else {
+		expectErrorCode(t, err, 422, "validation_failed")
+	}
+	licenceName := "合成书面许可"
+	basis := "授权依据：合成合同 SYN-002，另见许可扫描件档案"
+	updated, err := service.UpdateSource(ctx, actor, source.ID, SourcePatch{
+		AuthorizationStatus: &authorized, LicenseName: &licenceName, Notes: &basis,
+	})
+	if err != nil {
+		t.Fatalf("authorize with evidence: %v", err)
+	}
+	if updated.AuthorizationStatus != AuthorizationAuthorized || updated.LicenseName != licenceName || updated.Notes != basis {
+		t.Fatalf("authorized source evidence not persisted: %+v", updated)
+	}
+}
+
 func TestImportPreviewApplyAndRollbackServiceFlow(t *testing.T) {
 	ctx := context.Background()
 	service, db := newTestService(t)
@@ -784,6 +885,7 @@ func TestImportErrorsAndSkipInvalidRowsServiceFlow(t *testing.T) {
 	actor := testActor("admin-1", "admin1@example.test")
 	source, err := service.CreateSource(ctx, actor, SourceInput{
 		Code: "synthetic-hanzi-01", Name: "合成汉字来源", Kind: SourceKindDictionary, AuthorizationStatus: AuthorizationAuthorized,
+		LicenseName: "合成许可", LicenseURL: "https://example.test/license",
 	})
 	if err != nil {
 		t.Fatalf("create source: %v", err)
@@ -932,6 +1034,7 @@ func TestRollbackConflictDoesNotOverwriteLaterChanges(t *testing.T) {
 	actor := testActor("admin-1", "admin1@example.test")
 	source, err := service.CreateSource(ctx, actor, SourceInput{
 		Code: "synthetic-dict-02", Name: "合成字典来源二", Kind: SourceKindDictionary, AuthorizationStatus: AuthorizationAuthorized,
+		LicenseName: "合成许可", LicenseURL: "https://example.test/license",
 	})
 	if err != nil {
 		t.Fatalf("create source: %v", err)
@@ -1065,6 +1168,7 @@ func TestExportServiceFormats(t *testing.T) {
 	actor := testActor("admin-1", "admin1@example.test")
 	source, err := service.CreateSource(ctx, actor, SourceInput{
 		Code: "synthetic-export-01", Name: "合成导出源", Kind: SourceKindDictionary, AuthorizationStatus: AuthorizationAuthorized,
+		LicenseName: "合成许可", LicenseURL: "https://example.test/license",
 	})
 	if err != nil {
 		t.Fatalf("create source: %v", err)

@@ -40,6 +40,7 @@
 
 - `kind`：`dictionary | classic | calendar | astronomy | astrology | library | knowledge | other`（本批对齐新增 `calendar`、`astrology`）。
 - `authorizationStatus`：`pending | authorized | restricted`；创建时缺省为 `pending`。
+- **授权证据门禁**：`authorizationStatus=authorized` 时必须同时提供 `licenseName`，以及 `licenseUrl` 或写明授权依据的 `notes`；否则 `422 validation_failed`（`fieldErrors` 指明 `licenseName` 与 `licenseUrl`）。`pending/restricted` 可暂不完整；PATCH 合并后的来源同样执行该门禁。仅有状态位不能解锁记录审核通过。
 - `code`：1..64，`^[A-Za-z0-9][A-Za-z0-9._-]*$`，创建后不可修改（PATCH 传入相同值可接受，不同值 422）。
 - `name` ≤120；`publisher` ≤120；`licenseName` ≤200；`licenseUrl` 为空或 http/https 链接且 ≤500；`sourceVersion` ≤80；`notes` ≤2000。
 - 重复 `code` → `409 source_exists`。

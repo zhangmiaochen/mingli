@@ -196,6 +196,17 @@ func validateSource(input sourceValidation) (sourceValidation, []FieldError) {
 	} else if !validAuthorizationStatuses[input.AuthorizationStatus] {
 		errs = append(errs, fieldError("authorizationStatus", "invalid_enum", "授权状态 authorizationStatus 必须为 pending、authorized 或 restricted"))
 	}
+	// An authorized source must carry at least a named licence and either a
+	// licence URL or a written authorization basis in notes. A bare status bit
+	// is not enough to unlock record approval.
+	if input.AuthorizationStatus == AuthorizationAuthorized {
+		if input.LicenseName == "" {
+			errs = append(errs, fieldError("licenseName", "missing_required", "授权状态为 authorized 时必须填写许可名称 licenseName"))
+		}
+		if input.LicenseURL == "" && input.Notes == "" {
+			errs = append(errs, fieldError("licenseUrl", "missing_required", "授权状态为 authorized 时必须填写许可链接 licenseUrl，或在 notes 中写明授权依据"))
+		}
+	}
 	if utf8.RuneCountInString(input.Publisher) > 120 {
 		errs = append(errs, fieldError("publisher", "invalid_value", "发布者 publisher 不能超过 120 个字符"))
 	}

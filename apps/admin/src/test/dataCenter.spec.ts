@@ -147,6 +147,19 @@ describe('sources', () => {
     expect(errors.licenseUrl).toContain('http')
   })
 
+  it('requires licence evidence before marking a source authorized', () => {
+    const noName = validateSourceForm({ ...base, licenseName: '', licenseUrl: '', notes: '' })
+    expect(noName.licenseName).toContain('许可名称')
+    expect(noName.notes).toContain('许可链接')
+
+    const noBasis = validateSourceForm({ ...base, licenseUrl: '', notes: '' })
+    expect(noBasis.licenseName).toBeUndefined()
+    expect(noBasis.notes).toContain('授权依据')
+
+    expect(validateSourceForm({ ...base, licenseUrl: '', notes: '授权依据：合成合同 SYN-001' })).toEqual({})
+    expect(validateSourceForm({ ...base, authorizationStatus: 'pending', licenseName: '', licenseUrl: '', notes: '' })).toEqual({})
+  })
+
   it('trims values when building the create payload', () => {
     expect(buildSourceInput({ ...base, code: '  synthetic.classics ', name: ' 名称 ' })).toMatchObject({
       code: 'synthetic.classics',

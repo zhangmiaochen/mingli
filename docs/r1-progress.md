@@ -6,7 +6,8 @@
 - 第二批：基础资料中心、规则/验证中心、管理后台两页面、桌面 R1 离线工作台
 - 第三批收口：出生版本历法结果加密快照、算法/规则版本持久化与影响分析真实计数
 - 第四批收口：API 启动时幂等注册代码规则基线，规则中心开箱即可查看当前线上基线与影响分析
-- 第五批收口（本轮）：`hanzi`/`classics` 字段 schema v2，补全 DATA-01/02/05 的规范等级、康熙部首、分体系部外笔画/部首、兼容性风险与条目级授权说明
+- 第五批收口：`hanzi`/`classics` 字段 schema v2，补全 DATA-01/02/05 的规范等级、康熙部首、分体系部外笔画/部首、兼容性风险与条目级授权说明
+- 第六批收口（本轮）：数据来源“已授权”必须有许可名称与授权依据（API + 管理端校验），并形成 R1/G1 决策准备包与数据授权清单
 - 结论：**上述可运行范围均已完成并通过本地、PostgreSQL 集成与真实浏览器验证；R1 全阶段与 G1 尚未通过，不标记完成。**
 
 ## 1. 第一批已交付（a313cd1）
@@ -32,6 +33,7 @@
 - **7 个空数据集与字段 schema**：`hanzi`、`dictionary`、`classics`、`astronomy`、`astrology`、`calendar`、`knowledge`。迁移只建 schema，**0 条真实资料、0 个预置来源**。
 - **schema v2 字段补全（迁移 0006）**：`hanzi` 增至 18 字段，新增 `kangxiRadical`（康熙部首）、`normLevel`（规范等级五档）、`compatibilityRisk`（显示/输入/登记风险数组），`strokeSystems` 条目新增可选 `radical`、`extraStrokes` 以按 modern/kangxi/other 体系分别记录部首与部外笔画；`frequency` 已覆盖使用频率与姓名使用频率（`kind: character|name`）。`classics` 增至 10 字段，新增条目级 `licenseNote`，整体授权仍以来源登记为准。所有新增字段可选、无来源时留空不推定；导入、导出、动态表单与 API 自动按 schema 处理。
 - **来源/授权登记**：`/api/v1/admin/data/sources` 支持新增/查询/编辑；登记名称、发布者、许可、授权链接、授权状态、来源版本与备注；不物理删除，被引用时返回 `source_in_use`。
+- **授权证据门禁**：状态置为 `authorized` 时必须同时提供 `licenseName` 及 `licenseUrl` 或写明依据的 `notes`，否则 422；管理端来源表单按同一规则前置校验并显示字段错误，后端仍独立强制。仅有状态位不能解锁记录审核。
 - **资料记录**：
   - 创建、编辑、提交审核、审核通过/驳回、停用、启用；`key`、`payload`、`sourceId`、版本号、审核状态、启停与审计齐全。
   - 每次编辑/审核/停用/启用/导入/回滚都追加不可变 `reference_record_versions`，不覆盖历史。
@@ -86,7 +88,7 @@
 | `go test ./... -count=1` | 全部通过：api、rules、datacenter、profiles、tasks、database、calendar、samplecalc 等 |
 | `govulncheck ./...` | `No vulnerabilities found`（含 excelize 新依赖） |
 | Web `typecheck/test/build` | 通过；17 文件、149 用例；生产构建成功 |
-| Admin `typecheck/test/build` | 通过；13 文件、**127 用例**；1822 modules，JS 380.71 kB、CSS 100.23 kB |
+| Admin `typecheck/test/build` | 通过；13 文件、**128 用例**；生产构建通过 |
 | 桌面 `go vet .` / `go test -count=1 ./...` | 通过；**66 个顶层测试函数**；gofmt 无输出 |
 | 桌面前端 `typecheck/build` | 通过；1797 modules，JS 211.35 kB、CSS 67.74 kB |
 | 桌面 Wails | `wails3 generate bindings`：1 Service/18 Methods/27 Models；`wails3 build` exit 0；`bin/mingli-desktop.exe` 16,816,640 字节，SHA-256 `6903B020…98D5C00`，版本 0.2.0，go1.26.12；隔离 v1 旧库启动冒烟通过并保留 R0 诊断 |
@@ -97,10 +99,11 @@
 | 规则系统基线与影响分析 | 单元测试：新库幂等种子 2 条系统基线、已有规则键历史不被覆盖、不伪造 validation_runs；Docker/PostgreSQL 实测启动即写入 `calendar.baseline 1.0.0` 与 `sample.formula 1.0.0`，sample 基线在 1.0.4 发布后自动 retired；系统日历基线 impact 对 2 条固化出生版本返回 `versionTracked=true`、`recordCount=2`、`versionReferences=2`、`ruleKeyReferences=2` |
 | 历法快照与影响分析 | `TestProfileCalendarSnapshotPersistedAndImmutable` 通过：新版本加密快照、版本字段齐全、历史返回、哨兵快照读取不重算、版本列篡改 500、旧行兼容；`TestRulesImpactCounts`、规则包测试与 PostgreSQL 集成测试通过；Docker 实测 2 条出生版本均加密固化并在 calendar 规则 impact 中真实计数为 2，旧行兼容不计版本 |
 | 数据 schema v2 | `hanzi` 18 字段 / `classics` 10 字段的迁移 0006 在 SQLite 与 PostgreSQL 均通过；校验覆盖分体系 `radical`/`extraStrokes`、`normLevel` 枚举、`compatibilityRisk` 数组与 CSV/JSON/XLSX 导出字段顺序；零真实记录、零预置来源 |
+| 来源授权证据门禁 | 单元/API 测试：`authorized` 缺许可名称或许可链接/授权依据被拒（422）；`pending` 可暂不完整；PATCH 转为授权同样校验；带 `licenseName + notes` 书面依据可保存；Docker/PostgreSQL 实测同样拒绝缺证据创建/PATCH 并接受书面依据；管理端表单同规则前置校验，新增 1 个测试用例（Admin 共 128） |
 | Docker Compose 五服务（最终镜像 + PostgreSQL） | 通过：健康启动、Nginx 配置与安全头、Admin 登录/概览、Web 登录/样例、加密档案与历法快照、未知时间 v2、分享与只读访问、Worker 任务；验证后已 `down -v` 清理 |
 | Docker 镜像重建 | API（114MB）、Web（74.4MB）、Admin（74.3MB）均由最终 Dockerfile 成功构建并参与上述验证；Web/Admin 使用 npm 安装 pnpm 12 以规避 Corepack 首次原生二进制下载卡顿 |
 | 桌面真实 exe 冒烟 | 旧 v1 库启动后 schema v2、8 张本地表、R0 诊断保留、自动 `desktop.key` 生成；进程 Responding；验证后已结束；无残留 |
-| 管理端 R1 API/UI 自动化 | Admin 127 用例（新增 41）；数据后端/API 测试、规则包/API 测试覆盖权限、CSRF、自审、来源授权、导入摘要/跳过、批次回滚冲突、发布门禁、回滚与影响真实计数；详见 [管理端 R1 验证记录](../apps/admin/docs/r1-verification.md) |
+| 管理端 R1 API/UI 自动化 | Admin 128 用例（新增 42）；数据后端/API 测试、规则包/API 测试覆盖权限、CSRF、自审、来源授权与许可证据、导入摘要/跳过、批次回滚冲突、发布门禁、回滚与影响真实计数；详见 [管理端 R1 验证记录](../apps/admin/docs/r1-verification.md) |
 
 > 本机 Windows 的 `go test -race` 受运行库 `0xc0000139` 限制，未作为本地证据；CI 在 Ubuntu 配置 `-race`。PostgreSQL 的独立集成测试由 `POSTGRES_TEST_DSN`（R0 基础 + 出生历法快照插入）与 `DATACENTER_POSTGRES_TEST_DSN`（资料中心，会清空给定测试库 public schema）开启；本轮 Docker 中的 PostgreSQL 17 已实际运行 0001–0006 迁移与完整 E2E。规则发布/验证时间顺序由规则模块的进程内严格单调时钟生成，R1 按单 API 实例部署假设；多实例时钟偏差场景需后续改造。
 
@@ -120,4 +123,4 @@
 3. 继续桌面收口（真实窗口交互验收、平台矩阵/签名按 D-07）与 R1 数据质量专项（笔画、五行、夏令时、节气边界）。
 4. 在真实数据与规则样例具备后重新执行 G1 验收；在此之前保持 R1 进行中，不将空数据集、合成样例或规划类别冒充已完成数据。
 
-架构与边界见 [ADR-0002](adr/0002-r1-profile-and-calendar.md)、[ADR-0003](adr/0003-r1-data-rules-offline.md)；验证基线见 [R1 黄金样例](r1-golden-samples.md)；数据来源状态见 [数据来源登记](data-sources.md)。
+架构与边界见 [ADR-0002](adr/0002-r1-profile-and-calendar.md)、[ADR-0003](adr/0003-r1-data-rules-offline.md)；验证基线见 [R1 黄金样例](r1-golden-samples.md)；数据来源状态见 [数据来源登记](data-sources.md)；待签决策与数据授权清单见 [G1 决策准备包](r1-g1-decision-pack.md) 与 [数据授权证据清单](r1-data-license-checklist.md)。

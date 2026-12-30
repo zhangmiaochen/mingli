@@ -128,7 +128,7 @@ async function handleSubmit(): Promise<void> {
           数据来源
         </h2>
         <p class="panel__subtitle">
-          登记资料来源、许可与授权状态。记录通过审核前，其来源必须为“已授权”；来源不物理删除。
+          登记资料来源、许可与授权状态。记录通过审核前，其来源必须为“已授权”；选择“已授权”时必须填写许可名称，以及许可链接或备注中的授权依据。来源不物理删除。
         </p>
       </div>
       <button
@@ -361,16 +361,24 @@ async function handleSubmit(): Promise<void> {
 
         <div class="form-row">
           <div class="field">
-            <label class="field__label" for="source-license-name">许可名称</label>
+            <div class="field__label-row">
+              <label class="field__label" for="source-license-name">许可名称</label>
+              <span v-if="errors.licenseName !== undefined" class="field__error-inline">{{ errors.licenseName }}</span>
+            </div>
             <input
               id="source-license-name"
               v-model="values.licenseName"
               class="input"
+              :class="{ 'input--invalid': attempted && errors.licenseName !== undefined }"
               type="text"
               placeholder="例如 CC BY 4.0 / 内部授权"
               :disabled="saving"
               data-testid="source-licenseName"
             />
+            <p v-if="attempted && errors.licenseName !== undefined" class="field__error" role="alert">
+              <CircleAlert :size="13" aria-hidden="true" />
+              {{ errors.licenseName }}
+            </p>
           </div>
           <div class="field">
             <div class="field__label-row">
@@ -405,6 +413,10 @@ async function handleSubmit(): Promise<void> {
             :disabled="saving"
             data-testid="source-notes"
           ></textarea>
+          <p v-if="attempted && errors.notes !== undefined" class="field__error" role="alert">
+            <CircleAlert :size="13" aria-hidden="true" />
+            {{ errors.notes }}
+          </p>
         </div>
 
         <div v-if="submitError !== null" class="alert alert--danger" role="alert" data-testid="source-form-error">
