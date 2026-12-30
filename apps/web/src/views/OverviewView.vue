@@ -8,11 +8,13 @@ import {
   LogOut,
   RefreshCw,
   ShieldCheck,
+  UsersRound,
 } from 'lucide-vue-next'
 
 import StageSeal from '@/components/StageSeal.vue'
 import {
   independencePoints,
+  platformStage,
   roadmapPhases,
   scopeItems,
 } from '@/data/platform'
@@ -37,6 +39,10 @@ const userId = computed(() => user.value?.id ?? '—')
 function goVerify(): void {
   navigate('verify')
 }
+
+function goProfiles(): void {
+  navigate('profiles')
+}
 </script>
 
 <template>
@@ -44,16 +50,19 @@ function goVerify(): void {
     <section class="hero" aria-labelledby="overview-greeting">
       <div class="hero__glow" aria-hidden="true"></div>
       <div class="hero__content">
-        <p class="hero__kicker"><span class="hero__kicker-line" aria-hidden="true"></span>当前运行阶段：R0 工程底座</p>
+        <p class="hero__kicker"><span class="hero__kicker-line" aria-hidden="true"></span>{{ platformStage.currentLabel }}</p>
         <h1 id="overview-greeting" class="hero__title">欢迎回来，<span class="hero__name">{{ displayName }}</span></h1>
         <p class="hero__lede">
-          这里是综合命理与占星平台的用户端工作台。R0 聚焦账号会话、安全基线与技术验证样例；命理与占星业务模块尚未开放。
+          这里是综合命理与占星平台的用户端工作台。R1 已开放加密人物档案、出生信息版本、历法预览与家庭共享；命理与占星业务模块尚未开放。
         </p>
         <div class="hero__actions">
-          <button type="button" class="btn btn--primary btn--lg hero__cta" @click="goVerify">
-            <FlaskConical :size="18" :stroke-width="1.8" aria-hidden="true" />
-            进入工程验证
+          <button type="button" class="btn btn--primary btn--lg hero__cta" @click="goProfiles">
+            <UsersRound :size="18" :stroke-width="1.8" aria-hidden="true" />
+            管理人物档案
             <ArrowRight :size="16" :stroke-width="1.9" aria-hidden="true" />
+          </button>
+          <button type="button" class="btn btn--ghost hero__verify-link" @click="goVerify">
+            <FlaskConical :size="16" :stroke-width="1.8" aria-hidden="true" />进入工程验证
           </button>
           <span class="hero__security">
             <ShieldCheck :size="15" :stroke-width="1.8" aria-hidden="true" />
@@ -63,11 +72,11 @@ function goVerify(): void {
         <dl class="hero__facts">
           <div>
             <dt>当前阶段</dt>
-            <dd>R0 · 工程底座</dd>
+            <dd>{{ platformStage.full }}</dd>
           </div>
           <div>
             <dt>开放入口</dt>
-            <dd>总览 / 工程验证</dd>
+            <dd>总览 / 人物档案 / 工程验证</dd>
           </div>
           <div>
             <dt>业务模块</dt>
@@ -86,11 +95,11 @@ function goVerify(): void {
           <header class="section-head">
             <div>
               <p class="eyebrow">阶段范围</p>
-              <h2 id="scope-title" class="section-title">R0 工程底座在做什么</h2>
+              <h2 id="scope-title" class="section-title">R1 基础数据与历法底座在做什么</h2>
             </div>
             <span class="pill scope-card__pill">
               <LockKeyhole :size="12" :stroke-width="1.9" aria-hidden="true" />
-              只做底座，不做业务
+              只做底座，不伪造业务结果
             </span>
           </header>
           <ul class="scope-grid">
@@ -214,9 +223,9 @@ function goVerify(): void {
             <span class="boundary-card__mark" aria-hidden="true">f(x)</span>
           </header>
           <p class="boundary-card__lead">
-            命理与占星的业务算法会以独立、可复算的纯计算核心建设：不依赖账号、界面、后台任务或 AI 模型。
+            历法、档案版本与后续命理算法都以独立、可复算的纯计算核心建设：不依赖账号、界面、后台任务或 AI 模型。
           </p>
-          <p class="boundary-card__text">R0 先用技术样例验证「输入快照 → 版本化计算 → 结果记录」的最小链路。</p>
+          <p class="boundary-card__text">R0 的技术样例继续验证「输入快照 → 版本化计算 → 结果记录」；R1 的历法底座已接上真实公历、农历、节气与夏令时边界。</p>
           <ul class="boundary-list">
             <li v-for="point in independencePoints" :key="point.text">
               <component :is="point.icon" :size="15" :stroke-width="1.8" aria-hidden="true" />
@@ -228,10 +237,10 @@ function goVerify(): void {
 
         <section class="card next-card" aria-labelledby="next-title">
           <p class="eyebrow">下一步</p>
-          <h2 id="next-title" class="section-title next-card__title">验证一次完整链路</h2>
-          <p class="next-card__text">提交一个整数，查看 result、算法版本、规则版本与输入摘要，并在历史记录中回看。</p>
-          <button type="button" class="btn btn--secondary btn--block next-card__btn" @click="goVerify">
-            进入工程验证
+          <h2 id="next-title" class="section-title next-card__title">记录一位重要的人</h2>
+          <p class="next-card__text">建立加密人物档案，如实记录出生时间准确度与出生地，再核对历法转换结果。</p>
+          <button type="button" class="btn btn--secondary btn--block next-card__btn" @click="goProfiles">
+            进入人物档案
             <ArrowRight :size="16" :stroke-width="1.9" aria-hidden="true" />
           </button>
         </section>
@@ -351,6 +360,15 @@ function goVerify(): void {
 
 .hero__cta {
   letter-spacing: 0.04em;
+}
+
+.hero__verify-link {
+  color: rgba(251, 246, 234, 0.86);
+}
+
+.hero__verify-link:hover {
+  color: #fffaf0;
+  background: rgba(251, 246, 234, 0.1);
 }
 
 .hero__security {

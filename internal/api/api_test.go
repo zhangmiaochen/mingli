@@ -20,8 +20,10 @@ import (
 	"mingli.local/platform/internal/admin"
 	"mingli.local/platform/internal/api"
 	"mingli.local/platform/internal/infrastructure/config"
+	"mingli.local/platform/internal/infrastructure/cryptox"
 	"mingli.local/platform/internal/infrastructure/database"
 	"mingli.local/platform/internal/modules/identity"
+	"mingli.local/platform/internal/modules/profiles"
 	"mingli.local/platform/internal/modules/samplecalc"
 	taskmod "mingli.local/platform/internal/modules/tasks"
 	core "mingli.local/platform/pkg/core/samplecalc"
@@ -77,6 +79,10 @@ func newTestEnv(t *testing.T) *testEnv {
 	if err != nil || !created {
 		t.Fatalf("bootstrap admin: created=%v err=%v", created, err)
 	}
+	box, err := cryptox.NewFromBase64("MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+	if err != nil {
+		t.Fatalf("test encryption box: %v", err)
+	}
 	adminService := admin.NewService(db, admin.RuntimeInfo{
 		AppVersion: "test", Commit: "test", AlgorithmVersion: core.AlgorithmVersion,
 		RuleVersion: core.RuleVersion, Database: "sqlite", Environment: "test",
@@ -87,7 +93,7 @@ func newTestEnv(t *testing.T) *testEnv {
 	}
 	handler := api.NewHandler(api.Dependencies{
 		Config: cfg, DB: db, Identity: identityService,
-		Sample: samplecalc.New(db), Admin: adminService, Logger: logger,
+		Sample: samplecalc.New(db), Profiles: profiles.NewService(db, box, "sqlite"), Admin: adminService, Logger: logger,
 	})
 	server := httptest.NewServer(handler)
 	t.Cleanup(func() {

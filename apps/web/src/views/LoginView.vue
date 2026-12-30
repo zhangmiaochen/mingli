@@ -12,13 +12,14 @@ import {
   Mail,
   ShieldCheck,
   TriangleAlert,
+  UsersRound,
 } from 'lucide-vue-next'
 
 import BrandMark from '@/components/BrandMark.vue'
 import CelestialChart from '@/components/CelestialChart.vue'
 import { getErrorMessage, getRequestId } from '@/lib/errors'
 import { validateLoginForm, type LoginFormErrors } from '@/lib/validation'
-import { route } from '@/router'
+import { postLoginTarget, route } from '@/router'
 import { authState, login } from '@/stores/auth'
 
 const email = ref('')
@@ -30,7 +31,24 @@ const formError = ref<{ message: string; requestId: string } | null>(null)
 const emailInput = ref<HTMLInputElement | null>(null)
 const passwordInput = ref<HTMLInputElement | null>(null)
 
-const returningToVerify = computed(() => route.value.redirect === '/verify')
+const redirectTarget = computed(() => (route.value.redirect ? postLoginTarget(route.value.redirect) : null))
+const redirectLabel = computed(() => {
+  switch (redirectTarget.value?.name) {
+    case 'verify':
+      return '工程验证'
+    case 'profiles':
+    case 'profile-detail':
+    case 'profile-edit':
+      return '人物档案'
+    case 'profile-new':
+      return '新建人物档案'
+    case 'overview':
+      return '总览'
+    default:
+      return ''
+  }
+})
+const redirectIcon = computed(() => (redirectTarget.value?.name === 'verify' ? FlaskConical : UsersRound))
 const sessionNotice = computed(() => authState.notice)
 const sessionNoticeIsWarning = computed(() => authState.notice.includes('失效'))
 
@@ -129,9 +147,9 @@ async function handleSubmit(): Promise<void> {
         <p class="eyebrow">用户端 · 登录</p>
         <h1 class="login-title">登录工作台</h1>
         <p class="login-lede">使用管理员为你创建的账号，进入 R0 工程底座。</p>
-        <p v-if="returningToVerify" class="login-redirect">
-          <FlaskConical :size="14" :stroke-width="1.9" aria-hidden="true" />
-          登录后将返回「工程验证」。
+        <p v-if="redirectLabel" class="login-redirect">
+          <component :is="redirectIcon" :size="14" :stroke-width="1.9" aria-hidden="true" />
+          登录后将返回「{{ redirectLabel }}」。
         </p>
 
         <div

@@ -157,6 +157,158 @@ export interface LoginInput {
   password: string;
 }
 
+export type CalendarType = "gregorian" | "lunar";
+export type TimeAccuracy = "exact" | "approximate" | "shichen" | "range" | "unknown";
+export type ProfileRelationship = "self" | "partner" | "child" | "parent" | "sibling" | "friend" | "other";
+export type ProfileGender = "unspecified" | "female" | "male" | "other";
+export type ProfileAccess = "owner" | "edit" | "view";
+export type ShareAccess = "view" | "edit";
+
+export interface CalendarInput {
+  calendarType: CalendarType;
+  year: number;
+  month: number;
+  day: number;
+  isLeapMonth: boolean;
+  timeAccuracy: TimeAccuracy;
+  time: string;
+  rangeStart: string;
+  rangeEnd: string;
+  shichen: string;
+  timezone: string;
+}
+
+export interface CalendarDate {
+  year: number;
+  month: number;
+  day: number;
+}
+
+export interface LunarDate extends CalendarDate {
+  isLeapMonth: boolean;
+}
+
+export interface CalendarGanZhi {
+  year: string;
+  month: string;
+  day: string;
+  time?: string;
+  basis: string;
+}
+
+export interface CalendarInstant {
+  localDateTime: string;
+  utc: string;
+  timezone: string;
+  offsetSeconds: number;
+  abbreviation: string;
+  dst: boolean;
+  julianDay: number;
+}
+
+export interface CalendarSolarTermOnDate {
+  name: string;
+  instantUtc: string;
+  localDateTime: string;
+  referenceTime: string;
+  referenceZone: string;
+}
+
+export interface CalendarProvenance {
+  algorithmVersion: string;
+  ruleVersion: string;
+  calendarLibrary: string;
+  timezoneData: string;
+  solarTermZone: string;
+}
+
+export interface SolarTerm {
+  name: string;
+  instantUtc: string;
+  referenceTime: string;
+  referenceZone: string;
+}
+
+export interface CalendarConversion {
+  input: CalendarInput;
+  solarDate: CalendarDate;
+  lunarDate: LunarDate;
+  ganZhi: CalendarGanZhi;
+  instant?: CalendarInstant;
+  solarTermOnDate?: CalendarSolarTermOnDate;
+  warnings: string[];
+  provenance: CalendarProvenance;
+}
+
+export interface BirthInfoPayload {
+  calendar: CalendarInput;
+  country: string;
+  province: string;
+  city: string;
+  placeName: string;
+  latitude: number | null;
+  longitude: number | null;
+  coordinateSource: string;
+  timezoneConfirmed: boolean;
+}
+
+export interface BirthInfo {
+  id: string;
+  profileId: string;
+  version: number;
+  schemaVersion: string;
+  payload: BirthInfoPayload;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface Profile {
+  id: string;
+  ownerUserId: string;
+  displayName: string;
+  relationship: ProfileRelationship;
+  gender: ProfileGender;
+  notes: string;
+  currentVersion: number;
+  access: ProfileAccess;
+  createdAt: string;
+  updatedAt: string;
+  currentBirth: BirthInfo;
+}
+
+export interface ProfileDetail extends Profile {
+  calendar?: CalendarConversion;
+  calendarError?: string;
+}
+
+export interface CreateProfileInput {
+  displayName: string;
+  relationship: ProfileRelationship;
+  gender: ProfileGender;
+  notes: string;
+  birth: BirthInfoPayload;
+}
+
+export interface ProfilePatch {
+  displayName?: string;
+  relationship?: ProfileRelationship;
+  gender?: ProfileGender;
+  notes?: string;
+}
+
+export interface ProfileShare {
+  granteeUserId: string;
+  email: string;
+  displayName: string;
+  access: ShareAccess;
+  createdAt: string;
+}
+
+export interface CreateProfileShareInput {
+  email: string;
+  access: ShareAccess;
+}
+
 export const adminPermissions = {
   dashboardRead: "admin.dashboard.read",
   usersRead: "admin.users.read",

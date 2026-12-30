@@ -2,25 +2,35 @@ import type { Component } from 'vue'
 import {
   Binary,
   CalendarDays,
+  CalendarRange,
   Compass,
-  FlaskConical,
   HeartHandshake,
-  KeyRound,
+  History,
   Layers,
-  LockKeyhole,
   Orbit,
   PenLine,
-  ShieldCheck,
+  Share2,
   TrendingUp,
+  UsersRound,
   Waypoints,
 } from 'lucide-vue-next'
 
 /**
- * Product truth for R0. The roadmap follows 综合命理与占星平台_开发计划_V1.0.md
- * (R0–R5); modules that are not implemented are shown as disabled entries with
- * their planned stage. Nothing here is allowed to imply a shipped business
- * result — R0 only has the labelled technical sample.
+ * Product truth for the current stage. The roadmap follows
+ * 综合命理与占星平台_开发计划_V1.0.md (R0–R5); modules that are not implemented
+ * are shown as disabled entries with their planned stage. Nothing here may imply
+ * a shipped R2 business result.
  */
+export const platformStage = {
+  code: 'R1',
+  title: '基础数据与计算底座',
+  short: '数据底座',
+  full: 'R1 基础数据与计算底座',
+  currentLabel: '当前运行阶段：R1 基础数据与计算底座',
+  brand: 'R1 · 数据底座',
+  pill: 'R1 · 数据底座',
+} as const
+
 export interface PlannedModule {
   id: string
   name: string
@@ -87,23 +97,23 @@ export interface RoadmapPhase {
   title: string
   description: string
   current: boolean
-  status: '当前阶段' | '后续阶段'
+  status: '已完成' | '进行中' | '后续阶段'
 }
 
 export const roadmapPhases: readonly RoadmapPhase[] = [
   {
     code: 'R0',
     title: '工程底座',
-    description: '账号与会话、安全基线、技术验证样例与工程验证入口。',
-    current: true,
-    status: '当前阶段',
+    description: '账号会话、权限与安全基线、技术验证样例与工程交付底座。',
+    current: false,
+    status: '已完成',
   },
   {
     code: 'R1',
     title: '基础数据与计算底座',
-    description: '人物档案、时间地点、规则与算法版本、数据授权与验证框架。',
-    current: false,
-    status: '后续阶段',
+    description: '人物档案、出生信息版本、历法预览与家庭分享。',
+    current: true,
+    status: '进行中',
   },
   {
     code: 'R2',
@@ -143,24 +153,24 @@ export interface ScopeItem {
 
 export const scopeItems: readonly ScopeItem[] = [
   {
-    title: '账号与会话',
-    description: '管理员统一创建账号；登录态保存在 HttpOnly Cookie 中，页面挂载时通过 /auth/me 恢复。',
-    icon: KeyRound,
+    title: '人物档案',
+    description: '记录姓名、关系、性别与备注；档案与出生信息在服务端加密存储，仅所有者与被授权成员可访问。',
+    icon: UsersRound,
   },
   {
-    title: '请求安全',
-    description: '写操作携带 CSRF 令牌；令牌来自登录或会话恢复响应，只保存在内存里。',
-    icon: ShieldCheck,
+    title: '出生信息版本',
+    description: '每次修订都新增不可变版本；当前版本与历史版本同时保留，可在档案详情中展开回看。',
+    icon: History,
   },
   {
-    title: '技术验证样例',
-    description: '以 result = value * 3 + 7 的版本化样例，贯通输入、计算、记录与查询。',
-    icon: FlaskConical,
+    title: '历法预览',
+    description: '公历 / 农历互换、年 / 月 / 日干支、时区与夏令时、节气与来源版本；不确定时间不伪造精确。',
+    icon: CalendarRange,
   },
   {
-    title: '业务边界',
-    description: '八字、紫微、占星等业务模块尚未开放；导航中置灰，并标注 R2 / R4 阶段。',
-    icon: LockKeyhole,
+    title: '家庭分享',
+    description: '所有者可邀请已注册用户查看或编辑，并可随时撤销；共享给我的档案也会出现在列表中。',
+    icon: Share2,
   },
 ]
 
@@ -171,6 +181,6 @@ export interface IndependencePoint {
 
 export const independencePoints: readonly IndependencePoint[] = [
   { text: '确定性输入输出，便于复算与回归', icon: Binary },
-  { text: '算法版本、规则版本随结果一并保存', icon: Layers },
+  { text: '算法、规则、历法库与时区数据版本随结果返回', icon: Layers },
   { text: '与账号体系、界面、后台任务和 AI 调用解耦', icon: Waypoints },
 ]

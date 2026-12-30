@@ -63,10 +63,10 @@ const ticks = Array.from({ length: 48 }, (_, index) => ({
     <span class="stage-seal__top">CURRENT STAGE</span>
     <div class="stage-seal__center">
       <span class="stage-seal__label">当前阶段</span>
-      <span class="stage-seal__code">R0</span>
-      <span class="stage-seal__caption">工程底座</span>
+      <span class="stage-seal__code">R1</span>
+      <span class="stage-seal__caption">数据底座</span>
     </div>
-    <span class="stage-seal__bottom">ENGINEERING FOUNDATION</span>
+    <span class="stage-seal__bottom">DATA &amp; CALENDAR FOUNDATION</span>
   </div>
 </template>
 

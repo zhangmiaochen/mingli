@@ -1,7 +1,13 @@
 FROM node:24-alpine AS build
+ARG NPM_REGISTRY=https://registry.npmjs.org/
+ENV NPM_CONFIG_REGISTRY=${NPM_REGISTRY}
+ENV PNPM_CONFIG_REGISTRY=${NPM_REGISTRY}
+ENV COREPACK_NPM_REGISTRY=${NPM_REGISTRY}
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
-RUN corepack enable && corepack prepare pnpm@12.31.0 --activate
+# See Dockerfile.web: resolve the platform binary during npm's global install
+# instead of relying on pnpm's first-use native binary download.
+RUN npm install -g pnpm@12.31.0 --registry=${NPM_REGISTRY} --no-audit --no-fund
 WORKDIR /src
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./

@@ -10,16 +10,19 @@ import {
   Menu,
   ShieldCheck,
   TriangleAlert,
+  UsersRound,
   X,
 } from 'lucide-vue-next'
 
 import BrandMark from './BrandMark.vue'
-import { plannedModules } from '@/data/platform'
+import { plannedModules, platformStage } from '@/data/platform'
 import { primaryRoleName, userInitial } from '@/lib/format'
 import { navigate } from '@/router'
 import { authState, logout } from '@/stores/auth'
 
-const props = defineProps<{ active: 'overview' | 'verify' }>()
+type ActiveNav = 'overview' | 'profiles' | 'verify'
+
+const props = defineProps<{ active: ActiveNav }>()
 
 const sidebarRef = ref<HTMLElement | null>(null)
 const menuButtonRef = ref<HTMLButtonElement | null>(null)
@@ -27,7 +30,15 @@ const closeButtonRef = ref<HTMLButtonElement | null>(null)
 const mainRef = ref<HTMLElement | null>(null)
 const drawerOpen = ref(false)
 
-const pageLabel = computed(() => (props.active === 'verify' ? '工程验证' : '总览'))
+const pageLabel = computed(() => {
+  if (props.active === 'verify') {
+    return '工程验证'
+  }
+  if (props.active === 'profiles') {
+    return '人物档案'
+  }
+  return '总览'
+})
 const user = computed(() => authState.user)
 const displayName = computed(() => user.value?.displayName.trim() || user.value?.email || '访客')
 const email = computed(() => user.value?.email ?? '')
@@ -36,10 +47,11 @@ const initial = computed(() => userInitial(user.value))
 
 const primaryNav = [
   { name: 'overview', label: '总览', href: '#/overview', icon: LayoutDashboard },
+  { name: 'profiles', label: '人物档案', href: '#/profiles', icon: UsersRound },
   { name: 'verify', label: '工程验证', href: '#/verify', icon: FlaskConical },
 ] as const
 
-function isActive(name: 'overview' | 'verify'): boolean {
+function isActive(name: ActiveNav): boolean {
   return props.active === name
 }
 
@@ -155,7 +167,7 @@ onBeforeUnmount(() => {
           <BrandMark :size="42" />
           <span class="brand__text">
             <span class="brand__name">综合命理与占星平台</span>
-            <span class="brand__stage">R0 · 工程底座</span>
+            <span class="brand__stage">{{ platformStage.brand }}</span>
           </span>
         </a>
         <button ref="closeButtonRef" type="button" class="sidebar__close" aria-label="关闭导航" @click="closeDrawer()">
@@ -166,8 +178,8 @@ onBeforeUnmount(() => {
       <div class="sidebar__scroll">
         <div class="stage-note">
           <p class="stage-note__label"><span class="stage-note__dot" aria-hidden="true"></span>当前运行阶段</p>
-          <p class="stage-note__value">R0 工程底座</p>
-          <p class="stage-note__hint">仅开放账号会话与工程验证，业务模块尚未开放。</p>
+          <p class="stage-note__value">{{ platformStage.full }}</p>
+          <p class="stage-note__hint">人物档案与历法底座已开放；命理与占星业务模块尚未开放。</p>
         </div>
 
         <nav class="nav" aria-label="主导航">
@@ -216,7 +228,7 @@ onBeforeUnmount(() => {
           <ShieldCheck :size="16" :stroke-width="1.8" aria-hidden="true" />
           <p>登录态保存在 HttpOnly Cookie 中；CSRF 令牌仅驻留内存，不写入浏览器存储。</p>
         </div>
-        <p class="sidebar__version">用户端 · R0 · Web 0.1.0</p>
+        <p class="sidebar__version">用户端 · R1 · Web 0.1.0</p>
       </div>
     </aside>
 
@@ -245,7 +257,7 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="topbar__right">
-            <span class="stage-pill"><span class="stage-pill__dot" aria-hidden="true"></span>R0 工程底座</span>
+            <span class="stage-pill"><span class="stage-pill__dot" aria-hidden="true"></span>{{ platformStage.pill }}</span>
             <div class="topbar__user" :title="`${displayName} · ${email}`">
               <span class="avatar topbar__avatar" aria-hidden="true">{{ initial }}</span>
               <span class="topbar__user-text">
@@ -288,8 +300,8 @@ onBeforeUnmount(() => {
       </main>
 
       <footer class="shell__footer">
-        <p>综合命理与占星平台 · 当前运行阶段 R0 工程底座</p>
-        <p class="shell__footer-note">命理与占星业务模块尚未开放，当前仅提供工程验证样例。</p>
+        <p>综合命理与占星平台 · 当前运行阶段 {{ platformStage.full }}</p>
+        <p class="shell__footer-note">已开放加密人物档案与历法底座；命理与占星业务模块尚未开放。</p>
       </footer>
     </div>
   </div>

@@ -12,7 +12,9 @@ import (
 
 	"mingli.local/platform/internal/infrastructure/httpx"
 	"mingli.local/platform/internal/modules/identity"
+	"mingli.local/platform/internal/modules/profiles"
 	samplemod "mingli.local/platform/internal/modules/samplecalc"
+	calcore "mingli.local/platform/pkg/core/calendar"
 	core "mingli.local/platform/pkg/core/samplecalc"
 )
 
@@ -169,9 +171,15 @@ func (h *handler) logInternal(r *http.Request, operation string, err error) {
 
 func (h *handler) writeServiceError(w http.ResponseWriter, r *http.Request, err error) {
 	var validationErr *identity.ValidationError
+	var profileValidationErr *profiles.ValidationError
+	var calendarValidationErr *calcore.ValidationError
 	switch {
 	case errors.As(err, &validationErr):
 		httpx.WriteError(w, r, http.StatusUnprocessableEntity, "validation_failed", validationErr.Message, nil)
+	case errors.As(err, &profileValidationErr):
+		httpx.WriteError(w, r, http.StatusUnprocessableEntity, "validation_failed", profileValidationErr.Message, nil)
+	case errors.As(err, &calendarValidationErr):
+		httpx.WriteError(w, r, http.StatusUnprocessableEntity, "validation_failed", calendarValidationErr.Message, nil)
 	case errors.Is(err, identity.ErrInvalidCredentials):
 		httpx.WriteError(w, r, http.StatusUnauthorized, "invalid_credentials", "邮箱或密码错误", nil)
 	case errors.Is(err, identity.ErrUnauthenticated):
@@ -184,6 +192,16 @@ func (h *handler) writeServiceError(w http.ResponseWriter, r *http.Request, err 
 		httpx.WriteError(w, r, http.StatusConflict, "last_super_admin", "不能移除最后一个有效的超级管理员", nil)
 	case errors.Is(err, identity.ErrNotFound):
 		httpx.WriteError(w, r, http.StatusNotFound, "not_found", "记录不存在", nil)
+	case errors.Is(err, profiles.ErrNotFound):
+		httpx.WriteError(w, r, http.StatusNotFound, "not_found", "档案或记录不存在，或当前账号无权访问", nil)
+	case errors.Is(err, profiles.ErrForbidden):
+		httpx.WriteError(w, r, http.StatusForbidden, "forbidden", "当前账号没有执行此档案操作的权限", nil)
+	case errors.Is(err, profiles.ErrUserNotFound):
+		httpx.WriteError(w, r, http.StatusNotFound, "share_recipient_not_found", "被分享的用户不存在或已停用", nil)
+	case errors.Is(err, profiles.ErrCannotShareOwner):
+		httpx.WriteError(w, r, http.StatusUnprocessableEntity, "cannot_share_owner", "不能将档案分享给档案所有者本人", nil)
+	case errors.Is(err, profiles.ErrEncryptionUnavailable):
+		httpx.WriteError(w, r, http.StatusServiceUnavailable, "profile_encryption_unavailable", "人物档案加密尚未配置", nil)
 	case errors.Is(err, samplemod.ErrNotFound):
 		httpx.WriteError(w, r, http.StatusNotFound, "not_found", "记录不存在", nil)
 	case errors.Is(err, core.ErrValueOutOfRange):

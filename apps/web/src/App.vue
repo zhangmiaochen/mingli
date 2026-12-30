@@ -4,10 +4,13 @@ import { ArrowRight, LoaderCircle, RefreshCw } from 'lucide-vue-next'
 
 import AppShell from '@/components/AppShell.vue'
 import BrandMark from '@/components/BrandMark.vue'
-import { navigate, postLoginRoute, route, startRouter } from '@/router'
+import { navigate, navigateTo, pathForRoute, postLoginTarget, route, startRouter } from '@/router'
 import { authState, dismissRestoreError, restoreSession } from '@/stores/auth'
 import LoginView from '@/views/LoginView.vue'
 import OverviewView from '@/views/OverviewView.vue'
+import ProfileCreateView from '@/views/ProfileCreateView.vue'
+import ProfileDetailView from '@/views/ProfileDetailView.vue'
+import ProfilesView from '@/views/ProfilesView.vue'
 import VerifyView from '@/views/VerifyView.vue'
 
 let stopRouter: (() => void) | null = null
@@ -29,17 +32,25 @@ watch(
   [() => authState.status, () => route.value],
   ([status, current]) => {
     if (status === 'guest' && current.name !== 'login') {
-      navigate('login', { redirect: current.name === 'verify' ? '/verify' : undefined, replace: true })
+      navigate('login', { redirect: current.name === 'overview' ? undefined : pathForRoute(current), replace: true })
       return
     }
     if (status === 'authenticated' && current.name === 'login') {
-      navigate(postLoginRoute(current.redirect), { replace: true })
+      navigateTo(postLoginTarget(current.redirect), { replace: true })
     }
   },
   { immediate: true },
 )
 
-const activeNav = computed<'overview' | 'verify'>(() => (route.value.name === 'verify' ? 'verify' : 'overview'))
+const activeNav = computed<'overview' | 'profiles' | 'verify'>(() => {
+  if (route.value.name === 'verify') {
+    return 'verify'
+  }
+  if (route.value.name === 'profiles' || route.value.name === 'profile-new' || route.value.name === 'profile-detail' || route.value.name === 'profile-edit') {
+    return 'profiles'
+  }
+  return 'overview'
+})
 
 function retryRestore(): void {
   void restoreSession(true)
@@ -57,7 +68,7 @@ function goToLogin(): void {
     <div class="boot__inner">
       <div class="boot__mark"><BrandMark :size="58" /></div>
       <p class="boot__brand">综合命理与占星平台</p>
-      <p class="boot__stage">R0 · 工程底座</p>
+      <p class="boot__stage">R1 · 数据与历法底座</p>
       <div class="boot__bar" aria-hidden="true"><span></span></div>
       <p class="boot__text">正在恢复会话…</p>
     </div>
@@ -84,6 +95,14 @@ function goToLogin(): void {
   <template v-else-if="authState.status === 'authenticated'">
     <AppShell v-if="route.name !== 'login'" :active="activeNav">
       <OverviewView v-if="route.name === 'overview'" />
+      <ProfilesView v-else-if="route.name === 'profiles'" />
+      <ProfileCreateView v-else-if="route.name === 'profile-new'" />
+      <ProfileDetailView
+        v-else-if="(route.name === 'profile-detail' || route.name === 'profile-edit') && route.id"
+        :key="`${route.id}:${route.name}`"
+        :profile-id="route.id"
+        :start-editing="route.name === 'profile-edit'"
+      />
       <VerifyView v-else />
     </AppShell>
     <div v-else class="boot" role="status" aria-live="polite">

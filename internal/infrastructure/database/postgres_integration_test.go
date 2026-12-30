@@ -7,10 +7,13 @@ import (
 	"testing"
 	"time"
 
+	"mingli.local/platform/internal/infrastructure/cryptox"
 	"mingli.local/platform/internal/infrastructure/database"
 	"mingli.local/platform/internal/modules/audit"
 	"mingli.local/platform/internal/modules/identity"
+	"mingli.local/platform/internal/modules/profiles"
 	"mingli.local/platform/internal/modules/tasks"
+	core "mingli.local/platform/pkg/core/calendar"
 )
 
 // TestPostgresFoundation runs only against a disposable PostgreSQL test
@@ -98,4 +101,46 @@ func TestPostgresFoundation(t *testing.T) {
 	if err != nil || total < 2 || len(entries) == 0 {
 		t.Fatalf("list postgres audit: total=%d err=%v", total, err)
 	}
+	sharedUser, err := auth.CreateUser(ctx, principal, identity.CreateUserInput{
+		Email: "shared.pg@example.test", Password: "StrongPassw0rd-2026!", DisplayName: "共享测试用户", RoleCodes: []string{identity.RoleUser},
+	})
+	if err != nil {
+		t.Fatalf("create shared user: %v", err)
+	}
+	box, err := cryptox.NewFromBase64("MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+	if err != nil {
+		t.Fatalf("encryption box: %v", err)
+	}
+	profileService := profiles.NewService(db, box, "postgres")
+	ownerActor := profiles.Actor{UserID: principal.User.ID, Email: principal.User.Email, RequestID: "integration"}
+	profile, err := profileService.Create(ctx, ownerActor, "PostgreSQL 档案", "self", "unspecified", "", profiles.BirthInfoPayload{
+		Calendar:          core.Input{CalendarType: core.CalendarGregorian, Year: 2024, Month: 2, Day: 10, TimeAccuracy: core.AccuracyExact, Time: "08:30", Timezone: "Asia/Shanghai"},
+		TimezoneConfirmed: true,
+	})
+	if err != nil {
+		t.Fatalf("create postgres profile: %v", err)
+	}
+	if _, err := profileService.Share(ctx, ownerActor, profile.ID, sharedUser.Email, "view"); err != nil {
+		t.Fatalf("share postgres profile: %v", err)
+	}
+	if _, err := profileService.Get(ctx, sharedUser.ID, profile.ID); err != nil {
+		t.Fatalf("shared get postgres profile: %v", err)
+	}
+	profile, err = profileService.AddBirthInfo(ctx, ownerActor, profile.ID, profiles.BirthInfoPayload{
+		Calendar: core.Input{CalendarType: core.CalendarGregorian, Year: 2024, Month: 2, Day: 10, TimeAccuracy: core.AccuracyUnknown, Timezone: "Asia/Shanghai"},
+	})
+	if err != nil || profile.CurrentVersion != 2 {
+		t.Fatalf("add postgres birth version: profile=%+v err=%v", profile.CurrentVersion, err)
+	}
+	if _, err := profileService.Update(ctx, ownerActor, profile.ID, profiles.ProfilePatch{Notes: ptr("postgres note")}); err != nil {
+		t.Fatalf("update postgres profile: %v", err)
+	}
+	if err := profileService.Delete(ctx, ownerActor, profile.ID); err != nil {
+		t.Fatalf("delete postgres profile: %v", err)
+	}
+	if _, err := profileService.Get(ctx, sharedUser.ID, profile.ID); err == nil {
+		t.Fatal("deleted postgres profile is still visible")
+	}
 }
+
+func ptr(value string) *string { return &value }

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"fmt"
 	"os"
 	"strconv"
@@ -25,6 +26,7 @@ type Config struct {
 	BootstrapAdminEmail    string
 	BootstrapAdminPassword string
 	BootstrapAdminName     string
+	DataEncryptionKey      string
 
 	WorkerID         string
 	WorkerPoll       time.Duration
@@ -40,6 +42,7 @@ func Load() (Config, error) {
 		BootstrapAdminEmail:    env("BOOTSTRAP_ADMIN_EMAIL", ""),
 		BootstrapAdminPassword: env("BOOTSTRAP_ADMIN_PASSWORD", ""),
 		BootstrapAdminName:     env("BOOTSTRAP_ADMIN_NAME", "系统管理员"),
+		DataEncryptionKey:      env("DATA_ENCRYPTION_KEY", ""),
 		WorkerID:               env("WORKER_ID", defaultWorkerID()),
 	}
 	var err error
@@ -96,6 +99,16 @@ func (c Config) Validate() error {
 	}
 	if c.Environment == "production" && !c.CookieSecure {
 		return fmt.Errorf("COOKIE_SECURE must be true when APP_ENV=production")
+	}
+	if c.DataEncryptionKey == "" {
+		if c.Environment == "production" {
+			return fmt.Errorf("DATA_ENCRYPTION_KEY is required when APP_ENV=production")
+		}
+	} else {
+		key, err := base64.StdEncoding.DecodeString(c.DataEncryptionKey)
+		if err != nil || len(key) != 32 {
+			return fmt.Errorf("DATA_ENCRYPTION_KEY must be base64 encoding of exactly 32 bytes")
+		}
 	}
 	hasEmail := strings.TrimSpace(c.BootstrapAdminEmail) != ""
 	hasPassword := c.BootstrapAdminPassword != ""

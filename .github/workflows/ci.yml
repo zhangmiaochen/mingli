@@ -224,6 +224,7 @@ jobs:
           COOKIE_SECURE=false
           SESSION_TTL=12h
           BCRYPT_COST=4
+          DATA_ENCRYPTION_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
           BOOTSTRAP_ADMIN_EMAIL=root@example.test
           BOOTSTRAP_ADMIN_PASSWORD=StrongPassw0rd-2026!
           BOOTSTRAP_ADMIN_NAME=CI Administrator
@@ -254,6 +255,18 @@ jobs:
           csrf="$(jq -r '.csrfToken' /tmp/mingli-login.json)"
           test -n "$csrf"
           curl -fsS -b /tmp/mingli-cookies.txt http://127.0.0.1:8080/api/v1/admin/overview | jq -e '.counts.users >= 1 and .runtime.database == "postgres"' >/dev/null
+          curl -fsS -b /tmp/mingli-cookies.txt -H "X-CSRF-Token: $csrf" -H 'Content-Type: application/json' \
+            -d '{"email":"ci.parent@example.test","password":"VisitorPassw0rd-2026!","displayName":"CI Parent","roleCodes":["user"]}' \
+            http://127.0.0.1:8080/api/v1/admin/users > /tmp/mingli-created-user.json
+          curl -fsS -c /tmp/mingli-user-cookies.txt -H 'Content-Type: application/json' \
+            -d '{"email":"ci.parent@example.test","password":"VisitorPassw0rd-2026!"}' \
+            http://127.0.0.1:3000/api/v1/auth/login > /tmp/mingli-user-login.json
+          user_csrf="$(jq -r '.csrfToken' /tmp/mingli-user-login.json)"
+          test -n "$user_csrf"
+          curl -fsS -b /tmp/mingli-user-cookies.txt -H "X-CSRF-Token: $user_csrf" -H 'Content-Type: application/json' \
+            -d '{"displayName":"CI 合成档案","relationship":"self","gender":"unspecified","notes":"CI only","birth":{"calendar":{"calendarType":"gregorian","year":2024,"month":2,"day":10,"isLeapMonth":false,"timeAccuracy":"exact","time":"08:30","rangeStart":"","rangeEnd":"","shichen":"","timezone":"Asia/Shanghai"},"country":"中国","province":"上海","city":"上海","placeName":"合成地点","latitude":null,"longitude":null,"coordinateSource":"ci-synthetic","timezoneConfirmed":true}}' \
+            http://127.0.0.1:3000/api/v1/profiles > /tmp/mingli-profile.json
+          jq -e '.currentVersion == 1 and .calendar.instant.utc == "2024-02-10T00:30:00Z" and .calendar.lunarDate.year == 2024' /tmp/mingli-profile.json >/dev/null
           curl -fsS http://127.0.0.1:3000/ | grep -q '<div id="app">'
           curl -fsS http://127.0.0.1:3001/ | grep -q '<div id="app">'
           docker compose ps

@@ -13,6 +13,7 @@ import (
 	"mingli.local/platform/internal/infrastructure/config"
 	"mingli.local/platform/internal/infrastructure/httpx"
 	"mingli.local/platform/internal/modules/identity"
+	"mingli.local/platform/internal/modules/profiles"
 	"mingli.local/platform/internal/modules/samplecalc"
 )
 
@@ -21,6 +22,7 @@ type Dependencies struct {
 	DB       *sqlx.DB
 	Identity *identity.Service
 	Sample   *samplecalc.Service
+	Profiles *profiles.Service
 	Admin    *admin.Service
 	Logger   *slog.Logger
 }
@@ -30,6 +32,7 @@ type handler struct {
 	db       *sqlx.DB
 	identity *identity.Service
 	sample   *samplecalc.Service
+	profiles *profiles.Service
 	admin    *admin.Service
 	logger   *slog.Logger
 }
@@ -40,6 +43,7 @@ func NewHandler(deps Dependencies) http.Handler {
 		db:       deps.DB,
 		identity: deps.Identity,
 		sample:   deps.Sample,
+		profiles: deps.Profiles,
 		admin:    deps.Admin,
 		logger:   deps.Logger,
 	}
@@ -65,6 +69,18 @@ func NewHandler(deps Dependencies) http.Handler {
 			r.Get("/sample-calculations", h.listSampleCalculations)
 			r.With(h.requireCSRF).Post("/sample-calculations", h.createSampleCalculation)
 			r.Get("/sample-calculations/{id}", h.getSampleCalculation)
+			r.Post("/calendar/convert", h.previewCalendar)
+			r.Get("/calendar/solar-terms", h.solarTerms)
+			r.Get("/profiles", h.listProfiles)
+			r.With(h.requireCSRF).Post("/profiles", h.createProfile)
+			r.Get("/profiles/{id}", h.getProfile)
+			r.With(h.requireCSRF).Patch("/profiles/{id}", h.updateProfile)
+			r.With(h.requireCSRF).Delete("/profiles/{id}", h.deleteProfile)
+			r.Get("/profiles/{id}/birth-infos", h.listBirthInfos)
+			r.With(h.requireCSRF).Post("/profiles/{id}/birth-infos", h.addBirthInfo)
+			r.Get("/profiles/{id}/shares", h.listProfileShares)
+			r.With(h.requireCSRF).Post("/profiles/{id}/shares", h.shareProfile)
+			r.With(h.requireCSRF).Delete("/profiles/{id}/shares/{granteeId}", h.revokeProfileShare)
 		})
 
 		r.Group(func(r chi.Router) {

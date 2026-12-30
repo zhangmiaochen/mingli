@@ -16,9 +16,11 @@ import (
 	"mingli.local/platform/internal/api"
 	"mingli.local/platform/internal/infrastructure/buildinfo"
 	"mingli.local/platform/internal/infrastructure/config"
+	"mingli.local/platform/internal/infrastructure/cryptox"
 	"mingli.local/platform/internal/infrastructure/database"
 	"mingli.local/platform/internal/infrastructure/logging"
 	"mingli.local/platform/internal/modules/identity"
+	"mingli.local/platform/internal/modules/profiles"
 	"mingli.local/platform/internal/modules/samplecalc"
 	core "mingli.local/platform/pkg/core/samplecalc"
 )
@@ -66,6 +68,16 @@ func run() error {
 			logger.Info("bootstrap administrator email already exists; existing account left unchanged", "email", strings.ToLower(cfg.BootstrapAdminEmail))
 		}
 	}
+	var box *cryptox.Box
+	if cfg.DataEncryptionKey != "" {
+		box, err = cryptox.NewFromBase64(cfg.DataEncryptionKey)
+		if err != nil {
+			return fmt.Errorf("configure profile encryption: %w", err)
+		}
+	} else {
+		logger.Warn("DATA_ENCRYPTION_KEY is not configured; profile endpoints will return 503")
+	}
+	profileService := profiles.NewService(db, box, cfg.DBDriver)
 	sampleService := samplecalc.New(db)
 	adminService := admin.NewService(db, admin.RuntimeInfo{
 		AppVersion: buildinfo.Version, Commit: buildinfo.Commit,
@@ -73,7 +85,7 @@ func run() error {
 		Database: cfg.DBDriver, Environment: cfg.Environment,
 	})
 	router := api.NewHandler(api.Dependencies{
-		Config: cfg, DB: db, Identity: identityService, Sample: sampleService, Admin: adminService, Logger: logger,
+		Config: cfg, DB: db, Identity: identityService, Sample: sampleService, Profiles: profileService, Admin: adminService, Logger: logger,
 	})
 	server := &http.Server{
 		Addr: cfg.HTTPAddr, Handler: router,

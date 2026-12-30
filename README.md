@@ -1,6 +1,6 @@
 # 综合命理与占星平台
 
-本仓库是综合命理与占星平台的 Monorepo。当前处于 **R0 工程底座**：已经建立 Go 模块化单体、Vue 3 用户端与独立管理后台、Wails 3 桌面端、PostgreSQL/SQLite 迁移、Cookie 会话与 CSRF、RBAC、审计、后台任务、Web Docker 镜像、Docker Compose 和 GitFlow CI 基座。
+本仓库是综合命理与占星平台的 Monorepo。**R0 工程底座已完成**：Go 模块化单体、Vue 3 用户端与独立管理后台、Wails 3 桌面端、PostgreSQL/SQLite 迁移、Cookie 会话与 CSRF、RBAC、审计、后台任务、Web Docker 镜像、Docker Compose 和 GitFlow CI 基座。当前进入 **R1 基础数据与计算底座**：已实现加密人物档案、出生信息不可变版本、家庭共享、时区/DST/农历/节气基础历法；字符与典籍数据、批量导入和 R2 业务算法仍在后续迭代。
 
 > R0 页面中的“工程验证”是 `value * 3 + 7` 技术样例，只用于验证输入快照、算法版本、规则版本与历史链路，不属于命理／占星业务，也不由 AI 计算。八字、紫微、占星、姓名、合盘、运势等业务从后续阶段按计划实现；当前入口明确置灰，不展示伪造结果。
 
@@ -48,12 +48,21 @@ $env:DB_DRIVER = "sqlite"
 $env:DATABASE_DSN = ".work/mingli.db"
 $env:HTTP_ADDR = "127.0.0.1:8080"
 $env:BCRYPT_COST = "12"
+$env:DATA_ENCRYPTION_KEY = (go run ./cmd/keygen).Trim()
 $env:BOOTSTRAP_ADMIN_EMAIL = "root@example.test"
 $env:BOOTSTRAP_ADMIN_PASSWORD = "替换为你自己的强密码"
 go run ./cmd/api
 ```
 
 `BOOTSTRAP_ADMIN_EMAIL` 与 `BOOTSTRAP_ADMIN_PASSWORD` 必须成对设置；只有邮箱不存在时才会创建第一个超级管理员，重复启动不会静默提升已有账号或覆盖密码。密码至少 12 个字符，需同时包含字母和数字，且不能包含邮箱 `@` 前账号部分（满 4 个字符时）。仓库不提供可用的默认口令。
+
+人物档案中的展示资料、出生日期时间、地点、时区和坐标采用 AES-256-GCM 加密保存。生成独立密钥：
+
+```powershell
+go run ./cmd/keygen
+```
+
+把输出设置为 `DATA_ENCRYPTION_KEY` 并妥善保管；更换密钥会导致已有加密档案无法解密，R1 尚未实现密钥轮换。未设置时 R0 工程验证仍可运行，但人物档案接口返回 `503 profile_encryption_unavailable`；生产环境必须设置，且该密钥不得提交到仓库或写入镜像。Docker Compose 从 `.env` 读取同名变量。
 
 再开一个终端启动 Worker：
 
@@ -149,12 +158,22 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\perf-smoke.ps1
 
 CI 在 `develop`、`main` 和版本 Tag 上推送通过扫描的 GHCR 镜像；feature/hotfix 分支构建和测试但不推送。镜像命名为 `ghcr.io/<owner>/mingli-platform-{api,web,admin}`，本地 Compose 默认使用 `mingli-local/{api,web,admin}`。
 
-## R0 边界和已知待办
+## R0 已完成的范围边界
 
 - 未实现注册、找回密码、MFA、用户禁用、数据导出、账号删除；这些属于后续认证与隐私闭环，实施前按 D-06、D-10 确认。
 - 未实现 AI、命理／占星业务算法、提示词、模型、报告和基础资料导入；不得把这些后续能力当作已完成。
 - 任务队列当前只有一个受控 `system.echo` 验证处理器；不执行后台任意代码，不允许脚本上传。
 - 桌面端本地表只承载 R0 诊断样例，未实现档案、同步或正式离线业务；跨设备同步按 R5。
 - 本地路径 `.work/`、`node_modules/`、`dist/`、Wails `bin/` 与 `.env` 不提交。
+
+## R1 当前已实现
+
+- `GET/POST /api/v1/profiles`、档案详情/编辑/删除；
+- `/birth-infos` 只增不改的出生信息版本历史；
+- `/shares` 面向已有用户的只读/可编辑分享，只有所有者可分享、撤销、删除；
+- `POST /api/v1/calendar/convert` 公历/农历/闰月/干支/节气预览；DST 缺口或回拨重叠、非法闰月与未知时间默认值会被拒绝或明确告警；
+- 档案页面、新建/详情/编辑、历法预览、版本历史和分享界面（R1 前端）。
+
+尚未完成的 R1 范围：汉字/笔画/五行/频率/典籍数据与导入回滚、算法规则版本中心和后台资料中心、桌面端本地档案离线能力，以及 R2 所需的具体流派规则和标准样例。未取得合法授权的数据源按 OPEN-06/07/08 保持未导入。详见 [ADR-0002](docs/adr/0002-r1-profile-and-calendar.md) 与 [数据来源登记](docs/data-sources.md)。
 
 架构选择见 [ADR-0001](docs/adr/0001-r0-foundation-decisions.md)，已执行的验证结果、G0 条件结论和未关闭事项见 [R0 交付与验证记录](docs/r0-acceptance.md)。

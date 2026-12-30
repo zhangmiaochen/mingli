@@ -3,6 +3,7 @@ module mingli.local/platform
 go 1.26.12
 
 require (
+	github.com/6tail/lunar-go v1.4.9
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/jackc/pgx/v5 v5.14.1
 	github.com/jmoiron/sqlx v1.4.0

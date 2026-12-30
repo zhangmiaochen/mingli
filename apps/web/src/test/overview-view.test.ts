@@ -36,13 +36,13 @@ afterEach(() => {
 })
 
 describe('OverviewView', () => {
-  it('welcomes the signed-in user and shows the R0 stage and current roles', () => {
+  it('welcomes the signed-in user and shows the R1 stage and current roles', () => {
     const wrapper = mount(OverviewView)
 
     const heading = wrapper.find('h1')
     expect(heading.text()).toContain('欢迎回来')
     expect(heading.text()).toContain('林知远')
-    expect(wrapper.find('.hero__kicker').text()).toContain('当前运行阶段：R0 工程底座')
+    expect(wrapper.find('.hero__kicker').text()).toContain('当前运行阶段：R1 基础数据与计算底座')
     expect(wrapper.find('.profile__name').text()).toBe('林知远')
     expect(wrapper.find('.profile__email').text()).toBe('lin@example.test')
     expect(wrapper.find('.session-status').text()).toContain('已登录')
@@ -58,26 +58,30 @@ describe('OverviewView', () => {
     expect(wrapper.find('.session-notes').text()).toContain('CSRF')
   })
 
-  it('describes the R0 scope without claiming business results', () => {
+  it('describes the R1 scope without claiming business results', () => {
     const wrapper = mount(OverviewView)
 
-    expect(wrapper.find('.scope-card').text()).toContain('R0 工程底座在做什么')
-    expect(wrapper.find('.scope-card').text()).toContain('只做底座，不做业务')
-    expect(wrapper.find('.scope-card').text()).toContain('业务边界')
-    expect(wrapper.find('.scope-card').text()).toContain('尚未开放')
+    expect(wrapper.find('.scope-card').text()).toContain('R1 基础数据与历法底座在做什么')
+    expect(wrapper.find('.scope-card').text()).toContain('只做底座，不伪造业务结果')
+    expect(wrapper.find('.scope-card').text()).toContain('人物档案')
+    expect(wrapper.find('.scope-card').text()).toContain('历法预览')
+    expect(wrapper.find('.scope-card').text()).toContain('不伪造业务结果')
   })
 
-  it('renders the R0–R5 roadmap with only R0 marked as current', () => {
+  it('renders the R0–R5 roadmap with R0 complete and only R1 marked as current', () => {
     const wrapper = mount(OverviewView)
     const items = wrapper.findAll('.roadmap__item')
 
     expect(items).toHaveLength(6)
-    expect(items[0]?.classes()).toContain('is-current')
+    expect(items[0]?.classes()).not.toContain('is-current')
     expect(items[0]?.text()).toContain('R0')
     expect(items[0]?.text()).toContain('工程底座')
-    expect(items[0]?.text()).toContain('当前阶段')
+    expect(items[0]?.text()).toContain('已完成')
+    expect(items[1]?.classes()).toContain('is-current')
+    expect(items[1]?.text()).toContain('R1')
+    expect(items[1]?.text()).toContain('进行中')
 
-    for (const item of items.slice(1)) {
+    for (const item of items.slice(2)) {
       expect(item.classes()).not.toContain('is-current')
       expect(item.text()).toContain('后续阶段')
     }
@@ -99,23 +103,25 @@ describe('OverviewView', () => {
     expect(boundary.text()).toContain('不属于命理 / 占星业务')
   })
 
-  it('offers only the engineering verification call to action', async () => {
+  it('offers profile management and engineering verification actions', async () => {
     const wrapper = mount(OverviewView)
 
-    // R0 exposes no business module links: only two buttons, both leading to verification.
     expect(wrapper.findAll('a')).toHaveLength(0)
     const buttons = wrapper.findAll('button')
-    expect(buttons).toHaveLength(2)
-    for (const button of buttons) {
-      expect(button.text()).toContain('进入工程验证')
-    }
+    expect(buttons).toHaveLength(3)
+    expect(wrapper.find('.hero__cta').text()).toContain('管理人物档案')
 
     await wrapper.find('.hero__cta').trigger('click')
-    expect(route.value.name).toBe('verify')
-    expect(window.location.hash).toBe('#/verify')
+    expect(route.value.name).toBe('profiles')
+    expect(window.location.hash).toBe('#/profiles')
 
     resetRouterForTests('#/overview')
     await wrapper.find('.next-card__btn').trigger('click')
+    expect(route.value.name).toBe('profiles')
+
+    resetRouterForTests('#/overview')
+    await wrapper.find('.hero__verify-link').trigger('click')
     expect(route.value.name).toBe('verify')
+    expect(window.location.hash).toBe('#/verify')
   })
 })

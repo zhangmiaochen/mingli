@@ -63,6 +63,9 @@ describe('AppShell · navigation', () => {
     const verifyLink = wrapper.find('a.nav-link[href="#/verify"]')
     expect(verifyLink.exists()).toBe(true)
     expect(verifyLink.attributes('aria-current')).toBeUndefined()
+    const profilesLink = wrapper.find('a.nav-link[href="#/profiles"]')
+    expect(profilesLink.exists()).toBe(true)
+    expect(profilesLink.text()).toContain('人物档案')
 
     const disabled = wrapper.findAll('.nav-link--disabled')
     expect(disabled).toHaveLength(6)
@@ -89,7 +92,10 @@ describe('AppShell · navigation', () => {
     expect(wrapper.find('.topbar__user-role').text()).toBe('超级管理员')
     expect(wrapper.find('.topbar__avatar').text()).toBe('林')
     expect(wrapper.find('.topbar__logout').text()).toContain('退出登录')
-    expect(wrapper.find('.stage-pill').text()).toContain('R0 工程底座')
+    expect(wrapper.find('.stage-pill').text()).toContain('R1')
+    expect(wrapper.find('.stage-pill').text()).toContain('数据底座')
+    expect(wrapper.find('.shell__footer').text()).toContain('R1 基础数据与计算底座')
+    expect(wrapper.find('.shell__footer').text()).toContain('人物档案')
     expect(wrapper.find('.shell__footer').text()).toContain('命理与占星业务模块尚未开放')
   })
 

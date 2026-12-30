@@ -1,7 +1,15 @@
 FROM node:24-alpine AS build
+ARG NPM_REGISTRY=https://registry.npmjs.org/
+ENV NPM_CONFIG_REGISTRY=${NPM_REGISTRY}
+ENV PNPM_CONFIG_REGISTRY=${NPM_REGISTRY}
+ENV COREPACK_NPM_REGISTRY=${NPM_REGISTRY}
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
-RUN corepack enable && corepack prepare pnpm@12.31.0 --activate
+# Install pnpm through npm so its platform binary is resolved as a normal
+# optional dependency from the configured registry. The Corepack path makes
+# pnpm 12 download that binary separately on first use, which can stall in
+# restricted networks even when the registry itself is reachable.
+RUN npm install -g pnpm@12.31.0 --registry=${NPM_REGISTRY} --no-audit --no-fund
 WORKDIR /src
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
