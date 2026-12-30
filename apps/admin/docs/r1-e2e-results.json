@@ -31,6 +31,18 @@
       "detail": "辰 imported by the browser, then retired with history kept"
     },
     {
+      "step": "browser import blocks error rows",
+      "detail": "1 error row -> apply blocked; no batch created"
+    },
+    {
+      "step": "browser import skipped error row and rolled back",
+      "detail": "skip + notes mapping ignored -> re-preview -> applied 1 / skipped 1 -> 宇 retired; extra column ignored"
+    },
+    {
+      "step": "browser export downloads",
+      "detail": "reference-hanzi-*.csv/json/xlsx downloaded in the browser; only active 明/地 exported, inactive 辰/宇 excluded"
+    },
+    {
       "step": "rules list rendered",
       "detail": "sample.formula real backend rows; R1 engine boundary note visible"
     },
@@ -48,7 +60,7 @@
     },
     {
       "step": "self-review rejected by backend and surfaced",
-      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：288e318f7728c7682eb75162"
+      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：ee82a1eee298e08fbde4609c"
     },
     {
       "step": "second admin approved through UI",

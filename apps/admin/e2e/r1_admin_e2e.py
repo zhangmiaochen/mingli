@@ -21,11 +21,13 @@ import urllib.parse
 import urllib.request
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
 import traceback
 import uuid
+import zipfile
 
 from datetime import date, timedelta
 
@@ -326,7 +328,7 @@ def main():
     source_id = seed_fixtures()
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
-        context = browser.new_context(viewport={"width": 1440, "height": 1000}, locale="zh-CN")
+        context = browser.new_context(viewport={"width": 1440, "height": 1000}, locale="zh-CN", accept_downloads=True)
         page = context.new_page()
         page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
         page.on("pageerror", lambda e: console_errors.append(str(e)))
@@ -457,6 +459,145 @@ def main():
             page.wait_for_selector('[data-testid="rollback-result"]', state="detached", timeout=10000)
         finally:
             shutil.rmtree(browser_import_dir, ignore_errors=True)
+
+        # Browser import with an error row: blocked -> tick skip + change mapping ->
+        # stale -> re-preview -> apply (1 applied, 1 skipped) -> rollback.
+        error_import_dir = tempfile.mkdtemp(prefix="mingli-admin-e2e-errors-")
+        error_import_path = os.path.join(error_import_dir, "browser-import-errors.csv")
+        with open(error_import_path, "w", encoding="utf-8", newline="") as handle:
+            writer = csv.writer(handle, lineterminator="\r\n")
+            writer.writerow(["key", "char", "strokeSystems", "categories", "wuxing", "nameUsage", "notes", "extra"])
+            writer.writerow(
+                [
+                    "宇",
+                    "宇",
+                    json.dumps(
+                        [
+                            {"system": "modern", "strokes": 6, "source": "合成笔画来源（现代规范）"},
+                            {"system": "kangxi", "strokes": 6, "source": "合成笔画来源（康熙）"},
+                        ],
+                        ensure_ascii=False,
+                    ),
+                    json.dumps(["general"], ensure_ascii=False),
+                    json.dumps(
+                        [{"method": "shape", "element": "土", "school": "合成测试流派", "source": "合成测试来源", "status": "verified"}],
+                        ensure_ascii=False,
+                    ),
+                    "suitable",
+                    "浏览器导入错误行流程（合成）",
+                    "未映射的附加列",
+                ]
+            )
+            writer.writerow(["甲", "甲", "[]", "[]", "[]", "unknown", "错误行（合成）", "未映射的附加列"])
+
+        try:
+            page.select_option('[data-testid="import-dataset"]', "hanzi")
+            page.select_option('[data-testid="import-source"]', source_id)
+            page.set_input_files('[data-testid="import-file"]', error_import_path)
+            page.get_by_role("button", name="预览导入").click()
+            page.wait_for_selector('[data-testid="import-preview-result"]', timeout=15000)
+            assert page.locator('[data-testid="import-stale-warning"]').count() == 0, "fresh error preview was reported stale"
+            expect(page.locator('[data-testid="import-error-warning"]')).to_contain_text("存在 1 行错误", timeout=10000)
+            assert page.locator('[data-testid="import-errors"] tbody tr').count() >= 1
+            page.click('[data-testid="import-apply"]')
+            expect(page.locator('[data-testid="import-blocked"]')).to_contain_text("1 行错误", timeout=10000)
+            assert page.locator('[data-testid="import-applied"]').count() == 0, "blocked import must not create a batch"
+            note("browser import blocks error rows", "1 error row -> apply blocked; no batch created")
+
+            # Ticking skip invalidates the preview; editing a mapping keeps it stale.
+            page.check('[data-testid="import-skip"]')
+            page.wait_for_selector('[data-testid="import-stale-warning"]', timeout=10000)
+            # The unmapped "extra" source column is auto-ignored, not rejected.
+            expect(page.locator('[data-testid="mapping-extra"]')).to_have_value("")
+            page.select_option('[data-testid="mapping-notes"]', "")
+            expect(page.locator('[data-testid="mapping-notes"]')).to_have_value("")
+            page.click('[data-testid="import-apply"]')
+            expect(page.locator('[data-testid="import-blocked"]')).to_contain_text("重新预览", timeout=10000)
+            assert page.locator('[data-testid="import-applied"]').count() == 0, "stale preview must not create a batch"
+
+            with page.expect_response(
+                lambda response: "/api/v1/admin/data/imports/preview" in response.url,
+                timeout=15000,
+            ) as re_preview:
+                page.get_by_role("button", name="重新预览").click()
+            assert re_preview.value.status == 200, re_preview.value.status
+            page.wait_for_selector('[data-testid="import-stale-warning"]', state="detached", timeout=10000)
+            assert page.locator('[data-testid="import-blocked"]').count() == 0, "re-previewed import should be applicable"
+            expect(page.locator('[data-testid="import-skip-notice"]')).to_contain_text("将跳过 1 行错误", timeout=10000)
+            expect(page.locator('[data-testid="mapping-notes"]')).to_have_value("")
+            assert page.locator('[data-testid="import-errors"] tbody tr').count() >= 1
+            expect(page.locator(".toast")).to_have_count(0, timeout=12000)
+            shot(page, "admin-ui-real-20-import-error-skip.png")
+            page.click('[data-testid="import-apply"]')
+            page.wait_for_selector('[data-testid="import-applied"]', timeout=15000)
+            applied_text = page.locator('[data-testid="import-applied"]').inner_text()
+            assert "导入 1 行" in applied_text and "跳过 1 行" in applied_text, applied_text
+            page.click('[data-testid="import-applied-detail"]')
+            page.wait_for_selector('[data-testid="batch-detail"]', timeout=15000)
+            rows_text = page.locator('[data-testid="batch-rows"]').inner_text()
+            assert "宇" in rows_text and "甲" in rows_text and "已写入" in rows_text and "已跳过" in rows_text, rows_text
+            page.click('[data-testid="rollback-open"]')
+            page.wait_for_selector('[data-testid="rollback-confirm"]', timeout=10000)
+            page.click('[data-testid="rollback-confirm-button"]')
+            page.wait_for_selector('[data-testid="rollback-result"]', timeout=15000)
+            error_rollback_text = page.locator('[data-testid="rollback-result"]').inner_text()
+            assert "已停用（本批次新建）" in error_rollback_text and "宇" in error_rollback_text, error_rollback_text
+            expect(page.locator(".toast")).to_have_count(0, timeout=12000)
+            note(
+                "browser import skipped error row and rolled back",
+                "skip + notes mapping ignored -> re-preview -> applied 1 / skipped 1 -> 宇 retired; extra column ignored",
+            )
+            page.locator(".slideover__close").click()
+            page.wait_for_selector('[data-testid="rollback-result"]', state="detached", timeout=10000)
+        finally:
+            shutil.rmtree(error_import_dir, ignore_errors=True)
+
+        # Browser export downloads (ADM-03): same-origin GET, active records only.
+        page.click('[data-testid="data-tab-records"]')
+        page.wait_for_selector('[data-testid="records-table"] tbody tr[data-record-id]', timeout=15000)
+        export_dir = tempfile.mkdtemp(prefix="mingli-admin-e2e-export-")
+        try:
+            with page.expect_download(timeout=20000) as csv_download:
+                page.click('[data-testid="export-csv"]')
+            csv_name = csv_download.value.suggested_filename
+            csv_path = os.path.join(export_dir, csv_name)
+            csv_download.value.save_as(csv_path)
+            with open(csv_path, encoding="utf-8") as handle:
+                csv_text = handle.read()
+            assert re.fullmatch(r"reference-hanzi-\d{8}T\d{6}Z\.csv", csv_name), csv_name
+            assert csv_text.startswith("key,sourceId,char,"), csv_text[:160]
+            assert "明" in csv_text and "地" in csv_text, csv_text[:300]
+            assert "辰" not in csv_text and "宇" not in csv_text, csv_text[:300]
+
+            with page.expect_download(timeout=20000) as json_download:
+                page.click('[data-testid="export-json"]')
+            json_name = json_download.value.suggested_filename
+            json_path = os.path.join(export_dir, json_name)
+            json_download.value.save_as(json_path)
+            with open(json_path, encoding="utf-8") as handle:
+                exported = json.load(handle)
+            assert re.fullmatch(r"reference-hanzi-\d{8}T\d{6}Z\.json", json_name), json_name
+            assert {item["key"] for item in exported} == {"明", "地"}, [item.get("key") for item in exported]
+            assert all(item["_meta"]["active"] is True and item["_meta"]["datasetId"] == "hanzi" for item in exported)
+
+            with page.expect_download(timeout=20000) as xlsx_download:
+                page.click('[data-testid="export-xlsx"]')
+            xlsx_name = xlsx_download.value.suggested_filename
+            xlsx_path = os.path.join(export_dir, xlsx_name)
+            xlsx_download.value.save_as(xlsx_path)
+            assert re.fullmatch(r"reference-hanzi-\d{8}T\d{6}Z\.xlsx", xlsx_name), xlsx_name
+            with zipfile.ZipFile(xlsx_path) as archive:
+                workbook_text = archive.read("xl/worksheets/sheet1.xml").decode("utf-8")
+                if "xl/sharedStrings.xml" in archive.namelist():
+                    workbook_text += archive.read("xl/sharedStrings.xml").decode("utf-8")
+            assert "明" in workbook_text and "地" in workbook_text, workbook_text[:300]
+            assert "辰" not in workbook_text and "宇" not in workbook_text, workbook_text[:300]
+            note(
+                "browser export downloads",
+                "reference-hanzi-*.csv/json/xlsx downloaded in the browser; only active 明/地 exported, inactive 辰/宇 excluded",
+            )
+        finally:
+            shutil.rmtree(export_dir, ignore_errors=True)
 
         # ---------------- Rules page: create -> submit -> validate -> self-review error ----------------
         page.locator(".nav-item", has_text="规则与验证").click()

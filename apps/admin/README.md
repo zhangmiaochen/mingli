@@ -80,7 +80,7 @@ apps/admin/
 
 ```bash
 pnpm --filter @mingli/admin typecheck   # vue-tsc -b
-pnpm --filter @mingli/admin test        # vitest run，14 个文件 / 152 个用例
+pnpm --filter @mingli/admin test        # vitest run，14 个文件 / 153 个用例
 pnpm --filter @mingli/admin build       # vue-tsc -b && vite build
 ```
 
@@ -92,7 +92,7 @@ pnpm --filter @mingli/admin build       # vue-tsc -b && vite build
 - **用户表单**（`userForm.spec.ts`）：邮箱、显示名、密码 12 字符 / 72 字节 / 字母数字 / 不含邮箱账号部分（含 4 字符以下豁免与 72 字节边界）、角色必选、payload 规范化、409 `last_super_admin` 与 422 提示。
 - **审计映射与筛选**（`audit.spec.ts`、`AuditPage.spec.ts`）：33 个 R0/R1 动作中文映射、12 类资源标签、未知动作兜底、成功/失败结果、details 折叠格式化；动作/操作者/日期范围输入校验、本地自然日到 UTC 边界的换算、筛选条件传递给查询与分页、非法输入保留旧列表、422 错误可清除筛选重试。
 - **规则与验证**（`RulesPage.spec.ts`）：列表/详情、审批门禁、验证运行、影响分析、退役/回滚、验证中心运行；当算法能力标记 `parametersConsumed=false` 时在规则列表、参数区和验证中心显示 R1 计算边界提示，标记为 `true` 时隐藏提示。
-- **基础资料影响分析**（`DataPage.spec.ts`、`dataApi.spec.ts`）：数据集影响接口归一化规则引用/模块/字段/历史边界；资料记录页按当前数据集展示“变更前影响分析”、`自动重算：否`、规则引用或空态、R1 历史结果引用不可统计；切换数据集刷新，影响加载失败不阻塞记录查看；导入预览响应中的 `dataImpact` 在确认写入前显示“变更前规则影响”。
+- **基础资料影响分析**（`DataPage.spec.ts`、`dataApi.spec.ts`）：数据集影响接口归一化规则引用/模块/字段/历史边界；资料记录页按当前数据集展示“变更前影响分析”、`自动重算：否`、规则引用或空态、R1 历史结果引用不可统计；切换数据集刷新，影响加载失败不阻塞记录查看；导入预览响应中的 `dataImpact` 在确认写入前显示“变更前规则影响”；导入成功后选择新文件或回滚当前批次会清除旧的成功卡片；首次预览的过期判定不受服务端 `mapping` 键序影响。
 - **格式化与头像**（`format.spec.ts`）：中文/英文缩写、时间、数字、短 ID、空值。
 - **控制台外壳**（`App.spec.ts`）：没有任何可读模块的管理员看到无权限空态、侧栏无入口，并且仍可通过退出按钮回到登录页。
 
@@ -100,7 +100,7 @@ pnpm --filter @mingli/admin build       # vue-tsc -b && vite build
 
 `e2e/e2e_smoke.py` 使用本机 Python Playwright 驱动无头 Chromium，对真实 API + worker + Vite 做 34 项检查并截图。它**不属于** `pnpm test`，也不在 `package.json` 中新增依赖。
 
-R1 浏览器验收脚本（`r1_admin_e2e.py`、`r1_record_form_e2e.py`、`r1_record_review_e2e.py`）与用户端 `apps/web/e2e/r1_ui_e2e.py` 已接入 GitHub Actions 的 `compose-smoke` 作业；主流程 21 步，含浏览器内上传 CSV→预览（校验与 `dataImpact`）→确认导入→批次详情回滚，截图 19 张；详见 [管理端 R1 验证记录](docs/r1-verification.md)。
+R1 浏览器验收脚本（`r1_admin_e2e.py`、`r1_record_form_e2e.py`、`r1_record_review_e2e.py`）与用户端 `apps/web/e2e/r1_ui_e2e.py` 已接入 GitHub Actions 的 `compose-smoke` 作业；主流程 24 步，含浏览器内上传 CSV→预览（校验与 `dataImpact`）→错误行拦截/勾选跳过/忽略映射→重新预览→确认导入→批次详情回滚，以及 CSV/JSON/XLSX 导出下载，截图 20 张；详见 [管理端 R1 验证记录](docs/r1-verification.md)。
 
 ```bash
 # 1) 启动 API（示例）

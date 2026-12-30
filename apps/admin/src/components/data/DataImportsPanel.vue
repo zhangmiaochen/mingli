@@ -145,6 +145,7 @@ function onFileChange(event: Event): void {
   fileError.value = ''
   formError.value = ''
   blockedMessage.value = ''
+  appliedBatch.value = null
   preview.value = null
   previewError.value = null
   applyError.value = null
@@ -168,6 +169,7 @@ watch([datasetId, sourceId], () => {
   preview.value = null
   previewError.value = null
   blockedMessage.value = ''
+  appliedBatch.value = null
   for (const key of Object.keys(mapping)) delete mapping[key]
 })
 
@@ -183,6 +185,7 @@ async function runPreview(): Promise<void> {
   previewError.value = null
   blockedMessage.value = ''
   applyError.value = null
+  appliedBatch.value = null
   if (datasetId.value === '') {
     formError.value = '请先选择要导入的数据集。'
     return
@@ -236,6 +239,7 @@ async function handleApply(): Promise<void> {
   if (current === null || chosen === null) return
   applyError.value = null
   blockedMessage.value = ''
+  appliedBatch.value = null
   const format = detectImportFormat(chosen.name)
   if (format === null) return
   if (previewStale.value) {
@@ -355,6 +359,7 @@ async function handleRollback(): Promise<void> {
     const updated = await dataApi.rollbackImport(batch.id)
     detail.value = updated
     rollbackOpen.value = false
+    if (appliedBatch.value?.id === updated.id) appliedBatch.value = null
     pushToast({
       tone: 'success',
       title: '批次已回滚',

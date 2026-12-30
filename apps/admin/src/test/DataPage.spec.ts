@@ -751,6 +751,12 @@ describe('DataPage · imports', () => {
     expect(applied).toContain('已导入')
     expect(wrapper.get('[data-testid="batches-table"]').text()).toContain('hanzi.csv')
 
+    // Starting another import must not leave the previous success card on screen.
+    await selectImportFile(wrapper, 'next.csv', '汉字\n明')
+    await settle()
+    expect(wrapper.find('[data-testid="import-applied"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="import-preview-result"]').exists()).toBe(false)
+
     wrapper.unmount()
   })
 
@@ -828,6 +834,54 @@ describe('DataPage · imports', () => {
     expect(result).toContain('明')
     expect(dataApi.imports).toHaveBeenCalledTimes(2)
     expect(toasts.some((toast) => toast.title === '批次已回滚')).toBe(true)
+
+    wrapper.unmount()
+  })
+
+  it('clears the applied card after rolling its batch back in the detail drawer', async () => {
+    const rolledBack: ImportBatch = {
+      ...appliedBatch,
+      status: 'rolled_back',
+      rollback: {
+        restored: [],
+        retired: [{ recordId: 'rec-1', key: '明', version: 2 }],
+        skipped: [],
+      },
+    }
+    vi.mocked(dataApi.imports).mockResolvedValue({ items: [], total: 0 })
+    vi.mocked(dataApi.previewImport).mockResolvedValue(previewBase)
+    vi.mocked(dataApi.applyImport).mockResolvedValue(appliedBatch)
+    vi.mocked(dataApi.importDetail).mockResolvedValue(appliedBatch)
+    vi.mocked(dataApi.rollbackImport).mockResolvedValue(rolledBack)
+
+    const wrapper = mountPage()
+    await settle()
+    await wrapper.get('[data-testid="data-tab-imports"]').trigger('click')
+    await settle()
+    await selectImportFile(wrapper, 'hanzi.csv', '汉字,笔画,备注\n明,[],合成')
+    await wrapper.get('[data-testid="import-preview"]').trigger('click')
+    await settle()
+
+    // previewBase cannot be applied while it contains an error row: tick skip and re-preview.
+    await wrapper.get('[data-testid="import-skip"]').setValue(true)
+    vi.mocked(dataApi.previewImport).mockResolvedValue({ ...previewBase, skipInvalidRows: true, canApply: true })
+    await wrapper.get('[data-testid="import-preview"]').trigger('click')
+    await settle()
+    await wrapper.get('[data-testid="import-apply"]').trigger('click')
+    await settle()
+    expect(wrapper.find('[data-testid="import-applied"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="import-applied-detail"]').trigger('click')
+    await settle()
+    expect(wrapper.find('[data-testid="batch-detail"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="rollback-open"]').trigger('click')
+    await settle()
+    await wrapper.get('[data-testid="rollback-confirm-button"]').trigger('click')
+    await settle()
+
+    expect(dataApi.rollbackImport).toHaveBeenCalledWith('batch-1')
+    expect(wrapper.find('[data-testid="rollback-result"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="import-applied"]').exists()).toBe(false)
 
     wrapper.unmount()
   })
