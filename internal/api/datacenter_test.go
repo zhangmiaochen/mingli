@@ -511,7 +511,7 @@ func TestDataCenterSeededDatasets(t *testing.T) {
 	status, body = env.do(reviewer, http.MethodGet, "/api/v1/admin/data/datasets/hanzi", nil, "", nil)
 	mustStatus(t, status, body, http.StatusOK)
 	detail := decode[datacenter.Dataset](t, body)
-	if detail.Key != "hanzi" || len(detail.Fields) != 18 || detail.SchemaVersion != "2" {
+	if detail.Key != "hanzi" || len(detail.Fields) != 18 || detail.SchemaVersion != "3" {
 		t.Fatalf("unexpected hanzi detail: %s", body)
 	}
 	status, body = env.do(reviewer, http.MethodGet, "/api/v1/admin/data/datasets/knowledge", nil, "", nil)

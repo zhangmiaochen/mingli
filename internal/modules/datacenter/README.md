@@ -3,15 +3,15 @@
 本模块实现 ADM-03/04、ADM-08 与 DATA-01..08 的平台与导入管线：来源/授权登记、代码所有且版本化的数据集字段 schema、资料记录与不可变版本、审核与停用/启用、CSV/JSON/XLSX 导入预览与批次、按批次回滚、导出与审计。
 
 - 代码：`internal/modules/datacenter/{types,service,validation,records,import,export}.go`
-- 迁移：`internal/data/migrations/{sqlite,postgres}/0003_reference_data.sql`（初始 schema）、`0006_reference_schema_v2.sql`（hanzi/classics 字段补全）与 `0007_reference_schema_v3.sql`（knowledge 关联字段）
+- 迁移：`internal/data/migrations/{sqlite,postgres}/0003_reference_data.sql`（初始 schema）、`0006_reference_schema_v2.sql`（hanzi/classics 字段补全）、`0007_reference_schema_v3.sql`（knowledge 关联字段）与 `0008_reference_schema_hanzi_v3.sql`（hanzi 笔画来源元数据）
 - HTTP：`internal/api/handlers_datacenter.go`（路由在 `internal/api/server.go` 的 `/api/v1/admin/data/**`）
 - 测试：`internal/modules/datacenter/datacenter_test.go`（服务/校验/解析/回滚）与 `internal/api/datacenter_test.go`（权限/CSRF/API 契约/导入导出/审计）
 
-迁移只预置 7 个**空**数据集及其字段 schema，不预置任何汉字、字典、典籍、天文、占星、历法、知识记录或来源。迁移 0006 将 `hanzi`、`classics` 字段 schema 升为 v2（补全 DATA-01/02/05 的规范等级、康熙部首、分体系部外笔画/部首、兼容性风险、条目级版权说明）；迁移 0007 将 `knowledge` 升为 v3，新增 `relatedEntries` 声明式关联，仍不写入任何资料或关联实例。测试夹具全部是合成数据（如“明/地/甲”“合成已授权来源”），不代表真实业务数据。
+迁移只预置 7 个**空**数据集及其字段 schema，不预置任何汉字、字典、典籍、天文、占星、历法、知识记录或来源。迁移 0006 将 `hanzi`、`classics` 字段 schema 升为 v2（补全 DATA-01/02/05 的规范等级、康熙部首、分体系部外笔画/部首、兼容性风险、条目级版权说明）；迁移 0007 将 `knowledge` 升为 v3，新增 `relatedEntries` 声明式关联；迁移 0008 将 `hanzi` 升为 v3，为每条 `strokeSystems` 来源增加可选 `sourceVersion`、`status`、`updatedAt`（DATA-02 字典版本/校验状态/更新时间），仍不写入任何资料、关联实例或笔画值。测试夹具全部是合成数据（如“明/地/甲”“合成已授权来源”），不代表真实业务数据。
 
 ## 1. 数据模型
 
-迁移 `0003_reference_data.sql`（SQLite 与 PostgreSQL 各一份，种子 JSON 不含分号以适配按分号切分的迁移器）建立表与初始 schema；`0006_reference_schema_v2.sql` 更新 hanzi/classics 的 `fields_json` 与 `schema_version=2`；`0007_reference_schema_v3.sql` 为 `knowledge` 增加 `relatedEntries` 并写 `schema_version=3`：
+迁移 `0003_reference_data.sql`（SQLite 与 PostgreSQL 各一份，种子 JSON 不含分号以适配按分号切分的迁移器）建立表与初始 schema；`0006_reference_schema_v2.sql` 更新 hanzi/classics 的 `fields_json` 与 `schema_version=2`；`0007_reference_schema_v3.sql` 为 `knowledge` 增加 `relatedEntries` 并写 `schema_version=3`；`0008_reference_schema_hanzi_v3.sql` 将 `hanzi` 升为 v3（扩展 `strokeSystems` 条目字段，不改变字段数量）：
 
 | 表 | 用途 |
 |---|---|
@@ -55,7 +55,7 @@
 
 | 数据集 | 字段（`*` 必填） |
 |---|---|
-| `hanzi` 汉字资料（schema v2，18 字段） | `char*` text、`unicode` text、`simplified` text、`traditional` text、`radical` text、`structure` select（`left_right/top_bottom/enclosure/semi_enclosure/single/other`）、`strokeSystems*` json、`readings` json、`categories*` json、`wuxing*` json、`meanings` json、`frequency` json（含 `kind: character|name`，可同时记录使用频率与姓名使用频率）、`nameUsage` select（`suitable/caution/unsuitable/unknown`）、`variants` json、`notes` textarea、`kangxiRadical` text、`normLevel` select（`level1/level2/level3/outside/unknown`）、`compatibilityRisk` json |
+| `hanzi` 汉字资料（schema v3，18 字段） | `char*` text、`unicode` text、`simplified` text、`traditional` text、`radical` text、`structure` select（`left_right/top_bottom/enclosure/semi_enclosure/single/other`）、`strokeSystems*` json（条目含 `system/strokes/source`，可选 `radical/extraStrokes/sourceVersion/status/updatedAt/note`）、`readings` json、`categories*` json、`wuxing*` json、`meanings` json、`frequency` json（含 `kind: character|name`，可同时记录使用频率与姓名使用频率）、`nameUsage` select（`suitable/caution/unsuitable/unknown`）、`variants` json、`notes` textarea、`kangxiRadical` text、`normLevel` select（`level1/level2/level3/outside/unknown`）、`compatibilityRisk` json |
 | `dictionary` 字典条目 | `headword*` text、`reading` text、`definition*` textarea、`edition` text、`source` text、`notes` textarea |
 | `classics` 典籍资料（schema v2，10 字段） | `title*` text、`author` text、`collection` select（`shijing/chuci/tang_poetry/song_ci/other`）、`sourceBook` text、`content*` textarea、`interpretation` textarea、`relatedChars` text、`tags` json、`notes` textarea、`licenseNote` textarea（条目级版权/授权说明，整体授权仍以来源登记为准） |
 | `astronomy` 天文资料 | `name*` text、`category` select（`planet/constellation/house/aspect/zodiac/node/ephemeris/other`）、`definition*` textarea、`parameters` json、`source` text、`version` text、`notes` textarea |
@@ -78,9 +78,9 @@
 `hanzi` 额外严格校验：
 
 1. `key` 与 `char` 必须是**单个汉字**（Unicode Han），且 `key == char`；否则 `key/invalid_value`、`char/invalid_value` 或 `key/key_mismatch`。
-2. `strokeSystems` 非空数组，元素只允许 `{system, strokes, source, radical?, extraStrokes?, note?}`：
-   - `system`：`modern | kangxi | other`；`strokes`：1..100 的整数；`source`：必填非空 ≤200；`radical` ≤20；`extraStrokes` 为 0..100 的整数；`note` ≤500；
-   - 现代规范笔画与康熙笔画用不同条目分别保存（`modern` / `kangxi`），可按来源多条并存；同一 `system+source` 不可重复；旧的 `strokeSystems` 版本快照保持不变（DATA-02）。
+2. `strokeSystems` 非空数组，元素只允许 `{system, strokes, source, radical?, extraStrokes?, sourceVersion?, status?, updatedAt?, note?}`：
+   - `system`：`modern | kangxi | other`；`strokes`：1..100 的整数；`source`：必填非空 ≤200；`radical` ≤20；`extraStrokes` 为 0..100 的整数；`sourceVersion` ≤80、`status`：`pending | verified | disputed`、`updatedAt`：RFC3339（保存时归一为 UTC）；`note` ≤500；
+   - 现代规范笔画与康熙笔画用不同条目分别保存（`modern` / `kangxi`），可按来源多条并存；同一 `system+source` 不可重复；旧的 `strokeSystems` 版本快照保持不变（DATA-02）。`sourceVersion/status/updatedAt` 为可选字段（旧条目保持兼容），有授权字典/规范时应记录该来源的版本、校验状态与来源更新时间，不推定；
    - 不强制每个字同时提供 modern 与 kangxi，但结构上二者永远分开、不能互相覆盖。
 3. `categories` 非空数组，只能取七类：`high_frequency`（高频常用字）、`name_common`（常用人名用字）、`general`（一般用字）、`low_frequency`（低频用字）、`rare`（生僻字）、`variant`（异体字）、`compatibility_risk`（兼容性风险字）；不可重复。
 4. `wuxing` 非空数组，元素只允许 `{method, element, school, source?, note?, ruleVersion?, status?}`：
@@ -246,6 +246,6 @@ $env:DATACENTER_POSTGRES_TEST_DSN = "postgres://user:pass@127.0.0.1:5432/mingli_
 go test ./internal/modules/datacenter -run TestPostgresReferenceDataFlow -count=1 -v
 ```
 
-2026-12-30 本机结果：`gofmt -l cmd internal pkg` 无输出；`go vet ./...` 通过；`go test ./...` 全部通过；`go test ./internal/api ./internal/modules/datacenter -count=1` 通过（api 约 3-5s、datacenter 约 2.7s）。另在一次性 PostgreSQL 17 容器上验证：已有 `TestPostgresFoundation`（执行 0001–0007 迁移）通过，新增 `TestPostgresReferenceDataFlow` 通过（Hanzi 记录生命周期、自审拒绝、导入 apply、过期摘要冲突、回滚、`active=false` 布尔过滤、JSON 导出）；`schema_migrations` 含 0007、`knowledge` 为 schema v3。`DATACENTER_POSTGRES_TEST_DSN` 与 R0 的 `POSTGRES_TEST_DSN` 分开，避免与已有的 `DROP SCHEMA public` 集成测试并发冲突；未设置时该测试跳过。
+2026-12-30 本机结果：`gofmt -l cmd internal pkg` 无输出；`go vet ./...` 通过；`go test ./...` 全部通过；`go test ./internal/api ./internal/modules/datacenter -count=1` 通过（api 约 3-5s、datacenter 约 2.7s）。另在一次性 PostgreSQL 17 容器上验证：已有 `TestPostgresFoundation`（执行 0001–0008 迁移）通过，新增 `TestPostgresReferenceDataFlow` 通过（Hanzi 记录生命周期、自审拒绝、导入 apply、过期摘要冲突、回滚、`active=false` 布尔过滤、JSON 导出）；`schema_migrations` 含 0008、`hanzi` 为 schema v3（18 字段）、`knowledge` 为 schema v3。`DATACENTER_POSTGRES_TEST_DSN` 与 R0 的 `POSTGRES_TEST_DSN` 分开，避免与已有的 `DROP SCHEMA public` 集成测试并发冲突；未设置时该测试跳过。
 
 API 测试覆盖：权限与 CSRF、来源创建/更新/删除保护、7 个空数据集 schema、记录创建→编辑→历史→第二管理员审核/驳回→停用→启用、hanzi 严格校验与中文 method 归一、pending/restricted 来源禁止 approve 与授权后放行、导入预览错误行/重复/缺字段/映射/摘要/跳过、批次详情、回滚保留历史、后续批次冲突不覆盖、批次新建记录回滚为停用、CSV/JSON/XLSX 导出与回导、文件与行数上限、过滤分页、全部审计动作。

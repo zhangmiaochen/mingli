@@ -7,6 +7,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -274,7 +275,8 @@ func validateHanziPayload(key string, payload map[string]any) []FieldError {
 				before := len(errs)
 				for _, name := range sortedUnknownKeys(entry, map[string]bool{
 					"system": true, "strokes": true, "source": true, "radical": true,
-					"extraStrokes": true, "note": true,
+					"extraStrokes": true, "sourceVersion": true, "status": true,
+					"updatedAt": true, "note": true,
 				}) {
 					errs = append(errs, fieldError(prefix+"."+name, "unknown_field", fmt.Sprintf("%s 不支持字段 %s", prefix, name)))
 				}
@@ -340,6 +342,45 @@ func validateHanziPayload(key string, payload map[string]any) []FieldError {
 						hasExtraStrokes = true
 					}
 				}
+				// DATA-02 asks each dictionary/stroke source to carry its
+				// version, verification status and update time. They are
+				// optional for backward compatibility with existing snapshots.
+				sourceVersion := ""
+				if value, present := entry["sourceVersion"]; present && value != nil {
+					text, ok := value.(string)
+					if !ok {
+						errs = append(errs, fieldError(prefix+".sourceVersion", "invalid_type", fmt.Sprintf("%s.sourceVersion 必须是字符串", prefix)))
+					} else if utf8.RuneCountInString(strings.TrimSpace(text)) > 80 {
+						errs = append(errs, fieldError(prefix+".sourceVersion", "invalid_value", fmt.Sprintf("%s.sourceVersion 不能超过 80 个字符", prefix)))
+					} else {
+						sourceVersion = strings.TrimSpace(text)
+					}
+				}
+				status := ""
+				if value, present := entry["status"]; present && value != nil {
+					text, ok := value.(string)
+					if !ok {
+						errs = append(errs, fieldError(prefix+".status", "invalid_type", fmt.Sprintf("%s.status 必须是字符串", prefix)))
+					} else if !wuxingStatuses[strings.TrimSpace(text)] {
+						errs = append(errs, fieldError(prefix+".status", "invalid_enum", fmt.Sprintf("%s.status 必须为 pending、verified 或 disputed", prefix)))
+					} else {
+						status = strings.TrimSpace(text)
+					}
+				}
+				updatedAt := ""
+				if value, present := entry["updatedAt"]; present && value != nil {
+					text, ok := value.(string)
+					if !ok {
+						errs = append(errs, fieldError(prefix+".updatedAt", "invalid_type", fmt.Sprintf("%s.updatedAt 必须是 RFC3339 时间字符串", prefix)))
+					} else if trimmed := strings.TrimSpace(text); trimmed != "" {
+						parsed, parseErr := time.Parse(time.RFC3339, trimmed)
+						if parseErr != nil {
+							errs = append(errs, fieldError(prefix+".updatedAt", "invalid_value", fmt.Sprintf("%s.updatedAt 必须为 RFC3339 时间，例如 2026-12-30T00:00:00Z", prefix)))
+						} else {
+							updatedAt = parsed.UTC().Format(time.RFC3339)
+						}
+					}
+				}
 				if len(errs) != before {
 					continue
 				}
@@ -355,6 +396,15 @@ func validateHanziPayload(key string, payload map[string]any) []FieldError {
 				}
 				if hasExtraStrokes {
 					item["extraStrokes"] = extraStrokes
+				}
+				if sourceVersion != "" {
+					item["sourceVersion"] = sourceVersion
+				}
+				if status != "" {
+					item["status"] = status
+				}
+				if updatedAt != "" {
+					item["updatedAt"] = updatedAt
 				}
 				if note != "" {
 					item["note"] = note

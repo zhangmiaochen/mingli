@@ -32,6 +32,7 @@
 | `0005_birth_calendar_snapshots` | `birth_infos` 追加加密历法快照与算法/规则/数据版本列，并建 `(calendar_rule_key, calendar_rule_version)` 索引；旧行保留空默认值，读取时按旧行兼容处理 |
 | `0006_reference_schema_v2` | 更新 `hanzi`、`classics` 的 `fields_json` 与 `schema_version`：`hanzi` 增至 18 字段（`kangxiRadical`、`normLevel`、`compatibilityRisk`，`strokeSystems` 条目可选 `radical`/`extraStrokes`），`classics` 增至 10 字段（`licenseNote`） |
 | `0007_reference_schema_v3` | 为 `knowledge` 增加可选 `relatedEntries` 字段并将 `schema_version` 升为 `3`：声明式关联 `{dataset, key, relation?, note?}`，目标必须为七个已预置数据集之一、`key` 通过目标数据集键校验且不能自指；不建反向索引，不要求目标在写入时已存在，不预置任何知识记录或关联 |
+| `0008_reference_schema_hanzi_v3` | 将 `hanzi` 的 `schema_version` 升为 `3` 并更新 `strokeSystems` 字段说明：每个笔画来源条目可带 `sourceVersion`（≤80）、`status`（pending/verified/disputed）、`updatedAt`（RFC3339，归一到 UTC），补齐 DATA-02 的字典版本/校验状态/更新时间；仍为 18 个顶层字段，旧条目无这些可选字段时保持兼容，不预置任何资料 |
 
 SQLite 与 PostgreSQL 的差异：时间列 `DATETIME` ↔ `TIMESTAMPTZ`；`skip_invalid_rows` 默认 `0` ↔ `FALSE`；`active` 默认 `1` ↔ `TRUE`。其余结构一致。
 
@@ -156,7 +157,7 @@ SQLite 与 PostgreSQL 的差异：时间列 `DATETIME` ↔ `TIMESTAMPTZ`；`skip
 #### `reference_datasets`
 
 - 字段：`key` PK；`name` NOT NULL；`description` DEFAULT `''`；`schema_version` DEFAULT `'1'`；`fields_json` NOT NULL；`sort_order` DEFAULT 0；`created_at`/`updated_at` NOT NULL。
-- 种子：按 `sort_order` 写入 `hanzi`、`dictionary`、`classics`、`astronomy`、`astrology`、`calendar`、`knowledge` 七个**空**数据集；`hanzi` 与 `classics` 为 schema v2，`knowledge` 为 schema v3（`relatedEntries`）。无预置来源、资料记录或关联实例。
+- 种子：按 `sort_order` 写入 `hanzi`、`dictionary`、`classics`、`astronomy`、`astrology`、`calendar`、`knowledge` 七个**空**数据集；`classics` 为 schema v2，`hanzi` 与 `knowledge` 为 schema v3（`hanzi` 的 `strokeSystems` 来源元数据、`knowledge` 的 `relatedEntries`）。无预置来源、资料记录或关联实例。
 
 #### `reference_records`
 
@@ -220,7 +221,7 @@ SQLite 与 PostgreSQL 的差异：时间列 `DATETIME` ↔ `TIMESTAMPTZ`；`skip
 
 | 数据集 | schema | 字段数 | 必填字段 | 说明 |
 | --- | --- | --- | --- | --- |
-| `hanzi` | v2 | 18 | `char`、`strokeSystems`、`categories`、`wuxing` | 分体系笔画（modern/kangxi/other，条目可选 `radical`/`extraStrokes`）；七类用字；五行五法/多流派；v2 新增 `kangxiRadical`、`normLevel`、`compatibilityRisk` |
+| `hanzi` | v3 | 18 | `char`、`strokeSystems`、`categories`、`wuxing` | 分体系笔画（modern/kangxi/other，条目含 `radical`/`extraStrokes` 可选及 v3 的 `sourceVersion`/`status`/`updatedAt` 来源元数据）；七类用字；五行五法/多流派；v2 新增 `kangxiRadical`、`normLevel`、`compatibilityRisk` |
 | `dictionary` | v1 | 6 | `headword`、`definition` | 读音、版本、来源与备注 |
 | `classics` | v2 | 10 | `title`、`content` | 作者/出处/释义/关联字词/标签；v2 新增条目级 `licenseNote` |
 | `astronomy` | v1 | 7 | `name`、`definition` | 行星/星座/宫位/相位/黄道/节点/历表分类；`parameters` 为 JSON 对象；来源与版本 |
@@ -229,6 +230,8 @@ SQLite 与 PostgreSQL 的差异：时间列 `DATETIME` ↔ `TIMESTAMPTZ`；`skip
 | `knowledge` | v3 | 7 | `title`、`content` | 分类、来源、标签、备注、`relatedEntries` 声明式关联；未建独立关系表/反向索引（见第 9 节） |
 
 `hanzi` 的专项校验见 `internal/modules/datacenter/validation.go`：`key` 必须等于单个汉字 `char`；`strokeSystems` 至少一条、`system+source` 不重复；`categories` 只能取七类且不重复；`wuxing` 的 `method` 接受中文别名并归一为英文、`school` 必填、`method+school+source` 不重复、`status` 只能为 `pending|verified|disputed`。`classics` 的 `collection`、`astronomy`/`astrology` 的 `category`、`calendar` 的 `category`、`knowledge` 的 `category` 为受控 select 值。
+
+`strokeSystems` 条目在 `system/strokes/source` 之外可带 `radical`（≤20）、`extraStrokes`（0..100）、`sourceVersion`（≤80）、`status`（`pending|verified|disputed`）、`updatedAt`（RFC3339，保存时归一为 UTC）与 `note`（≤500）。`sourceVersion/status/updatedAt` 用于区分同一汉字的多套字典/规范来源及其校验状态，避免用记录级审核状态替代来源版本信息；它们是可选字段，旧快照保持兼容，没有授权来源时不得推定。
 
 `knowledge.relatedEntries` 只接受对象数组；每项必须有 `dataset`（七个已预置数据集 key 之一）与 `key`（按目标数据集键规则校验，如 `hanzi` 目标必须是单个汉字），可选 `relation`（≤64 字符）与 `note`（≤500 字符）；未知字段、重复的 `dataset+key+relation` 与指向当前知识条目自身的关联会被拒绝。该字段只声明关联，不建立外键/反向索引；目标记录可能在后续批次才导入或被停用，R2 查询与审核必须按当前数据解析并呈现不可用目标，不能把声明当作目标存在的证明。
 
@@ -315,7 +318,7 @@ PRD 规划九类逻辑实体；R1 采用“统一身份 + 通用资料中心 + �
 | 用户与档案 | `users`、`profiles`、`birth_infos`、`profile_permissions` | `users`、`profiles`、`birth_infos`、`profile_shares`；角色/权限见 `roles`、`permissions`、`role_permissions`、`user_roles`、`sessions` | R1 实现；`profile_permissions` 由 `profile_shares` 承担；账号删除/备份边界按 D-10 |
 | 计算记录 | `calculation_records`、`calculation_snapshots`、`algorithm_versions`、`rule_versions` | `sample_calculations`（工程样例）；`birth_infos` 内加密历法快照与版本列；`algorithm_versions`、`rule_versions`；`validation_runs` | R1 框架；R2+ 业务计算结果表未建；R1 引擎不消费规则参数 |
 | 起名 | `naming_schools`、`naming_school_rules`、`naming_rule_versions`、`naming_tasks`、`naming_candidates`、`naming_evaluations` | 无专用表 | R2/R4，未建表；规则框架可承载未来规则版本，但需先签 D-01..D-04 与数据授权 |
-| 汉字资料 | `characters`、`character_strokes`、`character_readings`、`character_meanings`、`character_elements`、`character_frequency`、`character_names`、`character_variants`、`character_sources` | 通用 `reference_datasets`/`reference_records`/`reference_record_versions`；`hanzi` schema v2 | 管线已建；无真实数据；专用关系表未拆，当前以 JSON 字段分体系/多来源保存 |
+| 汉字资料 | `characters`、`character_strokes`、`character_readings`、`character_meanings`、`character_elements`、`character_frequency`、`character_names`、`character_variants`、`character_sources` | 通用 `reference_datasets`/`reference_records`/`reference_record_versions`；`hanzi` schema v3 | 管线已建；无真实数据；专用关系表未拆，当前以 JSON 字段分体系/多来源保存（含来源版本、校验状态与更新时间） |
 | 典籍知识 | `naming_classics`、`naming_classic_quotes`、`knowledge_categories`、`knowledge_entries`、`knowledge_versions` | 通用资料表承载 `classics`、`knowledge` 数据集；版本由 `reference_record_versions` 承担 | 管线与审核可用；无真实数据；`knowledge` 的跨条目强关联未建关系表（见第 9 节） |
 | AI | `ai_providers`、`ai_models`、`ai_model_routes`、`ai_prompt_templates`、`ai_prompt_versions`、`ai_prompt_variables`、`ai_prompt_tests`、`ai_analysis_tasks` | 无 | R3，未建表；R1 不调用 AI |
 | 业务 | `fortune_records`、`compatibility_tasks`、`report_records`、`calendar_records`（云端业务） | 工程 `sample_calculations`；桌面另见 `local_calendar_records`（第 7 节，独立 SQLite） | R2+/R4，未建云端业务表；R1 的历法快照属于出生版本，不是正式命理业务记录 |

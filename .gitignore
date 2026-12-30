@@ -46,3 +46,7 @@ Thumbs.db
 *.db-wal
 *.sqlite
 *.sqlite3
+
+# Python bytecode from verification scripts
+__pycache__/
+*.pyc

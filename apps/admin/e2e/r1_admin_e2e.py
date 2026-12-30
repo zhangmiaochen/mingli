@@ -154,9 +154,22 @@ def hanzi_payload(char, notes, name_usage="suitable"):
         "simplified": char,
         "traditional": char,
         "structure": "left_right",
+        "kangxiRadical": "日",
+        "normLevel": "level1",
+        "compatibilityRisk": [
+            {"channel": "mobile_input", "level": "low", "note": "合成风险说明", "source": "合成笔画来源"}
+        ],
         "strokeSystems": [
-            {"system": "modern", "strokes": modern, "source": "合成笔画来源（现代规范）"},
-            {"system": "kangxi", "strokes": modern, "source": "合成笔画来源（康熙）"},
+            {
+                "system": "modern", "strokes": modern, "source": "合成笔画来源（现代规范）",
+                "radical": "日", "extraStrokes": 4,
+                "sourceVersion": "合成规范 2024 版", "status": "verified", "updatedAt": "2026-12-30T00:00:00Z",
+            },
+            {
+                "system": "kangxi", "strokes": modern, "source": "合成笔画来源（康熙）",
+                "radical": "日", "extraStrokes": 4,
+                "sourceVersion": "合成康熙底本 2024 版", "status": "pending", "updatedAt": "2026-12-30T00:00:00Z",
+            },
         ],
         "categories": categories,
         "wuxing": wuxing,

@@ -37,7 +37,16 @@ def main() -> int:
         page.select_option('[data-testid="record-field-structure"]', "left_right")
         page.fill(
             '[data-testid="record-field-strokeSystems"]',
-            json.dumps([{"system": "modern", "strokes": 9, "source": "合成笔画来源"}]),
+            json.dumps([
+                {
+                    "system": "modern",
+                    "strokes": 9,
+                    "source": "合成笔画来源",
+                    "sourceVersion": "合成规范 2024 版",
+                    "status": "verified",
+                    "updatedAt": "2026-12-30T00:00:00Z",
+                }
+            ]),
         )
         page.fill('[data-testid="record-field-categories"]', "[")
         page.click('[data-testid="record-save"]')

@@ -203,6 +203,14 @@ func TestSeededDatasetsAreEmptyAndVersioned(t *testing.T) {
 	if !strings.Contains(fieldByKey["wuxing"].Help, "字义") || !strings.Contains(fieldByKey["strokeSystems"].Help, "康熙") {
 		t.Fatalf("hanzi help should document Chinese method names and stroke systems: %s", fieldByKey["wuxing"].Help)
 	}
+	if hanzi.SchemaVersion != "3" {
+		t.Fatalf("hanzi schemaVersion=%q want 3", hanzi.SchemaVersion)
+	}
+	for _, token := range []string{"sourceVersion", "status", "updatedAt"} {
+		if !strings.Contains(fieldByKey["strokeSystems"].Help, token) {
+			t.Fatalf("strokeSystems help must document DATA-02 field %s: %s", token, fieldByKey["strokeSystems"].Help)
+		}
+	}
 	if _, err := service.GetDataset(ctx, "does-not-exist"); err == nil {
 		t.Fatalf("unknown dataset must fail")
 	} else {
@@ -224,7 +232,10 @@ func syntheticHanziPayload() map[string]any {
 	return map[string]any{
 		"char": "明",
 		"strokeSystems": []any{
-			map[string]any{"system": "modern", "strokes": 8, "source": "合成现代规范", "radical": "日", "extraStrokes": 4},
+			map[string]any{
+				"system": "modern", "strokes": 8, "source": "合成现代规范", "radical": "日", "extraStrokes": 4,
+				"sourceVersion": "合成现代规范 2024 版", "status": "verified", "updatedAt": "2026-12-30T08:00:00+08:00",
+			},
 			map[string]any{"system": "kangxi", "strokes": 8, "source": "合成康熙字典", "extraStrokes": 4},
 			map[string]any{"system": "modern", "strokes": 8, "source": "合成第二现代来源"},
 		},
@@ -279,6 +290,9 @@ func TestHanziStrictValidationAndNormalization(t *testing.T) {
 	if modern["source"] != "合成现代规范" || modern["strokes"].(float64) != 8 ||
 		modern["radical"] != "日" || modern["extraStrokes"].(float64) != 4 {
 		t.Fatalf("stroke entry not normalized: %#v", modern)
+	}
+	if modern["sourceVersion"] != "合成现代规范 2024 版" || modern["status"] != "verified" || modern["updatedAt"] != "2026-12-30T00:00:00Z" {
+		t.Fatalf("DATA-02 stroke source metadata not normalized: %#v", modern)
 	}
 	if parsed["kangxiRadical"] != "日" || parsed["normLevel"] != "level1" {
 		t.Fatalf("DATA-01/02 coverage fields not normalized: %#v", parsed)
@@ -340,6 +354,12 @@ func TestHanziStrictValidationAndNormalization(t *testing.T) {
 		{"stroke radical type", "明", func(p map[string]any) { strokeEntry(p, 0)["radical"] = 1 }, "strokeSystems[0].radical", "invalid_type"},
 		{"stroke extraStrokes range", "明", func(p map[string]any) { strokeEntry(p, 0)["extraStrokes"] = 101 }, "strokeSystems[0].extraStrokes", "invalid_value"},
 		{"stroke extraStrokes integer", "明", func(p map[string]any) { strokeEntry(p, 0)["extraStrokes"] = 1.5 }, "strokeSystems[0].extraStrokes", "invalid_value"},
+		{"stroke sourceVersion type", "明", func(p map[string]any) { strokeEntry(p, 0)["sourceVersion"] = 2024 }, "strokeSystems[0].sourceVersion", "invalid_type"},
+		{"stroke sourceVersion length", "明", func(p map[string]any) { strokeEntry(p, 0)["sourceVersion"] = strings.Repeat("v", 81) }, "strokeSystems[0].sourceVersion", "invalid_value"},
+		{"stroke status enum", "明", func(p map[string]any) { strokeEntry(p, 0)["status"] = "unchecked" }, "strokeSystems[0].status", "invalid_enum"},
+		{"stroke status type", "明", func(p map[string]any) { strokeEntry(p, 0)["status"] = 1 }, "strokeSystems[0].status", "invalid_type"},
+		{"stroke updatedAt invalid", "明", func(p map[string]any) { strokeEntry(p, 0)["updatedAt"] = "yesterday" }, "strokeSystems[0].updatedAt", "invalid_value"},
+		{"stroke updatedAt type", "明", func(p map[string]any) { strokeEntry(p, 0)["updatedAt"] = 20261230 }, "strokeSystems[0].updatedAt", "invalid_type"},
 		{"stroke unknown key", "明", func(p map[string]any) { strokeEntry(p, 0)["bogus"] = true }, "strokeSystems[0].bogus", "unknown_field"},
 		{"normLevel options", "明", func(p map[string]any) { p["normLevel"] = "level9" }, "normLevel", "invalid_enum"},
 		{"compatibilityRisk array", "明", func(p map[string]any) { p["compatibilityRisk"] = map[string]any{"channel": "mobile_input"} }, "compatibilityRisk", "invalid_type"},
