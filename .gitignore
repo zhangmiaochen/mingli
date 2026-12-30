@@ -1,0 +1,48 @@
+# Local work products and verification output
+.work/
+.tmp/
+tmp/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+
+# Go
+bin/
+*.exe
+*.test
+*.out
+*.syso
+coverage/
+
+# Frontend
+node_modules/
+dist/
+.vite/
+.turbo/
+*.tsbuildinfo
+coverage/
+
+# Wails generated build scratch
+apps/desktop/build/bin/
+apps/desktop/bin/
+apps/desktop/frontend/dist/
+apps/desktop/frontend/bindings/
+
+# IDE and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Local databases
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
