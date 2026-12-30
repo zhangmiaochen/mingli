@@ -447,7 +447,7 @@ export function impactHistoryRows(impact: RuleImpact): { label: string; value: s
   rows.push({ label: '记录总数', value: `${history.recordCount} 条` })
   rows.push({
     label: '按规则版本追踪',
-    value: history.versionTracked ? '是' : '否（历法结果当前随档案读取计算）',
+    value: history.versionTracked ? '是' : '否（历史记录未记录规则版本）',
   })
   if (history.versionTracked) {
     rows.push({

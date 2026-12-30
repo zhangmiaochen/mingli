@@ -1212,9 +1212,10 @@ type PublishedRef struct {
 	PublishedAt *time.Time `json:"publishedAt"`
 }
 
-// ImpactHistory reports real historical reference counts. Calendar results are
-// not persisted with a rule version, so calendar impact exposes versionTracked
-// = false and only the birth_infos total.
+// ImpactHistory reports real historical reference counts. Sample calculations
+// record their rule version directly; birth_infos rows created since migration
+// 0005 carry the persisted calendar snapshot rule key/version. Legacy birth rows
+// are included in recordCount but not attributed to a rule version.
 type ImpactHistory struct {
 	VersionTracked    bool   `json:"versionTracked"`
 	RecordCount       int    `json:"recordCount"`
@@ -1303,13 +1304,23 @@ func (s *Service) Impact(ctx context.Context, id string) (Impact, error) {
 			Note: "sample_calculations 按 rule_version 统计：versionReferences 为当前规则版本引用数，ruleKeyReferences 为同 ruleKey 全部版本引用数，recordCount 为该表总行数。",
 		}
 	case ModuleCalendar:
-		var total int
+		var total, versionReferences, ruleKeyReferences int
 		if err := s.db.GetContext(ctx, &total, `SELECT COUNT(*) FROM birth_infos`); err != nil {
 			return Impact{}, fmt.Errorf("count birth infos: %w", err)
 		}
+		if err := s.db.GetContext(ctx, &versionReferences,
+			s.db.Rebind(`SELECT COUNT(*) FROM birth_infos WHERE calendar_rule_key = ? AND calendar_rule_version = ?`),
+			rule.RuleKey, rule.Version); err != nil {
+			return Impact{}, fmt.Errorf("count birth infos for rule version: %w", err)
+		}
+		if err := s.db.GetContext(ctx, &ruleKeyReferences,
+			s.db.Rebind(`SELECT COUNT(*) FROM birth_infos WHERE calendar_rule_key = ?`), rule.RuleKey); err != nil {
+			return Impact{}, fmt.Errorf("count birth infos for ruleKey: %w", err)
+		}
 		impact.History = ImpactHistory{
-			VersionTracked: false, RecordCount: total,
-			Note: "历法结果当前随档案读取计算，未持久化历法规则版本，无法按版本归属历史记录；recordCount 为 birth_infos 总行数（加密出生信息，仅含历法输入）。",
+			VersionTracked: true, RecordCount: total,
+			VersionReferences: &versionReferences, RuleKeyReferences: &ruleKeyReferences,
+			Note: "birth_infos 在保存出生信息时固化历法结果快照与算法/规则版本：versionReferences 为当前规则版本引用数，ruleKeyReferences 为同 ruleKey 引用数，recordCount 为总行数；升级前未记录版本的旧行只计入总数。",
 		}
 		impact.AffectedProfileFields = append([]string{}, calendarAffectedProfileFields...)
 	default:

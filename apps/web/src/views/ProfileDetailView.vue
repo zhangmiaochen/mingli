@@ -50,6 +50,7 @@ import {
   SHARE_ACCESS_LABELS,
   formatCalendarDate,
   formatClockDisplay,
+  formatLunarDate,
   formatTimeSummary,
   profileInitial,
 } from '@/lib/profileFormat'
@@ -74,6 +75,13 @@ const props = withDefaults(defineProps<{ profileId: string; startEditing?: boole
 })
 
 type LoadErrorKind = 'not_found' | 'generic'
+
+function snapshotSummary(item: BirthInfo): string {
+  const snapshot = item.calendar
+  if (snapshot === undefined) return ''
+  const instant = snapshot.instant?.utc ?? '未生成 UTC'
+  return `${formatLunarDate(snapshot.lunarDate)} · ${instant} · 年柱 ${snapshot.ganZhi.year} · 算法 ${snapshot.provenance.algorithmVersion} / 规则 ${snapshot.provenance.ruleVersion}`
+}
 
 const profile = ref<ProfileDetail | null>(null)
 const history = ref<BirthInfo[]>([])
@@ -664,6 +672,7 @@ onMounted(() => {
                       <div><dt>地点</dt><dd>{{ placeText(item) }}</dd></div>
                       <div><dt>经纬度</dt><dd>{{ coordinatesText(item) }}</dd></div>
                       <div><dt>记录者</dt><dd>{{ versionCreatedBy(item) }}</dd></div>
+                      <div v-if="item.calendar"><dt>结果快照</dt><dd>{{ snapshotSummary(item) }}</dd></div>
                     </dl>
                   </details>
                 </div>

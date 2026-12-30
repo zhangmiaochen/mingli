@@ -41,6 +41,13 @@ func (h *handler) actorFromRequest(r *http.Request) profiles.Actor {
 
 func (h *handler) toProfileDetail(profile profiles.Profile) profileDetailResponse {
 	detail := profileDetailResponse{Profile: profile}
+	// New birth versions carry an authenticated, immutable result snapshot.
+	// Only pre-migration legacy rows fall back to computing from the stored
+	// input; those rows have no rule-version attribution for impact analysis.
+	if profile.CurrentBirth.Calendar != nil {
+		detail.Calendar = profile.CurrentBirth.Calendar
+		return detail
+	}
 	converted, err := core.Convert(profile.CurrentBirth.Payload.Calendar)
 	if err != nil {
 		detail.CalendarError = err.Error()

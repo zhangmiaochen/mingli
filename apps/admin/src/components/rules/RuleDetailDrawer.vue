@@ -673,7 +673,7 @@ onBeforeUnmount(() => {
             <div class="tag-rows">
               <span v-for="item in impact.affectedProfileFields" :key="item" class="tag-chip">{{ item }}</span>
             </div>
-            <p class="section-note">历法结果当前随档案读取计算，未持久化历法规则版本；历史档案内容不会被本规则版本自动改写。</p>
+            <p class="section-note">历法结果在保存出生信息版本时已固化加密快照与算法/规则版本；历史快照不会被本规则版本自动改写，重算必须显式创建新版本。</p>
           </div>
         </template>
       </section>

@@ -44,6 +44,11 @@ function detailWithAccess(access: ProfileDetail['access']): ProfileDetail {
     currentBirth: {
       id: 'birth-1', profileId: 'profile-1', version: 1, schemaVersion: 'birth-info-v1', createdBy: 'owner-1',
       createdAt: '2026-12-30T06:30:00Z',
+      calendar: conversion,
+      calendarAlgorithmVersion: '0.1.0',
+      calendarRuleKey: 'calendar.baseline',
+      calendarRuleVersion: '1.0.0',
+      calendarDataVersion: 'builtin:github.com/6tail/lunar-go@v1.4.9',
       payload: {
         calendar: conversion.input, country: '中国', province: '上海', city: '上海', placeName: '合成地点',
         latitude: 31.2304, longitude: 121.4737, coordinateSource: 'synthetic-test', timezoneConfirmed: true,
@@ -75,6 +80,10 @@ describe('ProfileDetailView permissions', () => {
     expect(wrapper.find('.calendar-summary').text()).toContain('2024-02-10T00:30:00Z')
     expect(wrapper.find('.history-card').text()).toContain('出生信息版本')
     expect(wrapper.find('.history-card').text()).toContain('v1')
+    const facts = wrapper.find('.history-item__facts').text()
+    expect(facts).toContain('结果快照')
+    expect(facts).toContain('2024-02-10T00:30:00Z')
+    expect(facts).toContain('规则 1.0.0')
     expect(wrapper.text()).not.toContain('编辑识别信息')
     expect(wrapper.text()).not.toContain('新增出生信息版本')
     expect(wrapper.text()).not.toContain('删除档案')

@@ -258,6 +258,12 @@ export interface BirthInfo {
   version: number;
   schemaVersion: string;
   payload: BirthInfoPayload;
+  /** Immutable calendar result snapshot stored with this birth version. */
+  calendar?: CalendarConversion;
+  calendarAlgorithmVersion?: string;
+  calendarRuleKey?: string;
+  calendarRuleVersion?: string;
+  calendarDataVersion?: string;
   createdBy: string;
   createdAt: string;
 }
@@ -636,7 +642,7 @@ export interface RuleReviewInput {
   note: string;
 }
 
-/** 历史引用统计。sample 按版本计数；calendar 仅总数且 versionTracked=false。 */
+/** 历史引用统计。sample 按 sample_calculations 计数；calendar 按已固化快照的出生版本计数，旧行只计入总数。 */
 export interface RuleImpactHistory {
   versionTracked: boolean;
   recordCount: number;

@@ -19,7 +19,7 @@ const (
 // Rule keys of the code-owned baseline rules. A rule version under the same key
 // replaces the published baseline only after validation and review.
 const (
-	RuleKeyCalendar = "calendar.baseline"
+	RuleKeyCalendar = calcore.RuleKey
 	RuleKeySample   = "sample.formula"
 )
 

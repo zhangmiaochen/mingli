@@ -423,8 +423,8 @@ func TestRuleLifecyclePublishRollbackAndAudit(t *testing.T) {
 		t.Fatalf("auto-retired audit count = %d, want 2", autoRetired)
 	}
 
-	// Calendar impact: version tracking is explicitly not persisted; only the
-	// real birth_infos total is reported.
+	// Calendar impact: persisted birth snapshots are attributed by rule key and
+	// version; this fixture has no birth rows, so every real count is zero.
 	calendarDraft, err := service.CreateRule(ctx, root, RuleDraftInput{
 		RuleKey: RuleKeyCalendar, Name: "历法基线规则", Module: ModuleCalendar, Version: "1.0.0",
 		AlgorithmVersion: "0.1.0", Scope: "历法基础", Params: json.RawMessage(`{"baseline":"lunar-calendar-v1"}`),
@@ -437,8 +437,10 @@ func TestRuleLifecyclePublishRollbackAndAudit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("calendar impact: %v", err)
 	}
-	if calendarImpact.History.VersionTracked || calendarImpact.History.VersionReferences != nil ||
-		calendarImpact.History.RuleKeyReferences != nil || len(calendarImpact.AffectedProfileFields) == 0 ||
+	if !calendarImpact.History.VersionTracked ||
+		calendarImpact.History.VersionReferences == nil || *calendarImpact.History.VersionReferences != 0 ||
+		calendarImpact.History.RuleKeyReferences == nil || *calendarImpact.History.RuleKeyReferences != 0 ||
+		len(calendarImpact.AffectedProfileFields) == 0 ||
 		calendarImpact.AutoRecompute {
 		t.Fatalf("unexpected calendar impact: %+v", calendarImpact)
 	}

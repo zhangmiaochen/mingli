@@ -987,8 +987,8 @@ func TestRulesImpactCounts(t *testing.T) {
 		t.Fatalf("new-version impact history wrong: %+v", impactNew.History)
 	}
 
-	// A real profile creates one birth_infos row; calendar impact reports only the
-	// real total and explicitly says rule versions are not tracked.
+	// A real profile creates one birth_infos row with a persisted calendar
+	// snapshot; calendar impact reports real version and rule-key attribution.
 	status, raw := env.do(member, http.MethodPost, "/api/v1/profiles", rulesProfileBody(), memberSession.CSRFToken, nil)
 	if status != http.StatusCreated {
 		t.Fatalf("create profile for calendar impact: %d %s", status, raw)
@@ -1005,12 +1005,22 @@ func TestRulesImpactCounts(t *testing.T) {
 	if calendarImpact.AutoRecompute || !strings.Contains(calendarImpact.Note, "只读") {
 		t.Fatalf("calendar impact note/read-only wrong: %+v", calendarImpact)
 	}
-	if calendarImpact.History.VersionTracked || calendarImpact.History.VersionReferences != nil ||
-		calendarImpact.History.RuleKeyReferences != nil {
-		t.Fatalf("calendar impact must not pretend to track rule versions: %+v", calendarImpact.History)
+	if !calendarImpact.History.VersionTracked ||
+		calendarImpact.History.VersionReferences == nil || *calendarImpact.History.VersionReferences != 1 ||
+		calendarImpact.History.RuleKeyReferences == nil || *calendarImpact.History.RuleKeyReferences != 1 {
+		t.Fatalf("calendar impact must attribute persisted snapshots to the baseline rule: %+v", calendarImpact.History)
 	}
 	if calendarImpact.History.RecordCount != birthTotal {
 		t.Fatalf("calendar impact recordCount = %d, want real birth_infos total %d", calendarImpact.History.RecordCount, birthTotal)
+	}
+	var storedRuleKey, storedRuleVersion, storedAlgorithmVersion string
+	if err := env.db.QueryRow(`SELECT calendar_rule_key, calendar_rule_version, calendar_algorithm_version
+		FROM birth_infos ORDER BY created_at DESC, id DESC LIMIT 1`).
+		Scan(&storedRuleKey, &storedRuleVersion, &storedAlgorithmVersion); err != nil {
+		t.Fatalf("read persisted birth calendar versions: %v", err)
+	}
+	if storedRuleKey != "calendar.baseline" || storedRuleVersion != "1.0.0" || storedAlgorithmVersion != "0.1.0" {
+		t.Fatalf("persisted birth calendar versions = %q/%q/%q", storedRuleKey, storedRuleVersion, storedAlgorithmVersion)
 	}
 	if calendarImpact.History.Note == "" || len(calendarImpact.AffectedProfileFields) == 0 {
 		t.Fatalf("calendar impact explanation missing: %+v", calendarImpact)

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -26,6 +27,10 @@ const (
 	AccessOwner = "owner"
 	AccessEdit  = "edit"
 	AccessView  = "view"
+
+	// CalendarSnapshotSchema versions the encrypted calendar result snapshot
+	// that is stored alongside each immutable birth-information version.
+	CalendarSnapshotSchema = "birth-calendar-snapshot-v1"
 )
 
 var (
@@ -73,13 +78,29 @@ type BirthInfoPayload struct {
 }
 
 type BirthInfo struct {
-	ID        string           `json:"id"`
-	ProfileID string           `json:"profileId"`
-	Version   int              `json:"version"`
-	Schema    string           `json:"schemaVersion"`
-	Payload   BirthInfoPayload `json:"payload"`
-	CreatedBy string           `json:"createdBy"`
-	CreatedAt time.Time        `json:"createdAt"`
+	ID                       string           `json:"id"`
+	ProfileID                string           `json:"profileId"`
+	Version                  int              `json:"version"`
+	Schema                   string           `json:"schemaVersion"`
+	Payload                  BirthInfoPayload `json:"payload"`
+	Calendar                 *core.Result     `json:"calendar,omitempty"`
+	CalendarAlgorithmVersion string           `json:"calendarAlgorithmVersion,omitempty"`
+	CalendarRuleKey          string           `json:"calendarRuleKey,omitempty"`
+	CalendarRuleVersion      string           `json:"calendarRuleVersion,omitempty"`
+	CalendarDataVersion      string           `json:"calendarDataVersion,omitempty"`
+	CreatedBy                string           `json:"createdBy"`
+	CreatedAt                time.Time        `json:"createdAt"`
+}
+
+// CalendarSnapshot is the immutable calculation result sealed with a birth
+// version. It captures the result, algorithm/rule/data versions and the rule
+// key so reads never silently recompute an old version with newer rules.
+type CalendarSnapshot struct {
+	SchemaVersion string      `json:"schemaVersion"`
+	RuleKey       string      `json:"ruleKey"`
+	DataVersion   string      `json:"dataVersion"`
+	CapturedAt    time.Time   `json:"capturedAt"`
+	Result        core.Result `json:"result"`
 }
 
 type Profile struct {
@@ -132,13 +153,18 @@ type profileRow struct {
 }
 
 type birthRow struct {
-	ID               string    `db:"id"`
-	ProfileID        string    `db:"profile_id"`
-	Version          int       `db:"version"`
-	SchemaVersion    string    `db:"schema_version"`
-	PayloadEncrypted string    `db:"payload_encrypted"`
-	CreatedBy        string    `db:"created_by"`
-	CreatedAt        time.Time `db:"created_at"`
+	ID                        string    `db:"id"`
+	ProfileID                 string    `db:"profile_id"`
+	Version                   int       `db:"version"`
+	SchemaVersion             string    `db:"schema_version"`
+	PayloadEncrypted          string    `db:"payload_encrypted"`
+	CalendarSnapshotEncrypted string    `db:"calendar_snapshot_encrypted"`
+	CalendarAlgorithmVersion  string    `db:"calendar_algorithm_version"`
+	CalendarRuleKey           string    `db:"calendar_rule_key"`
+	CalendarRuleVersion       string    `db:"calendar_rule_version"`
+	CalendarDataVersion       string    `db:"calendar_data_version"`
+	CreatedBy                 string    `db:"created_by"`
+	CreatedAt                 time.Time `db:"created_at"`
 }
 
 func (s *Service) requireBox() error {
@@ -156,7 +182,7 @@ func (s *Service) Create(ctx context.Context, actor Actor, displayName, relation
 	if err != nil {
 		return Profile{}, err
 	}
-	birth, err = sanitizeBirth(birth)
+	birth, calendarResult, err := sanitizeBirth(birth)
 	if err != nil {
 		return Profile{}, err
 	}
@@ -170,6 +196,10 @@ func (s *Service) Create(ctx context.Context, actor Actor, displayName, relation
 	if err != nil {
 		return Profile{}, fmt.Errorf("encrypt birth info: %w", err)
 	}
+	calendarEncrypted, err := s.sealCalendarSnapshot(birthID, now, calendarResult)
+	if err != nil {
+		return Profile{}, err
+	}
 	err = database.WithTx(ctx, s.db, func(tx *sqlx.Tx) error {
 		insertProfile := tx.Rebind(`INSERT INTO profiles
 			(id, owner_user_id, payload_encrypted, current_version, created_at, updated_at)
@@ -178,15 +208,23 @@ func (s *Service) Create(ctx context.Context, actor Actor, displayName, relation
 			return err
 		}
 		insertBirth := tx.Rebind(`INSERT INTO birth_infos
-			(id, profile_id, version, schema_version, payload_encrypted, created_by, created_at)
-			VALUES (?, ?, 1, 'birth-info-v1', ?, ?, ?)`)
-		if _, err := tx.ExecContext(ctx, insertBirth, birthID, profileID, birthEncrypted, actor.UserID, now); err != nil {
+			(id, profile_id, version, schema_version, payload_encrypted, calendar_snapshot_encrypted,
+			 calendar_algorithm_version, calendar_rule_key, calendar_rule_version, calendar_data_version,
+			 created_by, created_at)
+			VALUES (?, ?, 1, 'birth-info-v1', ?, ?, ?, ?, ?, ?, ?, ?)`)
+		if _, err := tx.ExecContext(ctx, insertBirth, birthID, profileID, birthEncrypted, calendarEncrypted,
+			calendarResult.Provenance.AlgorithmVersion, core.RuleKey, calendarResult.Provenance.RuleVersion,
+			core.DataVersion, actor.UserID, now); err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Entry{
 			ActorUserID: actor.UserID, ActorEmail: actor.Email, Action: "profile.created",
 			ResourceType: "profile", ResourceID: profileID, RequestID: actor.RequestID, IP: actor.IP,
-			Details: map[string]any{"birthVersion": 1, "timeAccuracy": birth.Calendar.TimeAccuracy},
+			Details: map[string]any{
+				"birthVersion": 1, "timeAccuracy": birth.Calendar.TimeAccuracy,
+				"calendarAlgorithmVersion": calendarResult.Provenance.AlgorithmVersion,
+				"calendarRuleVersion":      calendarResult.Provenance.RuleVersion,
+			},
 		})
 	})
 	if err != nil {
@@ -297,7 +335,7 @@ func (s *Service) AddBirthInfo(ctx context.Context, actor Actor, profileID strin
 	if err := s.requireBox(); err != nil {
 		return Profile{}, err
 	}
-	birth, err := sanitizeBirth(birth)
+	birth, calendarResult, err := sanitizeBirth(birth)
 	if err != nil {
 		return Profile{}, err
 	}
@@ -316,10 +354,18 @@ func (s *Service) AddBirthInfo(ctx context.Context, actor Actor, profileID strin
 			return err
 		}
 		now := time.Now().UTC()
+		calendarEncrypted, err := s.sealCalendarSnapshot(birthID, now, calendarResult)
+		if err != nil {
+			return err
+		}
 		insert := tx.Rebind(`INSERT INTO birth_infos
-			(id, profile_id, version, schema_version, payload_encrypted, created_by, created_at)
-			VALUES (?, ?, ?, 'birth-info-v1', ?, ?, ?)`)
-		if _, err := tx.ExecContext(ctx, insert, birthID, profileID, nextVersion, encrypted, actor.UserID, now); err != nil {
+			(id, profile_id, version, schema_version, payload_encrypted, calendar_snapshot_encrypted,
+			 calendar_algorithm_version, calendar_rule_key, calendar_rule_version, calendar_data_version,
+			 created_by, created_at)
+			VALUES (?, ?, ?, 'birth-info-v1', ?, ?, ?, ?, ?, ?, ?, ?)`)
+		if _, err := tx.ExecContext(ctx, insert, birthID, profileID, nextVersion, encrypted, calendarEncrypted,
+			calendarResult.Provenance.AlgorithmVersion, core.RuleKey, calendarResult.Provenance.RuleVersion,
+			core.DataVersion, actor.UserID, now); err != nil {
 			return err
 		}
 		update := tx.Rebind(`UPDATE profiles SET current_version = ?, updated_at = ? WHERE id = ?`)
@@ -329,7 +375,11 @@ func (s *Service) AddBirthInfo(ctx context.Context, actor Actor, profileID strin
 		return audit.Record(ctx, tx, audit.Entry{
 			ActorUserID: actor.UserID, ActorEmail: actor.Email, Action: "profile.birth_info_created",
 			ResourceType: "profile", ResourceID: profileID, RequestID: actor.RequestID, IP: actor.IP,
-			Details: map[string]any{"birthVersion": nextVersion, "timeAccuracy": birth.Calendar.TimeAccuracy},
+			Details: map[string]any{
+				"birthVersion": nextVersion, "timeAccuracy": birth.Calendar.TimeAccuracy,
+				"calendarAlgorithmVersion": calendarResult.Provenance.AlgorithmVersion,
+				"calendarRuleVersion":      calendarResult.Provenance.RuleVersion,
+			},
 		})
 	})
 	if err != nil {
@@ -346,6 +396,8 @@ func (s *Service) ListBirthInfos(ctx context.Context, userID, profileID string) 
 		return nil, err
 	}
 	query := s.db.Rebind(`SELECT id, profile_id, version, schema_version, payload_encrypted,
+			calendar_snapshot_encrypted, calendar_algorithm_version, calendar_rule_key,
+			calendar_rule_version, calendar_data_version,
 			COALESCE(created_by, '') AS created_by, created_at
 		FROM birth_infos WHERE profile_id = ? ORDER BY version DESC`)
 	var rows []birthRow
@@ -525,6 +577,8 @@ func (s *Service) buildProfile(ctx context.Context, q database.Querier, row prof
 		return Profile{}, err
 	}
 	birthQuery := q.Rebind(`SELECT id, profile_id, version, schema_version, payload_encrypted,
+			calendar_snapshot_encrypted, calendar_algorithm_version, calendar_rule_key,
+			calendar_rule_version, calendar_data_version,
 			COALESCE(created_by, '') AS created_by, created_at
 		FROM birth_infos WHERE profile_id = ? AND version = ?`)
 	var current birthRow
@@ -556,8 +610,67 @@ func (s *Service) decryptBirth(row birthRow) (BirthInfo, error) {
 	if err := s.box.OpenJSON("birth_info:"+row.ID, row.PayloadEncrypted, &payload); err != nil {
 		return BirthInfo{}, fmt.Errorf("decrypt birth info: %w", err)
 	}
-	return BirthInfo{ID: row.ID, ProfileID: row.ProfileID, Version: row.Version, Schema: row.SchemaVersion,
-		Payload: payload, CreatedBy: row.CreatedBy, CreatedAt: row.CreatedAt}, nil
+	item := BirthInfo{
+		ID: row.ID, ProfileID: row.ProfileID, Version: row.Version, Schema: row.SchemaVersion,
+		Payload:                  payload,
+		CalendarAlgorithmVersion: row.CalendarAlgorithmVersion,
+		CalendarRuleKey:          row.CalendarRuleKey,
+		CalendarRuleVersion:      row.CalendarRuleVersion,
+		CalendarDataVersion:      row.CalendarDataVersion,
+		CreatedBy:                row.CreatedBy, CreatedAt: row.CreatedAt,
+	}
+	hasSnapshot := strings.TrimSpace(row.CalendarSnapshotEncrypted) != ""
+	hasVersionColumns := row.CalendarAlgorithmVersion != "" || row.CalendarRuleKey != "" ||
+		row.CalendarRuleVersion != "" || row.CalendarDataVersion != ""
+	if !hasSnapshot {
+		// Rows written before migration 0005 have no snapshot or version
+		// columns. They remain readable; handlers may compute a legacy preview,
+		// but they are never attributed to a rule version in impact analysis.
+		if hasVersionColumns {
+			return BirthInfo{}, fmt.Errorf("birth calendar snapshot missing for versioned birth row %s", row.ID)
+		}
+		return item, nil
+	}
+	if !hasVersionColumns {
+		return BirthInfo{}, fmt.Errorf("birth calendar snapshot has no version columns for %s", row.ID)
+	}
+	var snapshot CalendarSnapshot
+	if err := s.box.OpenJSON("birth_calendar:"+row.ID, row.CalendarSnapshotEncrypted, &snapshot); err != nil {
+		return BirthInfo{}, fmt.Errorf("decrypt birth calendar snapshot: %w", err)
+	}
+	if snapshot.SchemaVersion != CalendarSnapshotSchema {
+		return BirthInfo{}, fmt.Errorf("unsupported birth calendar snapshot schema %q", snapshot.SchemaVersion)
+	}
+	if snapshot.RuleKey != row.CalendarRuleKey ||
+		snapshot.Result.Provenance.AlgorithmVersion != row.CalendarAlgorithmVersion ||
+		snapshot.Result.Provenance.RuleVersion != row.CalendarRuleVersion ||
+		snapshot.DataVersion != row.CalendarDataVersion {
+		return BirthInfo{}, fmt.Errorf("birth calendar snapshot metadata mismatch for %s", row.ID)
+	}
+	if !reflect.DeepEqual(snapshot.Result.Input, payload.Calendar) {
+		return BirthInfo{}, fmt.Errorf("birth calendar snapshot input mismatch for %s", row.ID)
+	}
+	item.Calendar = &snapshot.Result
+	return item, nil
+}
+
+// sealCalendarSnapshot encrypts the result for one birth version with AAD bound
+// to that birth id. The version columns are stored separately for indexed
+// impact analysis and are cross-checked against this authenticated snapshot on
+// every read.
+func (s *Service) sealCalendarSnapshot(birthID string, capturedAt time.Time, result core.Result) (string, error) {
+	snapshot := CalendarSnapshot{
+		SchemaVersion: CalendarSnapshotSchema,
+		RuleKey:       core.RuleKey,
+		DataVersion:   core.DataVersion,
+		CapturedAt:    capturedAt,
+		Result:        result,
+	}
+	encrypted, err := s.box.SealJSON("birth_calendar:"+birthID, snapshot)
+	if err != nil {
+		return "", fmt.Errorf("encrypt birth calendar snapshot: %w", err)
+	}
+	return encrypted, nil
 }
 
 func sanitizeProfile(private ProfilePrivate) (ProfilePrivate, error) {
@@ -583,13 +696,14 @@ func sanitizeProfile(private ProfilePrivate) (ProfilePrivate, error) {
 	return private, nil
 }
 
-func sanitizeBirth(payload BirthInfoPayload) (BirthInfoPayload, error) {
+func sanitizeBirth(payload BirthInfoPayload) (BirthInfoPayload, core.Result, error) {
 	calendarInput, err := core.Normalize(payload.Calendar)
 	if err != nil {
-		return BirthInfoPayload{}, err
+		return BirthInfoPayload{}, core.Result{}, err
 	}
-	if _, err := core.Convert(calendarInput); err != nil {
-		return BirthInfoPayload{}, err
+	result, err := core.Convert(calendarInput)
+	if err != nil {
+		return BirthInfoPayload{}, core.Result{}, err
 	}
 	payload.Calendar = calendarInput
 	payload.Country = strings.TrimSpace(payload.Country)
@@ -601,22 +715,22 @@ func sanitizeBirth(payload BirthInfoPayload) (BirthInfoPayload, error) {
 		"国家": payload.Country, "省份": payload.Province, "城市": payload.City, "地点": payload.PlaceName, "坐标来源": payload.CoordinateSource,
 	} {
 		if utf8.RuneCountInString(value) > 120 {
-			return BirthInfoPayload{}, validation("%s不能超过 120 个字符", field)
+			return BirthInfoPayload{}, core.Result{}, validation("%s不能超过 120 个字符", field)
 		}
 	}
 	if (payload.Latitude == nil) != (payload.Longitude == nil) {
-		return BirthInfoPayload{}, validation("经纬度必须同时提供或同时留空")
+		return BirthInfoPayload{}, core.Result{}, validation("经纬度必须同时提供或同时留空")
 	}
 	if payload.Latitude != nil {
 		lat, lon := *payload.Latitude, *payload.Longitude
 		if math.IsNaN(lat) || math.IsInf(lat, 0) || lat < -90 || lat > 90 {
-			return BirthInfoPayload{}, validation("纬度必须在 -90 到 90 之间")
+			return BirthInfoPayload{}, core.Result{}, validation("纬度必须在 -90 到 90 之间")
 		}
 		if math.IsNaN(lon) || math.IsInf(lon, 0) || lon < -180 || lon > 180 {
-			return BirthInfoPayload{}, validation("经度必须在 -180 到 180 之间")
+			return BirthInfoPayload{}, core.Result{}, validation("经度必须在 -180 到 180 之间")
 		}
 	}
-	return payload, nil
+	return payload, result, nil
 }
 
 func contains(values []string, target string) bool {

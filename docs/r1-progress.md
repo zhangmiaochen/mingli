@@ -4,7 +4,8 @@
 - 分支：`feature/r1-data-foundation`
 - 第一批提交：`a313cd1`（加密人物档案、历法基础、R1 用户端与 Docker）
 - 第二批：基础资料中心、规则/验证中心、管理后台两页面、桌面 R1 离线工作台
-- 结论：**两批可运行范围均已完成并通过本地、PostgreSQL 容器与真实浏览器验证；R1 全阶段与 G1 尚未通过，不标记完成。**
+- 第三批收口（本轮）：出生版本历法结果加密快照、算法/规则版本持久化与影响分析真实计数
+- 结论：**上述可运行范围均已完成并通过本地、PostgreSQL 集成与真实浏览器验证；R1 全阶段与 G1 尚未通过，不标记完成。**
 
 ## 1. 第一批已交付（a313cd1）
 
@@ -22,7 +23,7 @@
 | 开发与运维 | `DATA_ENCRYPTION_KEY`、`cmd/keygen`、CI PostgreSQL profile smoke、数据来源登记、ADR-0002、Docker 安全响应头 | SEC-03、ARC-07 |
 | 浏览器验收 | 真实 API + Vite + Chromium 完成登录、建档、历法预览、未知时间 v2、编辑、分享、只读访问、删除 | 见下 |
 
-## 2. 第二批已交付（本轮工作区）
+## 2. 第二批已交付
 
 ### 2.1 基础资料中心（ADM-03/04、DATA-01..08 的平台与管线）
 
@@ -46,7 +47,7 @@
 - **发布审批与自动退役**：只有 in_review 可审核；审核人不得是创建人或提交人；发布新版本自动退役同 ruleKey 原 published 版本，历史行保留；同 ruleKey 仅一个 published 由部分唯一索引兜底。
 - **验证门禁**：approve 前必须存在 category=module、algorithmVersion 匹配且**提交之后**的最新通过与验证运行；缺失/失败/过期分别返回 409 `validation_required` 的 `missing`/`failed`/`stale`。后台运行验证需 `rules.manage` + CSRF。
 - **算法验证中心**：`calendar` 8 例（C-01 2024-02-10 08:30 Asia/Shanghai 精确时间/农历/干支/UTC、C-02 闰月往返、C-03 立春 `2024-02-04T08:27:07Z` 与上海/檀香山当地日期、C-04 DST 缺口、C-05 回拨重叠、C-06 未知时间、C-07 历史日期、C-08 夏季 DST）；`sample` 3 例（0→7、42→133、-3→−2，含 SHA-256 输入摘要与重复确定性）。`bazi`、`ziwei`、`astrology`、`naming`、`compatibility`、`daily` 为规划占位（`available=false`），不得运行或计为通过。
-- **影响分析**：`autoRecompute=false`，说明历史只读、重算须创建新记录；sample 统计 `sample_calculations` 的本版本与同 ruleKey 引用数；calendar 统计 `birth_infos` 总数并明确 `versionTracked=false`（历法结果当前随档案读取计算，未持久化规则版本），无估算数字。
+- **影响分析**：`autoRecompute=false`，说明历史只读、重算须创建新记录；sample 统计 `sample_calculations` 的本版本与同 ruleKey 引用数；calendar 依据出生版本固化快照的规则键/版本统计本版本与同 ruleKey 引用数，`recordCount` 为 `birth_infos` 总行数（升级前未记录版本的旧行只计入总数），无估算数字。
 - **回滚**：复制旧 published/retired 版本的参数创建新 draft，补丁版本递增，再经提交→验证→审批；不原地点改回线上，不覆盖历史。
 - **管理端页面**：规则列表/筛选、草稿创建与编辑、提交、验证运行与门禁状态、逐用例 expected/actual、审批/驳回、影响分析、旧版本起草回滚、停用、算法清单、验证中心与运行历史；只读角色无写按钮。
 
@@ -60,6 +61,17 @@
 - **数据包**：`mingli.data-package/v1` JSON；`DownloadDataPackage(url, expectedSHA256)` 仅 http/https、20s 超时、8MiB、重定向 ≤5；SHA-256 与结构校验全部通过后才单事务入库；失败不改当前包/历史；冷启动与每次 `Status` 校验已存内容哈希，损坏显示 invalid 并拒绝记录查询；包版本、来源、校验与历史可见。
 - **Wails 绑定与前端**：`PlatformService` 保留 R0 的 3 个方法，新增 15 个 R1 方法（共 18）；绑定 1 Service / 18 Methods / 27 Models；前端只经绑定调用，无 fetch 直连；R0 诊断仍可用；R2+ 五模块禁用；界面显示本地/离线来源、schema、密钥来源、数据包状态；980×680 无横向溢出。
 - **版本**：桌面 `0.2.0`，构建资产同步；Go 模块仅因复用根历法增加 `lunar-go v1.4.9` 间接依赖，Wails 未升级。详细验证见 [桌面端 R1 验证记录](../apps/desktop/docs/R1-VERIFICATION.md)。
+
+### 2.4 历法结果快照与规则版本归属（本轮收口）
+
+- **迁移 0005（SQLite/PostgreSQL）**：`birth_infos` 增加加密结果快照列 `calendar_snapshot_encrypted`，以及 `calendar_algorithm_version`、`calendar_rule_key`、`calendar_rule_version`、`calendar_data_version` 与规则版本索引。新增出生版本时，结果快照与版本列和出生输入在同一事务中写入。
+- **快照内容**：`birth-calendar-snapshot-v1` 保存完整 `core.Result`（公历/农历、干支、instant、节气、warnings、provenance）、规则键 `calendar.baseline`（`pkg/core/calendar` 常量）、数据版本 `builtin:<lunar-go 版本>` 与捕获时间。快照使用既有 AES-256-GCM 与独立 AAD `birth_calendar:<birthID>` 加密，不以明文落库。
+- **读取不重算**：`GET /api/v1/profiles/{id}` 与 `/birth-infos` 返回每个版本保存的结果快照及版本字段；当前档案详情优先使用快照，不再按当前代码重新计算。读取时校验快照 schema、规则键/算法版本/规则版本/数据版本与索引列、以及快照 `input` 与出生输入一致；密文、版本列或输入被篡改时失败关闭（500），不返回误导结果。
+- **旧行兼容**：升级前创建的出生行没有快照与版本列，仍可读取，由现有兼容路径按输入计算当前结果，且不参与版本引用计数；新行不再走重算路径。测试以清空快照/版本列模拟旧行，验证兼容读取；以替换为有效密封的哨兵快照验证读取确实使用持久化结果而非重算。
+- **影响分析**：`calendar` 模块 `versionTracked=true`；`versionReferences` 统计 `calendar_rule_key` 与 `calendar_rule_version` 同时匹配的出生版本，`ruleKeyReferences` 统计同规则键的已固化版本，`recordCount` 为总行数（含旧行）。管理端影响分析文案同步更新，不再声称未持久化。
+- **规则常量**：`calendar.RuleKey`（`calendar.baseline`）与 `calendar.DataVersion` 成为核心基线常量，规则中心 `RuleKeyCalendar` 复用同一常量，避免规则键漂移。
+- **自动化**：新增 `TestProfileCalendarSnapshotPersistedAndImmutable` 验证加密落库、历史返回、哨兵快照不重算、版本列篡改失败关闭、旧行兼容；规则 API/服务测试更新为真实版本引用计数；PostgreSQL 集成测试将随迁移 0005 验证插入路径。
+- **容器实测**：最终 API/Web/Admin 镜像重建后，Docker + PostgreSQL 17 全栈冒烟断言了 v1/v2 出生版本的快照版本字段；真实浏览器 E2E 验证 v2 未知时间下 v1 历史仍显示保存时的 `2024-02-10T00:30:00Z` 与规则 `1.0.0`；同栈发布合成 `calendar.baseline 1.0.0` 后 impact 对 2 条已固化出生版本返回 `versionTracked=true`、`versionReferences=2`、`ruleKeyReferences=2`。
 
 ## 3. 验证结果（Observed）
 
@@ -75,32 +87,31 @@
 | 桌面前端 `typecheck/build` | 通过；1797 modules，JS 211.35 kB、CSS 67.74 kB |
 | 桌面 Wails | `wails3 generate bindings`：1 Service/18 Methods/27 Models；`wails3 build` exit 0；`bin/mingli-desktop.exe` 16,816,640 字节，SHA-256 `6903B020…98D5C00`，版本 0.2.0，go1.26.12；隔离 v1 旧库启动冒烟通过并保留 R0 诊断 |
 | 桌面无头 E2E（Edge headless + 真实 Go 服务桥接） | 63/63 通过；覆盖档案/版本、离线历法、DST、未知时间、数据包成功/失败、离线验证、级联删除、R0 诊断、980 响应式；无预期外错误 |
-| 用户端浏览器 E2E（R1 第一批，真实 API + Vite） | 通过；截图在 `apps/web/docs/screenshots/r1-*.png` |
-| 管理端浏览器 E2E（Docker 构建产物 + 容器 API/PostgreSQL 17 + Chromium） | **13 步全通过**；记录/详情/来源/导入批次回滚/规则草稿/验证门禁/自审 403/第二位管理员发布/影响分析/验证中心；无预期外 console error 或 pageerror；脚本 `apps/admin/e2e/r1_admin_e2e.py`，结果 `apps/admin/docs/r1-e2e-results.json`，11 张截图在 `apps/admin/docs/screenshots/r1-*.png` |
-| 管理端 E2E PostgreSQL 证据 | 4 个迁移；7 数据集（hanzi 2 条，其余空）；`明` v3 approved、`地` v3 draft；6 条记录版本；导入批次 2 行（1 有效/1 错误/1 跳过）已回滚；规则 1.0.1 draft、1.0.4 published；验证 sample 3/3 通过；审计含 source/data/import/rule/validation 动作 |
-| Docker Compose 五服务（R1 第二批镜像 + PostgreSQL） | 通过：健康启动、Nginx 配置与安全头、Admin 登录/概览、Web 登录/样例、加密档案与历法、未知时间 v2、分享与只读访问、Worker 任务；验证后已 `down -v` 清理 |
+| 用户端浏览器 E2E（最终 Docker 构建产物 + 容器 API/PostgreSQL + Chromium） | 通过；在 v2 未知时间下展开 v1 历史，断言保存的结果快照含 `2024-02-10T00:30:00Z` 与规则 `1.0.0`；新增截图 `apps/web/docs/screenshots/r1-profile-version-snapshot.png` |
+| 管理端浏览器 E2E（最终 Docker 构建产物 + 容器 API/PostgreSQL 17 + Chromium） | **13 步全通过**；记录/详情/来源/导入批次回滚/规则草稿/验证门禁/自审 403/第二位管理员发布/影响分析/验证中心；补验记录表单创建/编辑与双管理员审核；无预期外 console error 或 pageerror；脚本 `apps/admin/e2e/r1_admin_e2e.py`，结果 `apps/admin/docs/r1-e2e-results.json`，13 张截图在 `apps/admin/docs/screenshots/r1-*.png` |
+| 管理端 E2E PostgreSQL 证据 | **5 个迁移（0001–0005）**；7 数据集（主 E2E 后 hanzi 2 条，补验“测”后 3 条，其余空）；`明` v3 approved、`地` v3 draft、`测` v4 approved；10 条记录版本；导入批次 2 行（1 有效/1 错误/1 跳过）已回滚；规则 sample 1.0.1 draft、1.0.4 published，补验 calendar 1.0.0 published；验证 sample 3/3、calendar 8/8 通过；审计含 source/data/import/rule/validation 动作 |
+| 历法快照与影响分析 | `TestProfileCalendarSnapshotPersistedAndImmutable` 通过：新版本加密快照、版本字段齐全、历史返回、哨兵快照读取不重算、版本列篡改 500、旧行兼容；`TestRulesImpactCounts`、规则包测试与 PostgreSQL 集成测试通过；Docker 实测 2 条出生版本均加密固化并在 calendar 规则 impact 中真实计数为 2，旧行兼容不计版本 |
+| Docker Compose 五服务（最终镜像 + PostgreSQL） | 通过：健康启动、Nginx 配置与安全头、Admin 登录/概览、Web 登录/样例、加密档案与历法快照、未知时间 v2、分享与只读访问、Worker 任务；验证后已 `down -v` 清理 |
 | Docker 镜像重建 | API（114MB）、Web（74.4MB）、Admin（74.3MB）均由最终 Dockerfile 成功构建并参与上述验证；Web/Admin 使用 npm 安装 pnpm 12 以规避 Corepack 首次原生二进制下载卡顿 |
 | 桌面真实 exe 冒烟 | 旧 v1 库启动后 schema v2、8 张本地表、R0 诊断保留、自动 `desktop.key` 生成；进程 Responding；验证后已结束；无残留 |
 | 管理端 R1 API/UI 自动化 | Admin 127 用例（新增 41）；数据后端/API 测试、规则包/API 测试覆盖权限、CSRF、自审、来源授权、导入摘要/跳过、批次回滚冲突、发布门禁、回滚与影响真实计数；详见 [管理端 R1 验证记录](../apps/admin/docs/r1-verification.md) |
 
-> 本机 Windows 的 `go test -race` 受运行库 `0xc0000139` 限制，未作为本地证据；CI 在 Ubuntu 配置 `-race`。PostgreSQL 的独立集成测试由 `POSTGRES_TEST_DSN`（R0 基础）与 `DATACENTER_POSTGRES_TEST_DSN`（资料中心，会清空给定测试库 public schema）开启；本轮 Docker 中的 PostgreSQL 17 已实际运行 0001–0004 迁移与完整 E2E。规则发布/验证时间顺序由规则模块的进程内严格单调时钟生成，R1 按单 API 实例部署假设；多实例时钟偏差场景需后续改造。
+> 本机 Windows 的 `go test -race` 受运行库 `0xc0000139` 限制，未作为本地证据；CI 在 Ubuntu 配置 `-race`。PostgreSQL 的独立集成测试由 `POSTGRES_TEST_DSN`（R0 基础 + 出生历法快照插入）与 `DATACENTER_POSTGRES_TEST_DSN`（资料中心，会清空给定测试库 public schema）开启；本轮 Docker 中的 PostgreSQL 17 已实际运行 0001–0005 迁移与完整 E2E。规则发布/验证时间顺序由规则模块的进程内严格单调时钟生成，R1 按单 API 实例部署假设；多实例时钟偏差场景需后续改造。
 
 ## 4. R1 尚未完成的范围与 G1 决策门
 
 1. **真实授权资料**：汉字、字典、笔画（现代/康熙）、读音、字义、多音字、五行五种判定、七类常用/生僻、频率/姓名用字、异体/兼容风险、典籍引文、天文/占星/历法定义的**真实数据集尚未导入**。来源登记、导入、审核、回滚与导出管线已具备，但 OPEN-04/05/06/07/08 的来源、版权、商业授权与数据版本仍待确认；不得以测试合成字“明/地/甲”或无出处数据作为验收数据。
 2. **R2 规则与数据准备（R1-06）**：八字基础、占星本命、十二星座、首批命名流派、基础合盘与每日黄历的书面规则、来源、默认配置与黄金样例；D-01 至 D-04、OPEN-01/03/05 等决策尚未签署，相关验证类别仍为规划占位，不能发布。
-   - 同时，R1 的 `calendar` 与 `sample` 引擎仍使用代码基线，**尚未消费后台发布的规则参数**；当前验证运行是对算法版本与代码内黄金样例的回归，不等于对任意新参数的业务语义验证。R2 引擎接入时必须消费发布版本、校验参数 schema 并保存版本引用，并为每个规则键补参数级样例。
-3. **历法版本持久化缺口**：R1 档案出生版本尚未保存当时使用的历法算法/规则版本与结果快照；目前历法结果随档案读取计算，规则中心影响分析只能报告 `birth_infos` 总数并明确 `versionTracked=false`。为满足 REC-01、ENG-02 与 ADM-11 的严格口径，后续需持久化计算快照并纳入影响分析；R1 不宣称此缺口已关闭。
+3. **R1 规则消费与旧行边界**：历法结果快照与版本字段已落地，旧行只计入影响总数；但 R1 引擎仍不消费后台发布的新规则参数，验证是算法级样例而非参数级业务验证，因此 R2 引擎接入前仍不能宣称后台参数会改变计算。R2 引擎必须读取当前发布版本、校验参数 schema、保存版本引用，并为每个规则键补齐参数级验证样例。
 4. **R1 规则中心边界**：当前只有 `calendar`、`sample` 两个代码算法与验证类别；`bazi` 等六个类别只占位。八字/占星等业务引擎与规则未实现，不能作为 R1 完成项。
 5. **桌面边界**：无账号登录/云同步/冲突合并/删除传播（按 R5 与 D-08/OPEN-11 设计前置）；设备密钥为同目录文件保护，无硬件密钥/系统凭据库集成与密钥轮换；多进程写 SQLite 与 macOS/Linux 运行未压测/验证。
-6. **G1 验收**：数据授权未签署、R2 规则与标准样例未完成，因此 G1 **未通过**。R1 两批工程交付不替代数据责任与产品决策。
+6. **G1 验收**：数据授权未签署、R2 规则与标准样例未完成，因此 G1 **未通过**。R1 工程交付不替代数据责任与产品决策。
 
 ## 5. 下一步
 
 1. 冻结并签署 R1/G1 所需的数据来源与授权清单（OPEN-04/05/06/07/08）及 R2 规则口径（D-01 至 D-04、OPEN-01/03）；对已授权来源按批次导入、审核并记录校验证据。
-2. 补齐历法结果版本/快照持久化与影响分析统计，完善 REC-01/REC-02 的严格闭环。
-3. 为 R2 的八字、占星、命名、合盘、黄历实现规则版本、字段影响与验证样例，满足“未通过不得发布”。
-4. 继续桌面收口（真实窗口交互验收、平台矩阵/签名按 D-07）与 R1 数据质量专项（笔画、五行、夏令时、节气边界）。
-5. 在真实数据与规则样例具备后重新执行 G1 验收；在此之前保持 R1 进行中，不将空数据集、合成样例或规划类别冒充已完成数据。
+2. 为 R2 的八字、占星、命名、合盘、黄历实现引擎对已发布规则参数的消费、参数级验证、字段影响与保存版本引用，满足“未通过不得发布”。
+3. 继续桌面收口（真实窗口交互验收、平台矩阵/签名按 D-07）与 R1 数据质量专项（笔画、五行、夏令时、节气边界）。
+4. 在真实数据与规则样例具备后重新执行 G1 验收；在此之前保持 R1 进行中，不将空数据集、合成样例或规划类别冒充已完成数据。
 
 架构与边界见 [ADR-0002](adr/0002-r1-profile-and-calendar.md)、[ADR-0003](adr/0003-r1-data-rules-offline.md)；验证基线见 [R1 黄金样例](r1-golden-samples.md)；数据来源状态见 [数据来源登记](data-sources.md)。

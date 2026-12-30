@@ -271,7 +271,12 @@ jobs:
           curl -fsS -b /tmp/mingli-user-cookies.txt -H "X-CSRF-Token: $user_csrf" -H 'Content-Type: application/json' \
             -d '{"displayName":"CI 合成档案","relationship":"self","gender":"unspecified","notes":"CI only","birth":{"calendar":{"calendarType":"gregorian","year":2024,"month":2,"day":10,"isLeapMonth":false,"timeAccuracy":"exact","time":"08:30","rangeStart":"","rangeEnd":"","shichen":"","timezone":"Asia/Shanghai"},"country":"中国","province":"上海","city":"上海","placeName":"合成地点","latitude":null,"longitude":null,"coordinateSource":"ci-synthetic","timezoneConfirmed":true}}' \
             http://127.0.0.1:3000/api/v1/profiles > /tmp/mingli-profile.json
-          jq -e '.currentVersion == 1 and .calendar.instant.utc == "2024-02-10T00:30:00Z" and .calendar.lunarDate.year == 2024' /tmp/mingli-profile.json >/dev/null
+          jq -e '.currentVersion == 1 and .calendar.instant.utc == "2024-02-10T00:30:00Z" and .calendar.lunarDate.year == 2024
+            and .currentBirth.calendarAlgorithmVersion == "0.1.0"
+            and .currentBirth.calendarRuleKey == "calendar.baseline"
+            and .currentBirth.calendarRuleVersion == "1.0.0"
+            and .currentBirth.calendarDataVersion == "builtin:github.com/6tail/lunar-go@v1.4.9"
+            and (.currentBirth.calendar.instant.utc == "2024-02-10T00:30:00Z")' /tmp/mingli-profile.json >/dev/null
           curl -fsS http://127.0.0.1:3000/ | grep -q '<div id="app">'
           curl -fsS http://127.0.0.1:3001/ | grep -q '<div id="app">'
           docker compose ps

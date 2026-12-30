@@ -19,9 +19,17 @@ import (
 const (
 	AlgorithmVersion = "0.1.0"
 	RuleVersion      = "1.0.0"
-	LibraryVersion   = "github.com/6tail/lunar-go@v1.4.9"
-	TimezoneSource   = "Go time/tzdata"
-	GanZhiBasis      = "lunar-calendar-v1"
+	// RuleKey identifies the code-owned baseline rule recorded with persisted
+	// calendar snapshots. Governed rule versions under this key live in the
+	// rules center; R1 engines still compute from these code constants.
+	RuleKey        = "calendar.baseline"
+	LibraryVersion = "github.com/6tail/lunar-go@v1.4.9"
+	// DataVersion names the built-in data/tzdata baseline used with the
+	// external calendar library. Provenance carries the detailed library and
+	// timezone data labels used for reproducibility.
+	DataVersion    = "builtin:" + LibraryVersion
+	TimezoneSource = "Go time/tzdata"
+	GanZhiBasis    = "lunar-calendar-v1"
 )
 
 const (

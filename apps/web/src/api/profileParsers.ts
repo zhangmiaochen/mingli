@@ -243,7 +243,7 @@ export function parseBirthInfo(value: unknown): BirthInfo {
   if (!isRecord(value)) {
     invalidResponse()
   }
-  return {
+  const birth: BirthInfo = {
     id: requireNonEmptyString(value.id),
     profileId: requireNonEmptyString(value.profileId),
     version: requireInteger(value.version),
@@ -252,6 +252,23 @@ export function parseBirthInfo(value: unknown): BirthInfo {
     createdBy: requireString(value.createdBy),
     createdAt: requireNonEmptyString(value.createdAt),
   }
+  // R1 snapshot metadata is optional so legacy birth rows and older fixtures
+  // remain valid; when present it is displayed as the immutable version result.
+  if (value.calendar !== undefined && value.calendar !== null) {
+    birth.calendar = parseCalendarConversion(value.calendar)
+  }
+  for (const field of [
+    'calendarAlgorithmVersion',
+    'calendarRuleKey',
+    'calendarRuleVersion',
+    'calendarDataVersion',
+  ] as const) {
+    const raw = value[field]
+    if (typeof raw === 'string' && raw !== '') {
+      birth[field] = raw
+    }
+  }
+  return birth
 }
 
 function parseProfileFields(value: unknown): { profile: Profile; record: Record<string, unknown> } {

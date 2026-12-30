@@ -42,15 +42,16 @@
 | 验证中心 | 通过；算法清单、8 个验证类别（2 个可运行 + 6 个规划）、运行历史与逐用例 expected/actual 可见 |
 | 浏览器稳定性 | `unexpectedConsoleErrors: []`；仅两条预期错误：登录前会话探测 401、自审故意触发的 403；无 pageerror |
 
-### 2.2 PostgreSQL 侧证据（同一次运行）
+### 2.2 PostgreSQL 侧证据（主 E2E 与同栈补验）
 
-- `schema_migrations`：4 个迁移（0001–0004）。
-- 数据集：7 个；`hanzi` 2 条记录，其余 0 条（无虚构业务数据）。
-- `reference_records`：`明 v3 approved active`、`地 v3 draft active`；`reference_record_versions` 6 行（编辑/审核/导入/回滚均追加，不覆盖）。
+- `schema_migrations`：**5 个迁移（0001–0005）**；Docker 运行的是最终 API 镜像。
+- 数据集：7 个；主 E2E 后 `hanzi` 2 条，补验新增合成记录“测”后 `hanzi` 共 3 条，其余数据集 0 条（无虚构业务数据）。
+- `reference_records`：`明 v3 approved active`、`地 v3 draft active`、`测 v4 approved active`；`reference_record_versions` 10 行（创建/编辑/提交/审核/导入/回滚均追加，不覆盖）。
 - `reference_import_batches`：`mingli-import.csv` 2 行（1 有效、1 错误）、1 应用、1 跳过、状态 `rolled_back`。
 - `algorithm_versions`：`calendar 0.1.0`、`sample 0.1.0` 均为代码所有的 published 记录。
-- `rule_versions`：`sample.formula 1.0.1 draft`（合成预置草稿）、`sample.formula 1.0.4 published`（root 创建、reviewer2 审核发布）。
-- `validation_runs`：`sample 0.1.0 passed 3/3`。
+- `rule_versions`：`sample.formula 1.0.1 draft`（合成预置草稿）、`sample.formula 1.0.4 published`（root 创建、reviewer2 审核发布）；同栈补验又发布合成 `calendar.baseline 1.0.0`。
+- `validation_runs`：`sample 0.1.0 passed 3/3`；补验 `calendar 0.1.0 passed 8/8`。
+- 补验创建 2 条合成出生版本（v1 精确 08:30、v2 未知时间）：两行均有 `enc:v1:` 加密 `calendar_snapshot_encrypted`、算法 `0.1.0`、规则键 `calendar.baseline`、规则版本 `1.0.0`、数据版本 `builtin:github.com/6tail/lunar-go@v1.4.9`；未知时间 v2 无 instant 且保留警告。已发布日历规则的 impact 返回 `versionTracked=true`、`recordCount=2`、`versionReferences=2`、`ruleKeyReferences=2`。
 - `audit_logs` 可见 `source.created`、`data.record.created/submitted/reviewed/updated`、`data.import.applied/rolled_back`、`rule.created/submitted/reviewed/published`、`validation.run`。
 
 ### 2.3 截图
@@ -88,7 +89,7 @@
 - 回滚只恢复本批次且未被后续修改的记录；产生冲突时报告并不覆盖后续数据；本批次新建记录回滚为停用并保留历史。
 - 规则发布必须先提交，且提交后有同一模块/算法版本的最新通过与验证运行；审核人不得为创建人或提交人。发布新版本自动退役同 ruleKey 原线上版本，历史版本保留。
 - 规则参数只是 JSON 数据，后台不能上传代码或脚本；算法版本清单只读。
-- 影响分析不自动重算历史；日历模块当前只统计 `birth_infos` 总数并明确 `versionTracked=false`（历法结果随档案读取计算，尚未把规则版本持久化到出生记录）。
+- 影响分析不自动重算历史；日历模块按出生版本固化快照的规则键/版本统计，`versionTracked=true`，`recordCount` 仍为全部 `birth_infos`（升级前旧行只计入总数）。
 
 ## 4. 未在浏览器内逐项覆盖
 

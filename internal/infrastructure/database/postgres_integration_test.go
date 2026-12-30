@@ -120,6 +120,23 @@ func TestPostgresFoundation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create postgres profile: %v", err)
 	}
+	if profile.CurrentBirth.Calendar == nil || profile.CurrentBirth.Calendar.Instant == nil ||
+		profile.CurrentBirth.CalendarRuleKey != core.RuleKey ||
+		profile.CurrentBirth.CalendarRuleVersion != core.RuleVersion ||
+		profile.CurrentBirth.CalendarAlgorithmVersion != core.AlgorithmVersion ||
+		profile.CurrentBirth.CalendarDataVersion != core.DataVersion {
+		t.Fatalf("postgres birth calendar snapshot missing: %+v", profile.CurrentBirth)
+	}
+	var snapshotCount int
+	if err := db.GetContext(ctx, &snapshotCount, db.Rebind(`SELECT COUNT(*) FROM birth_infos
+		WHERE profile_id = ? AND calendar_snapshot_encrypted LIKE 'enc:v1:%'
+		AND calendar_rule_key = ? AND calendar_rule_version = ?`),
+		profile.ID, core.RuleKey, core.RuleVersion); err != nil {
+		t.Fatalf("count postgres birth snapshots: %v", err)
+	}
+	if snapshotCount != 1 {
+		t.Fatalf("postgres encrypted birth snapshots = %d, want 1", snapshotCount)
+	}
 	if _, err := profileService.Share(ctx, ownerActor, profile.ID, sharedUser.Email, "view"); err != nil {
 		t.Fatalf("share postgres profile: %v", err)
 	}
@@ -131,6 +148,10 @@ func TestPostgresFoundation(t *testing.T) {
 	})
 	if err != nil || profile.CurrentVersion != 2 {
 		t.Fatalf("add postgres birth version: profile=%+v err=%v", profile.CurrentVersion, err)
+	}
+	if profile.CurrentBirth.Calendar == nil || profile.CurrentBirth.Calendar.Instant != nil ||
+		len(profile.CurrentBirth.Calendar.Warnings) == 0 {
+		t.Fatalf("postgres unknown-time snapshot fabricated or missing result: %+v", profile.CurrentBirth)
 	}
 	if _, err := profileService.Update(ctx, ownerActor, profile.ID, profiles.ProfilePatch{Notes: ptr("postgres note")}); err != nil {
 		t.Fatalf("update postgres profile: %v", err)
