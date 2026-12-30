@@ -46,11 +46,12 @@ vi.mock('../api/data', () => ({
 
 vi.mock('../lib/download', () => ({
   triggerBrowserDownload: vi.fn(),
+  triggerTextDownload: vi.fn(),
 }))
 
 import { dataApi } from '../api/data'
 import { ApiError } from '../api/client'
-import { triggerBrowserDownload } from '../lib/download'
+import { triggerBrowserDownload, triggerTextDownload } from '../lib/download'
 import DataPage from '../pages/DataPage.vue'
 import { authState } from '../stores/auth'
 import { toasts } from '../stores/toast'
@@ -216,6 +217,7 @@ function resetMocks(): void {
     if (typeof fn === 'function' && 'mockReset' in fn) vi.mocked(fn).mockReset()
   }
   vi.mocked(triggerBrowserDownload).mockReset()
+  vi.mocked(triggerTextDownload).mockReset()
   toasts.splice(0)
 }
 
@@ -607,7 +609,9 @@ const previewBase: ImportPreview = {
   totalRows: 2,
   validRows: 1,
   errorRows: 1,
-  errors: [{ row: 2, column: '笔画', field: 'strokeSystems', code: 'invalid_json', message: 'JSON 解析失败' }],
+  errors: [
+    { row: 2, key: '亮', column: '笔画', field: 'strokeSystems', code: 'invalid_json', message: 'JSON 解析失败' },
+  ],
   rows: [{ row: 1, key: '明', sourceId: 'src-authorized', payload: { char: '明' }, action: 'create' }],
   rowsTruncated: false,
   impact: { create: 1, update: 0, validRows: 1, errorRows: 1, skippedRows: 0 },
@@ -738,6 +742,13 @@ describe('DataPage · imports', () => {
     expect(importImpact).toContain('不会自动改写历史计算结果')
     expect(wrapper.get('[data-testid="import-errors"]').text()).toContain('JSON 解析失败')
     expect(wrapper.get('[data-testid="import-errors"]').text()).toContain('invalid_json')
+    // The error report is generated from the displayed preview (no extra request).
+    await wrapper.get('[data-testid="import-errors-download"]').trigger('click')
+    expect(triggerTextDownload).toHaveBeenCalledTimes(1)
+    const [reportName, reportCsv] = vi.mocked(triggerTextDownload).mock.calls[0] ?? []
+    expect(reportName).toMatch(/^mingli-import-errors-hanzi-\d{8}T\d{6}Z\.csv$/)
+    expect(reportCsv).toContain('row,key,column,field,code,message')
+    expect(reportCsv).toContain('2,亮,笔画,strokeSystems,invalid_json,JSON 解析失败')
     expect(wrapper.get('[data-testid="import-rows"]').text()).toContain('明')
     expect(wrapper.get('[data-testid="import-error-warning"]').text()).toContain('存在 1 行错误')
 
@@ -816,7 +827,7 @@ describe('DataPage · imports', () => {
           row: 2,
           status: 'skipped',
           key: '亮',
-          errors: [{ row: 2, field: 'strokeSystems', code: 'invalid_json', message: 'JSON 解析失败' }],
+          errors: [{ row: 2, key: '亮', field: 'strokeSystems', code: 'invalid_json', message: 'JSON 解析失败' }],
         },
       ],
     }
@@ -853,6 +864,13 @@ describe('DataPage · imports', () => {
     expect(wrapper.get('[data-testid="rollback-confirm"]').text()).toContain('确认回滚批次')
     expect(wrapper.find('[data-testid="batch-rows"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="batch-rows"]').text()).toContain('JSON 解析失败')
+
+    // Skipped rows keep their errors in the batch, so the report stays available.
+    await wrapper.get('[data-testid="batch-skipped-report"]').trigger('click')
+    expect(triggerTextDownload).toHaveBeenCalledTimes(1)
+    const [skippedName, skippedCsv] = vi.mocked(triggerTextDownload).mock.calls[0] ?? []
+    expect(skippedName).toMatch(/^mingli-import-skipped-hanzi-\d{8}T\d{6}Z\.csv$/)
+    expect(skippedCsv).toContain('2,亮,,strokeSystems,invalid_json,JSON 解析失败')
 
     await wrapper.get('[data-testid="rollback-confirm-button"]').trigger('click')
     await settle()

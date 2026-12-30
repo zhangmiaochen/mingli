@@ -160,7 +160,9 @@ describe('admin data API client', () => {
         totalRows: 2,
         validRows: 1,
         errorRows: 1,
-        errors: [{ row: 2, column: '笔画', field: 'strokeSystems', code: 'invalid_json', message: 'JSON 解析失败' }],
+        errors: [
+          { row: 2, key: '亮', column: '笔画', field: 'strokeSystems', code: 'invalid_json', message: 'JSON 解析失败' },
+        ],
         rows: [{ row: 1, key: '明', sourceId: 'src-1', payload: { char: '明' }, action: 'create' }],
         rowsTruncated: false,
         impact: { create: 1, update: 0, errorRows: 1, validRows: 1, skippedRows: 0 },
@@ -200,7 +202,7 @@ describe('admin data API client', () => {
     })
 
     expect(preview.columns).toEqual(['汉字', '笔画'])
-    expect(preview.errors[0]).toMatchObject({ row: 2, field: 'strokeSystems', code: 'invalid_json' })
+    expect(preview.errors[0]).toMatchObject({ row: 2, key: '亮', field: 'strokeSystems', code: 'invalid_json' })
     expect(preview.rows[0]).toMatchObject({ row: 1, key: '明', action: 'create' })
     expect(preview.impact).toMatchObject({ create: 1, update: 0, errorRows: 1, validRows: 1 })
     expect(preview.canApply).toBe(false)

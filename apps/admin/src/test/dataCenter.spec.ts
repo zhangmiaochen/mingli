@@ -20,6 +20,12 @@ import {
   type SourceFormValues,
 } from '../lib/dataCenter'
 import { changeValueText, diffRecordPayloads } from '../lib/recordDiff'
+import {
+  ERROR_REPORT_HEADER,
+  buildErrorReportCsv,
+  csvSafeCell,
+  errorReportFileName,
+} from '../lib/importReport'
 
 const fields: DatasetFieldSchema[] = [
   { key: 'char', label: '汉字', type: 'text', required: true },
@@ -276,5 +282,48 @@ describe('import file preflight', () => {
     expect(isKnownMappingTarget('char', fields)).toBe(true)
     expect(isKnownMappingTarget('nope', fields)).toBe(false)
     expect(isKnownMappingTarget('', fields)).toBe(true)
+  })
+})
+
+describe('import error report', () => {
+  it('writes a header and one row per error entry with key/column/field/code/message', () => {
+    const csv = buildErrorReportCsv([
+      { row: 2, key: '亮', column: '笔画', field: 'strokeSystems', code: 'invalid_json', message: 'JSON 解析失败' },
+      { row: 2, key: '亮', column: '笔画', field: 'strokeSystems', code: 'invalid_json', message: '字段必须为对象' },
+      { row: 5, message: '缺少记录键' },
+    ])
+    expect(csv.split('\n')).toEqual([
+      'row,key,column,field,code,message',
+      '2,亮,笔画,strokeSystems,invalid_json,JSON 解析失败',
+      '2,亮,笔画,strokeSystems,invalid_json,字段必须为对象',
+      '5,,,,,缺少记录键',
+      '',
+    ])
+    expect(ERROR_REPORT_HEADER).toEqual(['row', 'key', 'column', 'field', 'code', 'message'])
+    expect(buildErrorReportCsv([])).toBe('row,key,column,field,code,message\n')
+  })
+
+  it('quotes commas, quotes and newlines and neutralises spreadsheet formula prefixes', () => {
+    const csv = buildErrorReportCsv([
+      { row: 3, key: '=CMD', column: '-danger', field: '@field', code: '=code', message: '+message' },
+      { row: 4, key: '正常', message: '含逗号, 和 "引号"' },
+      { row: 5, key: '\tkey', column: '\rcol', message: '普通' },
+      { row: 6, key: '正常', message: '第一行\n第二行' },
+    ])
+    const lines = csv.split('\n')
+    expect(lines[0]).toBe('row,key,column,field,code,message')
+    expect(lines[1]).toBe("3,'=CMD,'-danger,'@field,'=code,'+message")
+    expect(lines[2]).toBe('4,正常,,,,"含逗号, 和 ""引号"""')
+    expect(lines[3]).toBe("5,'\tkey,\"'\rcol\",,,普通")
+    expect(csv).toContain('6,正常,,,,"第一行\n第二行"')
+    expect(csvSafeCell('')).toBe('')
+    expect(csvSafeCell('plain')).toBe('plain')
+  })
+
+  it('builds UTC, injection-safe report filenames for preview and skipped rows', () => {
+    const at = new Date('2026-12-30T13:30:05.987Z')
+    expect(errorReportFileName('errors', 'hanzi', at)).toBe('mingli-import-errors-hanzi-20261230T133005Z.csv')
+    expect(errorReportFileName('skipped', 'hanzi', at)).toBe('mingli-import-skipped-hanzi-20261230T133005Z.csv')
+    expect(errorReportFileName('errors', '../bad key', at)).toBe('mingli-import-errors-badkey-20261230T133005Z.csv')
   })
 })

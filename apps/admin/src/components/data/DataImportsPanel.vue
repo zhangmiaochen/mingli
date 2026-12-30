@@ -5,6 +5,7 @@ import type {
   DatasetSchema,
   ImportBatch,
   ImportPreview,
+  ImportPreviewError,
 } from '@mingli/contracts'
 import {
   Activity,
@@ -25,7 +26,7 @@ import {
 
 import { dataApi, IMPORT_PAGE_SIZE } from '../../api/data'
 import { ApiError, toApiError } from '../../api/client'
-import { triggerBrowserDownload } from '../../lib/download'
+import { triggerBrowserDownload, triggerTextDownload } from '../../lib/download'
 import PaginationBar from '../PaginationBar.vue'
 import SlideOver from '../SlideOver.vue'
 import StatePanel from '../StatePanel.vue'
@@ -40,6 +41,7 @@ import {
   validateImportFile,
 } from '../../lib/dataCenter'
 import { formatDateTime, formatNumber, shortId } from '../../lib/format'
+import { buildErrorReportCsv, errorReportFileName } from '../../lib/importReport'
 import { pushToast } from '../../stores/toast'
 
 const props = defineProps<{
@@ -140,6 +142,9 @@ const rollbackErrorLines = computed(() =>
 const detailErrorLines = computed(() =>
   detailError.value === null ? [] : describeErrorDetails(detailError.value.details),
 )
+const batchSkippedErrors = computed<ImportPreviewError[]>(() =>
+  (detail.value?.rows ?? []).flatMap((row) => row.errors ?? []),
+)
 
 function onFileChange(event: Event): void {
   const input = event.target as HTMLInputElement
@@ -178,6 +183,32 @@ function downloadTemplate(format: 'csv' | 'xlsx'): void {
     tone: 'info',
     title: `开始下载 ${format.toUpperCase()} 导入模板`,
     message: `模板仅包含 ${datasetId.value} 的表头与字段说明，不包含任何业务数据。`,
+  })
+}
+
+function downloadPreviewErrorReport(): void {
+  const current = preview.value
+  if (current === null || current.errors.length === 0) return
+  const filename = errorReportFileName('errors', current.datasetId || datasetId.value)
+  triggerTextDownload(filename, buildErrorReportCsv(current.errors))
+  pushToast({
+    tone: 'info',
+    title: '已生成错误行报告',
+    message: `共 ${current.errors.length} 条错误明细（${current.errorRows} 行错误）已导出为 ${filename}；请修正源文件后重新预览。`,
+  })
+}
+
+function downloadBatchSkippedReport(): void {
+  const current = detail.value
+  if (current === null) return
+  const errors = batchSkippedErrors.value
+  if (errors.length === 0) return
+  const filename = errorReportFileName('skipped', current.datasetId)
+  triggerTextDownload(filename, buildErrorReportCsv(errors))
+  pushToast({
+    tone: 'info',
+    title: '已生成跳过行报告',
+    message: `批次 ${shortId(current.id, 12)} 的 ${errors.length} 条跳过错误明细已导出为 ${filename}。`,
   })
 }
 
@@ -773,7 +804,19 @@ onBeforeUnmount(() => {
           <div v-if="preview.errorRows > 0" class="preview-table-block">
             <div class="mapping-block__head">
               <h4>错误行明细 <span class="count-chip count-chip--danger">{{ preview.errorRows }} 行错误</span></h4>
-              <span class="mapping-block__hint">同一行可能存在多条错误，均需修正或跳过。</span>
+              <div class="mapping-block__tools">
+                <span class="mapping-block__hint">同一行可能存在多条错误，均需修正或跳过。</span>
+                <button
+                  v-if="preview.errors.length > 0"
+                  type="button"
+                  class="btn btn--secondary btn--sm"
+                  data-testid="import-errors-download"
+                  @click="downloadPreviewErrorReport"
+                >
+                  <Download :size="14" aria-hidden="true" />
+                  下载错误行报告（CSV）
+                </button>
+              </div>
             </div>
             <div v-if="preview.errors.length === 0" class="preview-empty">
               后端返回了错误行计数但未附带错误明细，请重新预览或检查文件格式。
@@ -1232,10 +1275,22 @@ onBeforeUnmount(() => {
         <section class="detail-section">
           <div class="section-head">
             <h3>行明细 <span class="count-chip">{{ detail.rows?.length ?? 0 }} 行</span></h3>
-            <button type="button" class="btn btn--secondary btn--sm" :disabled="detailLoading" @click="detailId !== null && loadDetail(detailId)">
-              <RefreshCw :size="14" :class="{ spin: detailLoading }" aria-hidden="true" />
-              刷新详情
-            </button>
+            <div class="section-head__tools">
+              <button
+                v-if="batchSkippedErrors.length > 0"
+                type="button"
+                class="btn btn--secondary btn--sm"
+                data-testid="batch-skipped-report"
+                @click="downloadBatchSkippedReport"
+              >
+                <Download :size="14" aria-hidden="true" />
+                下载跳过行报告（CSV）
+              </button>
+              <button type="button" class="btn btn--secondary btn--sm" :disabled="detailLoading" @click="detailId !== null && loadDetail(detailId)">
+                <RefreshCw :size="14" :class="{ spin: detailLoading }" aria-hidden="true" />
+                刷新详情
+              </button>
+            </div>
           </div>
           <p v-if="detail.rows === undefined || detail.rows.length === 0" class="detail-empty">
             该批次没有行明细（可能全部行均未写入），或详情接口未返回 rows。
@@ -1665,6 +1720,13 @@ onBeforeUnmount(() => {
   color: #8293a2;
   font-size: 11px;
   line-height: 1.6;
+}
+
+.mapping-block__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
 }
 
 .count-chip {
@@ -2187,6 +2249,13 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.section-head__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 
 .section-head h3 {

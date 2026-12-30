@@ -340,6 +340,7 @@ function normalizeError(raw: unknown): ImportPreviewError {
   const message = str(error.message ?? error.error ?? error.code, '导入校验失败')
   return {
     row: num(error.row ?? error.line ?? error.rowNumber, 0),
+    key: nullableStr(error.key ?? error.recordKey),
     column: nullableStr(error.column),
     field: nullableStr(error.field),
     code: nullableStr(error.code),

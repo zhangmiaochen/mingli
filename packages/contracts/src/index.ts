@@ -490,6 +490,8 @@ export interface DataRecordReviewInput {
 /** 导入预览中的单条行级错误。 */
 export interface ImportPreviewError {
   row: number;
+  /** 该行数据的记录键（后端在可用时返回，用于错误报告定位）。 */
+  key?: string;
   column?: string;
   field?: string;
   code?: string;

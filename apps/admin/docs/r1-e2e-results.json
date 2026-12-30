@@ -39,8 +39,16 @@
       "detail": "辰 imported by the browser, then retired with history kept"
     },
     {
+      "step": "import error report download",
+      "detail": "mingli-import-errors-hanzi-20261230T133855Z.csv: 3 error entries match the displayed error table; 6-column header"
+    },
+    {
       "step": "browser import blocks error rows",
       "detail": "1 error row -> apply blocked; no batch created"
+    },
+    {
+      "step": "batch skipped-row report download",
+      "detail": "mingli-import-skipped-hanzi-20261230T133902Z.csv: 3 persisted error entries for skipped row 2 (甲), including strokeSystems"
     },
     {
       "step": "browser import skipped error row and rolled back",
@@ -84,7 +92,7 @@
     },
     {
       "step": "self-review rejected by backend and surfaced",
-      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：ceb1653737cd33e76f173e67"
+      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：af263ba8ac77f46d3534321a"
     },
     {
       "step": "second admin approved through UI",
@@ -132,7 +140,7 @@
     },
     {
       "step": "audit requestId filter",
-      "detail": "requestId af98f1df50a01570dedff4f1 (entered upper-case) returned 1 of 47 rows; every shown row shares it"
+      "detail": "requestId 02b18735a45831a1a335c07d (entered upper-case) returned 1 of 47 rows; every shown row shares it"
     },
     {
       "step": "audit requestId filter reset",
@@ -140,7 +148,7 @@
     },
     {
       "step": "audit CSV export",
-      "detail": "mingli-audit-logs-20261230T132808Z.csv: 47 data rows match the displayed unfiltered total; 11-column header"
+      "detail": "mingli-audit-logs-20261230T133953Z.csv: 47 data rows match the displayed unfiltered total; 11-column header"
     }
   ],
   "consoleErrors": [

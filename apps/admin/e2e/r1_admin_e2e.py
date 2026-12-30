@@ -550,6 +550,31 @@ def main():
             assert page.locator('[data-testid="import-stale-warning"]').count() == 0, "fresh error preview was reported stale"
             expect(page.locator('[data-testid="import-error-warning"]')).to_contain_text("存在 1 行错误", timeout=10000)
             assert page.locator('[data-testid="import-errors"] tbody tr').count() >= 1
+            # The error-row report is generated in the browser from the displayed
+            # preview; it must not create a batch or need a server round-trip.
+            preview_error_rows = page.locator('[data-testid="import-errors"] tbody tr').count()
+            error_report_dir = tempfile.mkdtemp(prefix="mingli-admin-e2e-error-report-")
+            try:
+                with page.expect_download(timeout=20000) as error_report_download:
+                    page.click('[data-testid="import-errors-download"]')
+                error_report_name = error_report_download.value.suggested_filename
+                assert re.fullmatch(r"mingli-import-errors-hanzi-\d{8}T\d{6}Z\.csv", error_report_name), error_report_name
+                error_report_path = os.path.join(error_report_dir, error_report_name)
+                error_report_download.value.save_as(error_report_path)
+                with open(error_report_path, encoding="utf-8", newline="") as report_handle:
+                    error_report_rows = list(csv.reader(report_handle))
+                assert error_report_rows[0] == ["row", "key", "column", "field", "code", "message"], error_report_rows[0]
+                assert len(error_report_rows) - 1 == preview_error_rows, (len(error_report_rows) - 1, preview_error_rows)
+                assert error_report_rows[1][0] == "2" and error_report_rows[1][1] == "甲", error_report_rows[1]
+                assert error_report_rows[1][3] == "strokeSystems" and error_report_rows[1][4] != "", error_report_rows[1]
+                assert "不能为空" in error_report_rows[1][5], error_report_rows[1]
+                expect(page.locator(".toast")).to_have_count(0, timeout=12000)
+                note(
+                    "import error report download",
+                    f"{error_report_name}: {preview_error_rows} error entries match the displayed error table; 6-column header",
+                )
+            finally:
+                shutil.rmtree(error_report_dir, ignore_errors=True)
             page.click('[data-testid="import-apply"]')
             expect(page.locator('[data-testid="import-blocked"]')).to_contain_text("1 行错误", timeout=10000)
             assert page.locator('[data-testid="import-applied"]').count() == 0, "blocked import must not create a batch"
@@ -587,6 +612,33 @@ def main():
             page.wait_for_selector('[data-testid="batch-detail"]', timeout=15000)
             rows_text = page.locator('[data-testid="batch-rows"]').inner_text()
             assert "宇" in rows_text and "甲" in rows_text and "已写入" in rows_text and "已跳过" in rows_text, rows_text
+            # Skipped rows keep their errors in the batch, so the report stays
+            # downloadable after the preview itself is gone.
+            skipped_report_dir = tempfile.mkdtemp(prefix="mingli-admin-e2e-skipped-report-")
+            try:
+                with page.expect_download(timeout=20000) as skipped_report_download:
+                    page.click('[data-testid="batch-skipped-report"]')
+                skipped_report_name = skipped_report_download.value.suggested_filename
+                assert re.fullmatch(r"mingli-import-skipped-hanzi-\d{8}T\d{6}Z\.csv", skipped_report_name), skipped_report_name
+                skipped_report_path = os.path.join(skipped_report_dir, skipped_report_name)
+                skipped_report_download.value.save_as(skipped_report_path)
+                with open(skipped_report_path, encoding="utf-8", newline="") as skipped_handle:
+                    skipped_report_rows = list(csv.reader(skipped_handle))
+                assert skipped_report_rows[0] == ["row", "key", "column", "field", "code", "message"], skipped_report_rows[0]
+                assert len(skipped_report_rows) >= 2, skipped_report_rows
+                assert all(row[0] == "2" and row[1] == "甲" for row in skipped_report_rows[1:]), skipped_report_rows
+                assert skipped_report_rows[1][0] == "2" and skipped_report_rows[1][1] == "甲", skipped_report_rows[1]
+                assert any(
+                    row[3] == "strokeSystems" and row[4] != "" and "不能为空" in row[5]
+                    for row in skipped_report_rows[1:]
+                ), skipped_report_rows
+                expect(page.locator(".toast")).to_have_count(0, timeout=12000)
+                note(
+                    "batch skipped-row report download",
+                    f"{skipped_report_name}: {len(skipped_report_rows) - 1} persisted error entries for skipped row 2 (甲), including strokeSystems",
+                )
+            finally:
+                shutil.rmtree(skipped_report_dir, ignore_errors=True)
             page.click('[data-testid="rollback-open"]')
             page.wait_for_selector('[data-testid="rollback-confirm"]', timeout=10000)
             page.click('[data-testid="rollback-confirm-button"]')
