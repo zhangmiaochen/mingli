@@ -279,6 +279,46 @@ jobs:
             and .currentBirth.calendarRuleVersion == "1.0.0"
             and .currentBirth.calendarDataVersion == "builtin:github.com/6tail/lunar-go@v1.4.9"
             and (.currentBirth.calendar.instant.utc == "2024-02-10T00:30:00Z")' /tmp/mingli-profile.json >/dev/null
+          profile_id="$(jq -r '.id' /tmp/mingli-profile.json)"
+          test -n "$profile_id"
+          # Append an immutable v2 birth version with unknown time; no instant is fabricated.
+          curl -fsS -b /tmp/mingli-user-cookies.txt -H "X-CSRF-Token: $user_csrf" -H 'Content-Type: application/json' \
+            -d '{"birth":{"calendar":{"calendarType":"gregorian","year":2024,"month":2,"day":10,"isLeapMonth":false,"timeAccuracy":"unknown","time":"","rangeStart":"","rangeEnd":"","shichen":"","timezone":"Asia/Shanghai"},"country":"中国","province":"上海","city":"上海","placeName":"合成地点","latitude":null,"longitude":null,"coordinateSource":"ci-synthetic","timezoneConfirmed":true}}' \
+            "http://127.0.0.1:3000/api/v1/profiles/${profile_id}/birth-infos" > /tmp/mingli-profile-v2.json
+          jq -e '.currentVersion == 2 and .currentBirth.version == 2
+            and .currentBirth.calendar.instant == null
+            and (.currentBirth.calendar.warnings | length) > 0
+            and .currentBirth.calendarRuleVersion == "1.0.0"' /tmp/mingli-profile-v2.json >/dev/null
+          # A sample calculation plus the owner-scoped data export.
+          curl -fsS -b /tmp/mingli-user-cookies.txt -H "X-CSRF-Token: $user_csrf" -H 'Content-Type: application/json' \
+            -d '{"value":5,"note":"ci export synthetic"}' \
+            http://127.0.0.1:3000/api/v1/sample-calculations > /tmp/mingli-sample.json
+          jq -e '.input.value == 5 and .output.result == 22 and .ruleVersion == "1.0.0"' /tmp/mingli-sample.json >/dev/null
+          curl -fsS -D /tmp/mingli-export-headers.txt -b /tmp/mingli-user-cookies.txt \
+            http://127.0.0.1:3000/api/v1/me/export -o /tmp/mingli-export.json
+          grep -qi '^content-type: application/json' /tmp/mingli-export-headers.txt
+          grep -qi '^content-disposition: attachment; filename="mingli-user-export-' /tmp/mingli-export-headers.txt
+          grep -qi '^cache-control: no-store' /tmp/mingli-export-headers.txt
+          jq -e '.schemaVersion == "user-data-export-v1"
+            and .user.email == "ci.parent@example.test"
+            and .counts.profiles == 1 and .counts.birthInfos == 2 and .counts.profileShares == 0
+            and .counts.sampleCalculations == 1
+            and (.profiles | length) == 1 and (.profiles[0].birthInfos | length) == 2
+            and .profiles[0].birthInfos[0].version == 2
+            and .profiles[0].birthInfos[0].calendar.instant == null
+            and .profiles[0].birthInfos[1].calendar.instant.utc == "2024-02-10T00:30:00Z"
+            and (.sampleCalculations | length) == 1' /tmp/mingli-export.json >/dev/null
+          if grep -qE 'password_hash|enc:v1:|VisitorPassw0rd|StrongPassw0rd' /tmp/mingli-export.json; then
+            echo "export leaked forbidden content" >&2
+            exit 1
+          fi
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/v1/me/export)" = "401"
+          # Audit filters must narrow both rows and total: user.data_exported is the only action beginning with "user." for this actor.
+          curl -fsS -b /tmp/mingli-cookies.txt \
+            'http://127.0.0.1:8080/api/v1/admin/audit-logs?limit=50&offset=0&action=user.&resourceType=user&result=success&actor=ci.parent' \
+            > /tmp/mingli-audit-export.json
+          jq -e '.total == 1 and (.items | length) == 1 and .items[0].action == "user.data_exported"
+            and .items[0].resourceType == "user" and .items[0].result == "success"' /tmp/mingli-audit-export.json >/dev/null
           curl -fsS http://127.0.0.1:3000/ | grep -q '<div id="app">'
           curl -fsS http://127.0.0.1:3001/ | grep -q '<div id="app">'
           docker compose ps

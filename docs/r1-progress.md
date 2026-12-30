@@ -10,7 +10,8 @@
 - 第六批收口：数据来源“已授权”必须有许可名称与授权依据（API + 管理端校验），并形成 R1/G1 决策准备包与数据授权清单
 - 第七批收口：用户本人数据导出（SEC-05 部分）：仅本人拥有的档案、全部出生版本/历法快照、已授予分享与工程记录；附件下载、禁止缓存、导出审计与隐私排除项
 - 第八批收口：管理端审计日志多条件查询/筛选（ADM-12）：动作/操作者包含匹配、资源类型/结果精确匹配，筛选作用于总数与分页；补齐 R0/R1 33 个审计动作中文映射、输入校验与 LIKE 字面转义
-- 第九批（G1 准备，本轮）：交付 [ADR-0004 同步/冲突/删除语义提案](adr/0004-r1-sync-conflict-and-deletion.md)（R1-07 设计前置，待签）与 [R1 验收追踪矩阵](r1-acceptance.md)；逐项核对 R1-01 至 R1-08 与 G1 条件，不改变 R1/G1 未通过结论
+- 第九批（G1 准备）：交付 [ADR-0004 同步/冲突/删除语义提案](adr/0004-r1-sync-conflict-and-deletion.md)（R1-07 设计前置，待签）与 [R1 验收追踪矩阵](r1-acceptance.md)；逐项核对 R1-01 至 R1-08 与 G1 条件，不改变 R1/G1 未通过结论
+- 第十批（本轮）：CI 全栈容器冒烟覆盖未知时间 v2、本人数据导出（附件/范围/隐私/未认证 401）与审计四条件筛选（行与总数）；本地按工作流提取脚本等价执行通过
 - 结论：**上述可运行范围均已完成并通过本地、PostgreSQL 集成与真实浏览器验证；R1 全阶段与 G1 尚未通过，不标记完成。**
 
 ## 1. 第一批已交付（a313cd1）
@@ -107,11 +108,12 @@
 | R1 验收追踪与 G1 设计前置 | [R1 验收追踪](r1-acceptance.md) 逐项核对 R1-01 至 R1-08 与 G1 条件，结论为**未通过**；[ADR-0004 提案](adr/0004-r1-sync-conflict-and-deletion.md) 给出 D-08/OPEN-11 的 S-01 至 S-10 建议基线、冲突/墓碑/备份恢复规则与 R5 验收用例，待签署。**本轮未新增同步实现、接口、数据库迁移或测试通过声明；R1 仍仅硬删除且无云同步** |
 | 本人数据导出 | Go API 测试：未认证/管理员会话 401；仅导出本人拥有的档案（含 v1/v2 历法快照明文）与本人工程记录，排除他人共享给本人的档案；空账号数组为 `[]`；无 `password_hash`/密码/`enc:v1:`/会话/令牌；`Content-Disposition`、`Cache-Control: no-store` 与 `user.data_exported` 审计。Web 5 个下载/错误映射用例与 3 个档案页交互用例；Docker/PostgreSQL/Chromium E2E 真实下载并核对内容、范围与隐私排除项，截图 `apps/web/docs/screenshots/r1-profiles-export.png` |
 | Docker Compose 五服务（最终镜像 + PostgreSQL） | 通过：健康启动、Nginx 配置与安全头、Admin 登录/概览、Web 登录/样例、加密档案与历法快照、未知时间 v2、分享与只读访问、Worker 任务；验证后已 `down -v` 清理 |
+| CI 全栈冒烟扩展 | `.github/workflows/ci.yml` 的 `compose-smoke` 新增断言：v2 未知时间无 instant、sample 工程记录、`/api/v1/me/export` 附件头/计数/v1 与 v2 快照/无凭据与密文、未认证 401、审计四条件筛选只返回 1 条 `user.data_exported`；从工作流提取同一脚本在本地 Docker/PostgreSQL 17 栈执行通过（本地端口 18081/13000/13001），`bash -n` 通过。**GitHub 远端 Actions 尚未运行（无远端仓库、未推送），不宣称 CI 已通过** |
 | Docker 镜像重建 | API（114MB）、Web（74.4MB）、Admin（74.3MB）均由最终 Dockerfile 成功构建并参与上述验证；Web/Admin 使用 npm 安装 pnpm 12 以规避 Corepack 首次原生二进制下载卡顿 |
 | 桌面真实 exe 冒烟 | 旧 v1 库启动后 schema v2、8 张本地表、R0 诊断保留、自动 `desktop.key` 生成；进程 Responding；验证后已结束；无残留 |
 | 管理端 R1 API/UI 自动化 | Admin 146 用例（R1 新增 60，其中本轮审计 18）；数据后端/API 测试、规则包/API 测试覆盖权限、CSRF、自审、来源授权与许可证据、导入摘要/跳过、批次回滚冲突、发布门禁、回滚与影响真实计数；审计映射、筛选输入校验、筛选查询/分页/总数与 422 恢复；详见 [管理端 R1 验证记录](../apps/admin/docs/r1-verification.md) |
 
-> 本机 Windows 的 `go test -race` 受运行库 `0xc0000139` 限制，未作为本地证据；CI 在 Ubuntu 配置 `-race`。PostgreSQL 的独立集成测试由 `POSTGRES_TEST_DSN`（R0 基础 + 出生历法快照插入）与 `DATACENTER_POSTGRES_TEST_DSN`（资料中心，会清空给定测试库 public schema）开启；本轮 Docker 中的 PostgreSQL 17 已实际运行 0001–0006 迁移与完整 E2E。规则发布/验证时间顺序由规则模块的进程内严格单调时钟生成，R1 按单 API 实例部署假设；多实例时钟偏差场景需后续改造。
+> 本机 Windows 的 `go test -race` 受运行库 `0xc0000139` 限制，未作为本地证据；CI 在 Ubuntu 配置 `-race`。PostgreSQL 的独立集成测试由 `POSTGRES_TEST_DSN`（R0 基础 + 出生历法快照插入）与 `DATACENTER_POSTGRES_TEST_DSN`（资料中心，会清空给定测试库 public schema）开启；Docker 验证中的 PostgreSQL 17 已实际运行 0001–0006 迁移与完整 E2E。规则发布/验证时间顺序由规则模块的进程内严格单调时钟生成，R1 按单 API 实例部署假设；多实例时钟偏差场景需后续改造。
 
 ## 4. R1 尚未完成的范围与 G1 决策门
 
