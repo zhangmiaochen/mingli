@@ -8,7 +8,8 @@
 - 第四批收口：API 启动时幂等注册代码规则基线，规则中心开箱即可查看当前线上基线与影响分析
 - 第五批收口：`hanzi`/`classics` 字段 schema v2，补全 DATA-01/02/05 的规范等级、康熙部首、分体系部外笔画/部首、兼容性风险与条目级授权说明
 - 第六批收口：数据来源“已授权”必须有许可名称与授权依据（API + 管理端校验），并形成 R1/G1 决策准备包与数据授权清单
-- 第七批收口（本轮）：用户本人数据导出（SEC-05 部分）：仅本人拥有的档案、全部出生版本/历法快照、已授予分享与工程记录；附件下载、禁止缓存、导出审计与隐私排除项
+- 第七批收口：用户本人数据导出（SEC-05 部分）：仅本人拥有的档案、全部出生版本/历法快照、已授予分享与工程记录；附件下载、禁止缓存、导出审计与隐私排除项
+- 第八批收口（本轮）：管理端审计日志多条件查询/筛选（ADM-12）：动作/操作者包含匹配、资源类型/结果精确匹配，筛选作用于总数与分页；补齐 R0/R1 33 个审计动作中文映射、输入校验与 LIKE 字面转义
 - 结论：**上述可运行范围均已完成并通过本地、PostgreSQL 集成与真实浏览器验证；R1 全阶段与 G1 尚未通过，不标记完成。**
 
 ## 1. 第一批已交付（a313cd1）
@@ -89,23 +90,24 @@
 | `go test ./... -count=1` | 全部通过：api、rules、datacenter、profiles、tasks、database、calendar、samplecalc 等 |
 | `govulncheck ./...` | `No vulnerabilities found`（含 excelize 新依赖） |
 | Web `typecheck/test/build` | 通过；18 文件、155 用例；生产构建成功 |
-| Admin `typecheck/test/build` | 通过；13 文件、**128 用例**；生产构建通过 |
+| Admin `typecheck/test/build` | 通过；14 文件、**146 用例**；生产构建通过 |
 | 桌面 `go vet .` / `go test -count=1 ./...` | 通过；**66 个顶层测试函数**；gofmt 无输出 |
 | 桌面前端 `typecheck/build` | 通过；1797 modules，JS 211.35 kB、CSS 67.74 kB |
 | 桌面 Wails | `wails3 generate bindings`：1 Service/18 Methods/27 Models；`wails3 build` exit 0；`bin/mingli-desktop.exe` 16,816,640 字节，SHA-256 `6903B020…98D5C00`，版本 0.2.0，go1.26.12；隔离 v1 旧库启动冒烟通过并保留 R0 诊断 |
 | 桌面无头 E2E（Edge headless + 真实 Go 服务桥接） | 63/63 通过；覆盖档案/版本、离线历法、DST、未知时间、数据包成功/失败、离线验证、级联删除、R0 诊断、980 响应式；无预期外错误 |
 | 用户端浏览器 E2E（最终 Docker 构建产物 + 容器 API/PostgreSQL + Chromium） | 通过；在 v2 未知时间下展开 v1 历史，断言保存的结果快照含 `2024-02-10T00:30:00Z` 与规则 `1.0.0`；点击“导出我的数据”下载 `mingli-user-export-*.json`，断言 schema、本人邮箱、仅本人档案、2 个出生版本（v2 未知时间不生成 instant、v1 保留精确 UTC）、已授予分享、工程记录与计数，并确认无 `enc:v1:`/`password_hash` 及他人数据；新增截图 `r1-profile-version-snapshot.png`、`r1-profiles-export.png` |
-| 管理端浏览器 E2E（最终 Docker 构建产物 + 容器 API/PostgreSQL 17 + Chromium） | **13 步全通过**；记录/详情/来源/导入批次回滚/规则草稿/验证门禁/自审 403/第二位管理员发布/影响分析/验证中心；补验记录表单创建/编辑与双管理员审核；无预期外 console error 或 pageerror；脚本 `apps/admin/e2e/r1_admin_e2e.py`，结果 `apps/admin/docs/r1-e2e-results.json`，13 张截图在 `apps/admin/docs/screenshots/r1-*.png` |
+| 管理端浏览器 E2E（最终 Docker 构建产物 + 容器 API/PostgreSQL 17 + Chromium） | **18 步全通过**；记录/详情/来源/导入批次回滚/规则草稿/验证门禁/自审 403/第二位管理员发布/影响分析/验证中心；审计标签、四条件筛选（只返回 `rule.*` 的规则版本成功记录）、非法筛选本地拦截、重置与 390px 无横向溢出；补验记录表单创建/编辑与双管理员审核；无预期外 console error 或 pageerror；脚本 `apps/admin/e2e/r1_admin_e2e.py`，结果 `apps/admin/docs/r1-e2e-results.json`，15 张截图在 `apps/admin/docs/screenshots/r1-*.png` |
 | 管理端 E2E PostgreSQL 证据 | **6 个迁移（0001–0006）**；7 数据集（主 E2E 后 hanzi 2 条，补验“测”后 3 条，其余空）；`明` v3 approved、`地` v3 draft、`测` v4 approved；10 条记录版本；导入批次 2 行（1 有效/1 错误/1 跳过）已回滚；规则：启动种子 `calendar.baseline 1.0.0 published`、`sample.formula 1.0.0` 后被 1.0.4 自动退役，sample 1.0.1 draft、1.0.4 published；验证 sample 3/3（基线种子未伪造验证运行）；审计含 source/data/import/rule/validation 动作 |
 | 规则系统基线与影响分析 | 单元测试：新库幂等种子 2 条系统基线、已有规则键历史不被覆盖、不伪造 validation_runs；Docker/PostgreSQL 实测启动即写入 `calendar.baseline 1.0.0` 与 `sample.formula 1.0.0`，sample 基线在 1.0.4 发布后自动 retired；系统日历基线 impact 对 2 条固化出生版本返回 `versionTracked=true`、`recordCount=2`、`versionReferences=2`、`ruleKeyReferences=2` |
 | 历法快照与影响分析 | `TestProfileCalendarSnapshotPersistedAndImmutable` 通过：新版本加密快照、版本字段齐全、历史返回、哨兵快照读取不重算、版本列篡改 500、旧行兼容；`TestRulesImpactCounts`、规则包测试与 PostgreSQL 集成测试通过；Docker 实测 2 条出生版本均加密固化并在 calendar 规则 impact 中真实计数为 2，旧行兼容不计版本 |
 | 数据 schema v2 | `hanzi` 18 字段 / `classics` 10 字段的迁移 0006 在 SQLite 与 PostgreSQL 均通过；校验覆盖分体系 `radical`/`extraStrokes`、`normLevel` 枚举、`compatibilityRisk` 数组与 CSV/JSON/XLSX 导出字段顺序；零真实记录、零预置来源 |
-| 来源授权证据门禁 | 单元/API 测试：`authorized` 缺许可名称或许可链接/授权依据被拒（422）；`pending` 可暂不完整；PATCH 转为授权同样校验；带 `licenseName + notes` 书面依据可保存；Docker/PostgreSQL 实测同样拒绝缺证据创建/PATCH 并接受书面依据；管理端表单同规则前置校验，新增 1 个测试用例（Admin 共 128） |
+| 来源授权证据门禁 | 单元/API 测试：`authorized` 缺许可名称或许可链接/授权依据被拒（422）；`pending` 可暂不完整；PATCH 转为授权同样校验；带 `licenseName + notes` 书面依据可保存；Docker/PostgreSQL 实测同样拒绝缺证据创建/PATCH 并接受书面依据；管理端表单同规则前置校验，新增 1 个测试用例 |
+| 审计日志查询与筛选（ADM-12） | Go API 测试：动作 `created` 跨身份/档案/工程动作、`user.` 仅命中本人导出；资源类型、结果精确；操作者大小写不敏感并可与动作/资源/结果组合；筛选后 `total` 与条数一致；`%`/`_` 按字面匹配；7 类非法输入 422。PostgreSQL 集成测试验证组合筛选、大小写与通配符转义。Admin 29 个审计映射/过滤校验用例 + 4 个 `AuditPage` 组件用例（条件作用于分页、非法输入保留旧列表、422 清除筛选）。浏览器 E2E 验证四条件筛选、重置与 390px 布局 |
 | 本人数据导出 | Go API 测试：未认证/管理员会话 401；仅导出本人拥有的档案（含 v1/v2 历法快照明文）与本人工程记录，排除他人共享给本人的档案；空账号数组为 `[]`；无 `password_hash`/密码/`enc:v1:`/会话/令牌；`Content-Disposition`、`Cache-Control: no-store` 与 `user.data_exported` 审计。Web 5 个下载/错误映射用例与 3 个档案页交互用例；Docker/PostgreSQL/Chromium E2E 真实下载并核对内容、范围与隐私排除项，截图 `apps/web/docs/screenshots/r1-profiles-export.png` |
 | Docker Compose 五服务（最终镜像 + PostgreSQL） | 通过：健康启动、Nginx 配置与安全头、Admin 登录/概览、Web 登录/样例、加密档案与历法快照、未知时间 v2、分享与只读访问、Worker 任务；验证后已 `down -v` 清理 |
 | Docker 镜像重建 | API（114MB）、Web（74.4MB）、Admin（74.3MB）均由最终 Dockerfile 成功构建并参与上述验证；Web/Admin 使用 npm 安装 pnpm 12 以规避 Corepack 首次原生二进制下载卡顿 |
 | 桌面真实 exe 冒烟 | 旧 v1 库启动后 schema v2、8 张本地表、R0 诊断保留、自动 `desktop.key` 生成；进程 Responding；验证后已结束；无残留 |
-| 管理端 R1 API/UI 自动化 | Admin 128 用例（新增 42）；数据后端/API 测试、规则包/API 测试覆盖权限、CSRF、自审、来源授权与许可证据、导入摘要/跳过、批次回滚冲突、发布门禁、回滚与影响真实计数；详见 [管理端 R1 验证记录](../apps/admin/docs/r1-verification.md) |
+| 管理端 R1 API/UI 自动化 | Admin 146 用例（R1 新增 60，其中本轮审计 18）；数据后端/API 测试、规则包/API 测试覆盖权限、CSRF、自审、来源授权与许可证据、导入摘要/跳过、批次回滚冲突、发布门禁、回滚与影响真实计数；审计映射、筛选输入校验、筛选查询/分页/总数与 422 恢复；详见 [管理端 R1 验证记录](../apps/admin/docs/r1-verification.md) |
 
 > 本机 Windows 的 `go test -race` 受运行库 `0xc0000139` 限制，未作为本地证据；CI 在 Ubuntu 配置 `-race`。PostgreSQL 的独立集成测试由 `POSTGRES_TEST_DSN`（R0 基础 + 出生历法快照插入）与 `DATACENTER_POSTGRES_TEST_DSN`（资料中心，会清空给定测试库 public schema）开启；本轮 Docker 中的 PostgreSQL 17 已实际运行 0001–0006 迁移与完整 E2E。规则发布/验证时间顺序由规则模块的进程内严格单调时钟生成，R1 按单 API 实例部署假设；多实例时钟偏差场景需后续改造。
 

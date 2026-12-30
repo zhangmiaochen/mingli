@@ -2,9 +2,18 @@
 import { computed, onMounted, ref } from 'vue'
 import type { AuditLog } from '@mingli/contracts'
 import { adminPermissions } from '@mingli/contracts'
-import { ChevronDown, ChevronUp, CircleAlert, RefreshCw, ScrollText, ShieldCheck } from 'lucide-vue-next'
+import {
+  ChevronDown,
+  ChevronUp,
+  CircleAlert,
+  RefreshCw,
+  ScrollText,
+  Search,
+  ShieldCheck,
+  X,
+} from 'lucide-vue-next'
 
-import { adminApi, AUDIT_PAGE_SIZE } from '../api/admin'
+import { adminApi, AUDIT_PAGE_SIZE, type AuditLogFilters } from '../api/admin'
 import { toApiError, type ApiError } from '../api/client'
 import PageHeader from '../components/PageHeader.vue'
 import PaginationBar from '../components/PaginationBar.vue'
@@ -13,6 +22,7 @@ import StatusBadge from '../components/StatusBadge.vue'
 import {
   auditActionLabel,
   auditDetailsCount,
+  auditFilterError,
   auditResourceLabel,
   auditResultMeta,
   hasAuditActionLabel,
@@ -35,6 +45,15 @@ const refreshing = ref(false)
 const error = ref<ApiError | null>(null)
 const expandedIds = ref<string[]>([])
 const lastLoadedAt = ref<Date | null>(null)
+
+// Draft inputs are separate from appliedFilters: typing must not change the
+// query used by pagination until "筛选" is submitted.
+const filterAction = ref('')
+const filterResource = ref('')
+const filterResult = ref('')
+const filterActor = ref('')
+const appliedFilters = ref<AuditLogFilters>({})
+const filterFormError = ref('')
 
 interface AuditRow {
   log: AuditLog
@@ -61,8 +80,30 @@ const rows = computed<AuditRow[]>(() =>
 )
 
 const lastLoadedText = computed(() => formatClock(lastLoadedAt.value))
+const hasActiveFilters = computed(() => Object.keys(appliedFilters.value).length > 0)
+const filterSummary = computed(() => {
+  const filters = appliedFilters.value
+  const parts: string[] = []
+  if (filters.action !== undefined) parts.push(`动作含“${filters.action}”`)
+  if (filters.resourceType !== undefined) parts.push(`资源：${auditResourceLabel(filters.resourceType)}`)
+  if (filters.result !== undefined) parts.push(`结果：${auditResultMeta(filters.result).label}`)
+  if (filters.actor !== undefined) parts.push(`操作者含“${filters.actor}”`)
+  return parts.join('；')
+})
+const emptyTitle = computed(() =>
+  hasActiveFilters.value ? '没有匹配当前筛选条件的审计记录' : '暂无审计记录',
+)
+const emptyDescription = computed(() =>
+  hasActiveFilters.value
+    ? '请调整动作代码、资源类型、结果或操作者后重新筛选。'
+    : '登录、用户与角色变更、资料与规则操作、任务提交等关键操作发生后会自动记录在这里。',
+)
 const errorTitle = computed(() =>
-  error.value?.status === 403 ? '没有查看审计日志的权限' : '审计日志加载失败',
+  error.value?.status === 403
+    ? '没有查看审计日志的权限'
+    : error.value?.status === 422
+      ? '筛选条件不正确'
+      : '审计日志加载失败',
 )
 const errorDescription = computed(() => {
   if (error.value?.status === 403) {
@@ -72,7 +113,7 @@ const errorDescription = computed(() => {
 })
 
 async function load(
-  mode: 'initial' | 'page' | 'refresh',
+  mode: 'initial' | 'page' | 'filter' | 'refresh',
   targetOffset = offset.value,
 ): Promise<void> {
   if (!canRead.value) {
@@ -88,6 +129,11 @@ async function load(
     logs.value = []
     expandedIds.value = []
   }
+  if (mode === 'filter') {
+    logs.value = []
+    expandedIds.value = []
+    loading.value = true
+  }
   if (mode === 'initial') {
     loading.value = true
     expandedIds.value = []
@@ -95,7 +141,11 @@ async function load(
   offset.value = targetOffset
   error.value = null
   try {
-    const response = await adminApi.auditLogs({ limit: PAGE_SIZE, offset: targetOffset })
+    const response = await adminApi.auditLogs({
+      limit: PAGE_SIZE,
+      offset: targetOffset,
+      ...appliedFilters.value,
+    })
     logs.value = response.items
     total.value = response.total
     lastLoadedAt.value = new Date()
@@ -120,6 +170,40 @@ function handlePageChange(nextOffset: number): void {
   void load('page', nextOffset)
 }
 
+function currentFilterValues(): AuditLogFilters {
+  const filters: AuditLogFilters = {}
+  const action = filterAction.value.trim().toLowerCase()
+  if (action !== '') filters.action = action
+  if (filterResource.value !== '') filters.resourceType = filterResource.value
+  if (filterResult.value !== '') filters.result = filterResult.value
+  const actor = filterActor.value.trim()
+  if (actor !== '') filters.actor = actor
+  return filters
+}
+
+function applyFilters(): void {
+  if (loading.value || refreshing.value) return
+  const invalid = auditFilterError({ action: filterAction.value, actor: filterActor.value })
+  if (invalid !== '') {
+    filterFormError.value = invalid
+    return
+  }
+  filterFormError.value = ''
+  appliedFilters.value = currentFilterValues()
+  void load('filter', 0)
+}
+
+function resetFilters(): void {
+  if (loading.value || refreshing.value) return
+  filterFormError.value = ''
+  filterAction.value = ''
+  filterResource.value = ''
+  filterResult.value = ''
+  filterActor.value = ''
+  appliedFilters.value = {}
+  void load('filter', 0)
+}
+
 function toggleDetails(id: string): void {
   const index = expandedIds.value.indexOf(id)
   if (index >= 0) expandedIds.value.splice(index, 1)
@@ -140,7 +224,7 @@ onMounted(() => {
     <PageHeader
       eyebrow="合规留痕"
       title="审计日志"
-      description="关键管理操作的只读留痕。记录按时间倒序排列，每页加载最近 50 条；可展开任意一行查看 details 与完整标识。"
+      description="关键管理操作的只读留痕。可按动作、资源、结果与操作者筛选；记录按时间倒序排列，每页加载最近 50 条，展开任意一行可查看 details 与完整标识。"
     >
       <template #actions>
         <span v-if="lastLoadedAt !== null" class="panel-updated">
@@ -162,7 +246,7 @@ onMounted(() => {
     <div class="hint-bar">
       <ShieldCheck :size="15" aria-hidden="true" />
       <p>
-        审计记录由服务端在关键操作发生时写入，页面仅提供只读查询。每页最多 <code>50</code> 条；请求编号可用于对照服务端日志定位问题。
+        审计记录由服务端在关键操作发生时写入，页面仅提供只读查询。动作代码与操作者按包含匹配，资源类型与结果为精确匹配；每页最多 <code>50</code> 条，筛选后总数随条件更新。
       </p>
     </div>
 
@@ -193,6 +277,16 @@ onMounted(() => {
         :title="errorTitle"
         :description="errorDescription"
       >
+        <button
+          v-if="error.status === 422 && hasActiveFilters"
+          type="button"
+          class="btn btn--secondary"
+          data-testid="audit-error-reset"
+          @click="resetFilters"
+        >
+          <X :size="16" aria-hidden="true" />
+          清除筛选并重试
+        </button>
         <button v-if="error.status !== 403" type="button" class="btn btn--primary" @click="retry">
           <RefreshCw :size="16" aria-hidden="true" />
           重新加载
@@ -207,11 +301,105 @@ onMounted(() => {
               <ScrollText :size="17" aria-hidden="true" />
               操作记录
             </h2>
-            <p class="panel__subtitle">
-              共 {{ formatNumber(total) }} 条留痕，每页 {{ PAGE_SIZE }} 条，按时间倒序排列。
+            <p class="panel__subtitle" data-testid="audit-total">
+              {{ hasActiveFilters ? '筛选后共' : '共' }} {{ formatNumber(total) }} 条留痕，每页 {{ PAGE_SIZE }} 条，按时间倒序排列。
             </p>
           </div>
         </div>
+
+        <form class="audit-filter-bar" novalidate data-testid="audit-filter-form" @submit.prevent="applyFilters">
+          <div class="audit-filter-field audit-filter-field--action">
+            <label class="field__label" for="audit-filter-action">动作代码包含</label>
+            <input
+              id="audit-filter-action"
+              v-model="filterAction"
+              class="input"
+              type="search"
+              maxlength="64"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="如 rule / reviewed / data.import"
+              data-testid="audit-filter-action"
+            />
+          </div>
+          <div class="audit-filter-field audit-filter-field--narrow">
+            <label class="field__label" for="audit-filter-resource">资源类型</label>
+            <select
+              id="audit-filter-resource"
+              v-model="filterResource"
+              class="input"
+              data-testid="audit-filter-resource"
+            >
+              <option value="">全部</option>
+              <option value="user">用户</option>
+              <option value="profile">人物档案</option>
+              <option value="reference_record">资料记录</option>
+              <option value="reference_import">导入批次</option>
+              <option value="data_source">数据来源</option>
+              <option value="rule_version">规则版本</option>
+              <option value="validation_run">验证运行</option>
+              <option value="sample_calculation">工程记录</option>
+              <option value="background_task">后台任务</option>
+              <option value="session">会话</option>
+            </select>
+          </div>
+          <div class="audit-filter-field audit-filter-field--narrow">
+            <label class="field__label" for="audit-filter-result">结果</label>
+            <select
+              id="audit-filter-result"
+              v-model="filterResult"
+              class="input"
+              data-testid="audit-filter-result"
+            >
+              <option value="">全部</option>
+              <option value="success">成功</option>
+              <option value="failure">失败</option>
+              <option value="denied">已拒绝</option>
+              <option value="error">异常</option>
+            </select>
+          </div>
+          <div class="audit-filter-field">
+            <label class="field__label" for="audit-filter-actor">操作者邮箱包含</label>
+            <input
+              id="audit-filter-actor"
+              v-model="filterActor"
+              class="input"
+              type="search"
+              maxlength="254"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="如 root@example.test"
+              data-testid="audit-filter-actor"
+            />
+          </div>
+          <div class="audit-filter-actions">
+            <button
+              type="submit"
+              class="btn btn--secondary btn--sm"
+              :disabled="loading || refreshing"
+              data-testid="audit-apply-filters"
+            >
+              <Search :size="14" aria-hidden="true" />
+              筛选
+            </button>
+            <button
+              type="button"
+              class="btn btn--ghost btn--sm"
+              :disabled="loading || refreshing"
+              data-testid="audit-reset-filters"
+              @click="resetFilters"
+            >
+              <X :size="14" aria-hidden="true" />
+              重置筛选
+            </button>
+          </div>
+          <p v-if="filterFormError !== ''" class="audit-filter-error" role="alert" data-testid="audit-filter-error">
+            {{ filterFormError }}
+          </p>
+        </form>
+        <p v-if="hasActiveFilters" class="audit-filter-summary" data-testid="audit-filter-summary">
+          当前筛选：{{ filterSummary }}
+        </p>
 
         <div
           class="table-wrap"
@@ -247,10 +435,19 @@ onMounted(() => {
                   <StatePanel
                     compact
                     :icon="ScrollText"
-                    title="暂无审计记录"
-                    description="登录、用户与角色变更、任务提交等关键操作发生后会自动记录在这里。"
+                    :title="emptyTitle"
+                    :description="emptyDescription"
                   >
-                    <button type="button" class="btn btn--secondary btn--sm" @click="refreshAll">
+                    <button
+                      v-if="hasActiveFilters"
+                      type="button"
+                      class="btn btn--secondary btn--sm"
+                      @click="resetFilters"
+                    >
+                      <X :size="14" aria-hidden="true" />
+                      清除筛选
+                    </button>
+                    <button v-else type="button" class="btn btn--secondary btn--sm" @click="refreshAll">
                       <RefreshCw :size="14" aria-hidden="true" />
                       刷新
                     </button>
@@ -390,6 +587,60 @@ onMounted(() => {
   overflow: hidden;
 }
 
+.audit-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+  padding: 14px 20px;
+  border-bottom: 1px solid #edf1f4;
+  background: #fbfcfd;
+}
+
+.audit-filter-field {
+  display: flex;
+  flex: 1 1 180px;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 150px;
+}
+
+.audit-filter-field--action {
+  flex: 1.5 1 240px;
+}
+
+.audit-filter-field--narrow {
+  flex: 0 1 130px;
+  min-width: 118px;
+}
+
+.audit-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 3px;
+}
+
+.audit-filter-error {
+  flex: 1 1 100%;
+  margin: 0;
+  color: #b42318;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.audit-filter-summary {
+  margin: 0;
+  padding: 9px 20px;
+  border-bottom: 1px solid #edf1f4;
+  background: #f8fafb;
+  color: #52677a;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
 .audit-table {
   min-width: 1080px;
 }
@@ -407,6 +658,18 @@ onMounted(() => {
 .empty-cell {
   padding: 18px 20px !important;
   background: #ffffff;
+}
+
+@media (max-width: 720px) {
+  .audit-filter-field,
+  .audit-filter-field--action,
+  .audit-filter-field--narrow {
+    flex: 1 1 100%;
+  }
+
+  .audit-filter-actions {
+    width: 100%;
+  }
 }
 
 .nowrap {

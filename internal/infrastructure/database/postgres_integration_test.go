@@ -97,9 +97,26 @@ func TestPostgresFoundation(t *testing.T) {
 	if err != nil || total != 1 || items[0].Status != "succeeded" {
 		t.Fatalf("list postgres tasks: total=%d items=%+v err=%v", total, items, err)
 	}
-	entries, total, err := audit.List(ctx, db, 10, 0)
+	entries, total, err := audit.List(ctx, db, audit.Filter{}, 10, 0)
 	if err != nil || total < 2 || len(entries) == 0 {
 		t.Fatalf("list postgres audit: total=%d err=%v", total, err)
+	}
+	filtered, filteredTotal, err := audit.List(ctx, db, audit.Filter{
+		Action: "identity.login", ResourceType: "session", Result: "success", Actor: "ROOT@EXAMPLE.TEST",
+	}, 10, 0)
+	if err != nil || filteredTotal < 1 || len(filtered) != filteredTotal {
+		t.Fatalf("filtered postgres audit: total=%d items=%d err=%v", filteredTotal, len(filtered), err)
+	}
+	for _, entry := range filtered {
+		if entry.Action != "identity.login_succeeded" || entry.ResourceType != "session" ||
+			entry.Result != "success" || entry.ActorEmail != "root@example.test" {
+			t.Fatalf("unexpected filtered postgres audit entry: %+v", entry)
+		}
+	}
+	// LIKE wildcards in the actor value must stay literal on PostgreSQL too.
+	wildcard, wildcardTotal, err := audit.List(ctx, db, audit.Filter{Actor: "%"}, 10, 0)
+	if err != nil || wildcardTotal != 0 || len(wildcard) != 0 {
+		t.Fatalf("postgres audit actor wildcard was not literal: total=%d items=%d err=%v", wildcardTotal, len(wildcard), err)
 	}
 	sharedUser, err := auth.CreateUser(ctx, principal, identity.CreateUserInput{
 		Email: "shared.pg@example.test", Password: "StrongPassw0rd-2026!", DisplayName: "共享测试用户", RoleCodes: []string{identity.RoleUser},

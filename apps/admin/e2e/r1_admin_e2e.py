@@ -482,6 +482,67 @@ def main():
         shot(page, "admin-ui-real-11-validation-center.png")
         note("validation centre rendered", "algorithms + categories + run history + case results")
 
+        # ---------------- Audit log filters (ADM-12) ----------------
+        page.locator(".nav-item", has_text="审计日志").click()
+        page.get_by_role("heading", name="审计日志", exact=True).wait_for()
+        page.wait_for_selector('[data-testid="audit-filter-form"]', timeout=15000)
+        page.wait_for_selector('.audit-table tbody tr[data-audit-action="data.record.reviewed"]', timeout=15000)
+        expect(page.locator('.audit-table tr[data-audit-action="data.record.reviewed"]').first).to_contain_text("审核资料记录")
+        expect(page.locator('.audit-table tr[data-audit-action="rule.published"]').first).to_contain_text("发布规则版本")
+        expect(page.locator('.audit-table tr[data-audit-action="data.record.reviewed"]').first).to_contain_text("资料记录")
+        note("audit labels include R1 data and rule actions", "data.record.reviewed -> 审核资料记录; rule.published -> 发布规则版本")
+
+        page.fill('[data-testid="audit-filter-action"]', "rule.")
+        page.select_option('[data-testid="audit-filter-resource"]', "rule_version")
+        page.select_option('[data-testid="audit-filter-result"]', "success")
+        page.fill('[data-testid="audit-filter-actor"]', "reviewer2@example.test")
+        with page.expect_response(
+            lambda response: "/api/v1/admin/audit-logs" in response.url and "action=rule." in response.url,
+            timeout=15000,
+        ) as filter_response:
+            page.click('[data-testid="audit-apply-filters"]')
+        assert filter_response.value.status == 200, filter_response.value.status
+        page.wait_for_selector('[data-testid="audit-filter-summary"]', timeout=15000)
+        expect(page.locator('[data-testid="audit-total"]')).to_contain_text("筛选后共", timeout=15000)
+        summary = page.locator('[data-testid="audit-filter-summary"]').inner_text()
+        assert "动作含“rule.”" in summary and "资源：规则版本" in summary, summary
+        assert "结果：成功" in summary and "操作者含“reviewer2@example.test”" in summary, summary
+        expect(page.locator('.audit-table tr[data-audit-action]:not([data-audit-action^="rule."])')).to_have_count(0, timeout=15000)
+        page.wait_for_selector('.audit-table tbody tr[data-audit-action="rule.published"]', timeout=15000)
+        assert page.locator('.audit-table tr[data-audit-action]').count() >= 1
+        assert page.locator('.audit-table tr[data-audit-action]:not([data-audit-action^="rule."])').count() == 0
+        assert page.locator('.audit-table tr[data-audit-action="data.record.reviewed"]').count() == 0
+        # Let transient publish/login toasts auto-dismiss so the audit evidence is unobstructed.
+        expect(page.locator(".toast")).to_have_count(0, timeout=10000)
+        shot(page, "admin-ui-real-14-audit-filters.png")
+        note("audit filters applied through UI", "action=rule. + resource=rule_version + result=success + actor=reviewer2; only matching rows returned")
+
+        # Local validation rejects malformed action input without discarding the current rows.
+        page.fill('[data-testid="audit-filter-action"]', "bad action")
+        page.click('[data-testid="audit-apply-filters"]')
+        page.wait_for_selector('[data-testid="audit-filter-error"]', timeout=10000)
+        assert "动作代码仅支持" in page.locator('[data-testid="audit-filter-error"]').inner_text()
+        assert page.locator('.audit-table tr[data-audit-action="rule.published"]').count() >= 1
+        note("invalid audit filter rejected locally", "malformed action kept previous filtered rows")
+
+        page.click('[data-testid="audit-reset-filters"]')
+        page.wait_for_selector('[data-testid="audit-filter-summary"]', state="detached", timeout=15000)
+        page.wait_for_selector('.audit-table tbody tr[data-audit-action="data.record.reviewed"]', timeout=15000)
+        expect(page.locator('[data-testid="audit-total"]')).to_contain_text("共", timeout=15000)
+        assert page.locator('.audit-table tr[data-audit-action^="rule."]').count() >= 1
+        note("audit filters reset", "unfiltered rows include data and rule actions again")
+
+        # The filter bar collapses to full-width controls at 390px without body overflow.
+        page.set_viewport_size({"width": 390, "height": 900})
+        page.wait_for_timeout(300)
+        overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        assert overflow <= 1, f"audit mobile horizontal overflow: {overflow}px"
+        mobile_action = page.locator('[data-testid="audit-filter-action"]')
+        mobile_resource = page.locator('[data-testid="audit-filter-resource"]')
+        assert mobile_action.is_visible() and mobile_resource.is_visible()
+        shot(page, "admin-ui-real-15-audit-filters-mobile.png")
+        note("audit filter bar responsive at 390px", f"scrollWidth - innerWidth = {overflow}px")
+
         browser.close()
 
     unexpected = [item for item in console_errors if "status of 401" not in item and "status of 403" not in item]

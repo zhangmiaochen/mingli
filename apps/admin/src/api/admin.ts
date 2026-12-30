@@ -22,6 +22,14 @@ export interface PageParams {
   offset: number
 }
 
+/** Optional audit-log filters. Action and actor are substring matches; the rest are exact. */
+export interface AuditLogFilters {
+  action?: string
+  resourceType?: string
+  result?: string
+  actor?: string
+}
+
 export const adminApi = {
   login(input: LoginInput): Promise<AuthSession> {
     // A 401 here means bad credentials, so the global session-expiry handler must stay quiet.
@@ -55,7 +63,7 @@ export const adminApi = {
       body: { roleCodes },
     })
   },
-  auditLogs(params: PageParams): Promise<Paginated<AuditLog>> {
+  auditLogs(params: PageParams & AuditLogFilters): Promise<Paginated<AuditLog>> {
     return apiFetch<Paginated<AuditLog>>('/api/v1/admin/audit-logs', { query: { ...params } })
   },
   tasks(params: PageParams): Promise<Paginated<BackgroundTask>> {

@@ -40,7 +40,7 @@
     },
     {
       "step": "self-review rejected by backend and surfaced",
-      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：352bfab4d7bdcff2421dfb39"
+      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：1664fc1cdc36eafb7d2b0307"
     },
     {
       "step": "second admin approved through UI",
@@ -53,6 +53,26 @@
     {
       "step": "validation centre rendered",
       "detail": "algorithms + categories + run history + case results"
+    },
+    {
+      "step": "audit labels include R1 data and rule actions",
+      "detail": "data.record.reviewed -> 审核资料记录; rule.published -> 发布规则版本"
+    },
+    {
+      "step": "audit filters applied through UI",
+      "detail": "action=rule. + resource=rule_version + result=success + actor=reviewer2; only matching rows returned"
+    },
+    {
+      "step": "invalid audit filter rejected locally",
+      "detail": "malformed action kept previous filtered rows"
+    },
+    {
+      "step": "audit filters reset",
+      "detail": "unfiltered rows include data and rule actions again"
+    },
+    {
+      "step": "audit filter bar responsive at 390px",
+      "detail": "scrollWidth - innerWidth = 0px"
     }
   ],
   "consoleErrors": [

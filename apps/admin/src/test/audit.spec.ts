@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   auditActionLabel,
   auditDetailsCount,
+  auditFilterError,
   auditResourceLabel,
   auditResultMeta,
   hasAuditActionLabel,
@@ -17,6 +18,18 @@ describe('audit action mapping', () => {
     ['identity.user_roles_updated', '更新用户角色'],
     ['identity.logout', '退出登录'],
     ['identity.bootstrap_admin_created', '初始化超级管理员'],
+    ['profile.created', '创建人物档案'],
+    ['profile.birth_info_created', '新增出生信息版本'],
+    ['profile.shared', '分享人物档案'],
+    ['source.created', '创建数据来源'],
+    ['data.record.created', '创建资料记录'],
+    ['data.record.reviewed', '审核资料记录'],
+    ['data.import.rolled_back', '回滚导入批次'],
+    ['rule.created', '创建规则草稿'],
+    ['rule.published', '发布规则版本'],
+    ['rule.rollback_drafted', '起草回滚版本'],
+    ['validation.run', '运行规则验证'],
+    ['user.data_exported', '导出本人数据'],
     ['system.task_enqueued', '提交后台任务'],
     ['sample_calculation.created', '创建工程记录'],
   ])('maps %s to %s', (action, label) => {
@@ -51,11 +64,33 @@ describe('audit resource mapping', () => {
     expect(auditResourceLabel('user')).toBe('用户')
     expect(auditResourceLabel('background_task')).toBe('后台任务')
     expect(auditResourceLabel('sample_calculation')).toBe('工程记录')
+    expect(auditResourceLabel('profile')).toBe('人物档案')
+    expect(auditResourceLabel('reference_record')).toBe('资料记录')
+    expect(auditResourceLabel('reference_import')).toBe('导入批次')
+    expect(auditResourceLabel('data_source')).toBe('数据来源')
+    expect(auditResourceLabel('rule_version')).toBe('规则版本')
+    expect(auditResourceLabel('validation_run')).toBe('验证运行')
   })
 
   it('falls back to raw types and a neutral label for empty values', () => {
     expect(auditResourceLabel('custom_resource')).toBe('custom_resource')
     expect(auditResourceLabel('')).toBe('未分类')
+  })
+})
+
+describe('audit filter validation', () => {
+  it('accepts empty, lowercase and dotted action filters and normal email fragments', () => {
+    expect(auditFilterError({ action: '', actor: '' })).toBe('')
+    expect(auditFilterError({ action: 'rule.', actor: 'root@example.test' })).toBe('')
+    expect(auditFilterError({ action: 'DATA.IMPORT', actor: '审计+tag@example.test' })).toBe('')
+  })
+
+  it('rejects action wildcards/whitespace and oversized or control-character actor input', () => {
+    expect(auditFilterError({ action: '%', actor: '' })).toContain('动作代码仅支持')
+    expect(auditFilterError({ action: 'profile created', actor: '' })).toContain('动作代码仅支持')
+    expect(auditFilterError({ action: 'a'.repeat(65), actor: '' })).toContain('动作代码仅支持')
+    expect(auditFilterError({ action: '', actor: 'a'.repeat(255) })).toContain('最多 254')
+    expect(auditFilterError({ action: '', actor: 'root\u0000@example.test' })).toContain('控制字符')
   })
 })
 
