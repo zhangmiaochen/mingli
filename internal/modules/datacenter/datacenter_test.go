@@ -438,6 +438,82 @@ func TestOtherDatasetsFollowSchemaRequiredAndTypes(t *testing.T) {
 	_ = ctx
 }
 
+func TestKnowledgeRelatedEntriesValidation(t *testing.T) {
+	service, _ := newTestService(t)
+	fields := datasetFields(t, service, DatasetKnowledge)
+
+	_, payload, errs := normalizeRecordInput(DatasetKnowledge, fields, "synthetic-knowledge-relations", mustJSON(t, map[string]any{
+		"title":   "合成知识",
+		"content": "合成内容",
+		"relatedEntries": []any{
+			map[string]any{"dataset": "hanzi", "key": " 明 ", "relation": " uses ", "note": " 合成关联 "},
+			map[string]any{"dataset": "classics", "key": "synthetic-classic-1"},
+		},
+	}))
+	if len(errs) != 0 {
+		t.Fatalf("valid relatedEntries rejected: %s", errorSummary(errs))
+	}
+	var normalized map[string]any
+	if err := json.Unmarshal(payload, &normalized); err != nil {
+		t.Fatalf("decode normalized payload: %v", err)
+	}
+	entries, ok := normalized["relatedEntries"].([]any)
+	if !ok || len(entries) != 2 {
+		t.Fatalf("relatedEntries not normalized: %#v", normalized["relatedEntries"])
+	}
+	first, ok := entries[0].(map[string]any)
+	if !ok || first["dataset"] != "hanzi" || first["key"] != "明" || first["relation"] != "uses" || first["note"] != "合成关联" {
+		t.Fatalf("first relation not trimmed/canonical: %#v", entries[0])
+	}
+	second, ok := entries[1].(map[string]any)
+	if !ok || second["dataset"] != "classics" || second["key"] != "synthetic-classic-1" {
+		t.Fatalf("second relation not canonical: %#v", entries[1])
+	}
+	if _, present := second["relation"]; present {
+		t.Fatalf("empty relation must be omitted: %#v", second)
+	}
+	if _, present := second["note"]; present {
+		t.Fatalf("empty note must be omitted: %#v", second)
+	}
+
+	base := func(related any) map[string]any {
+		return map[string]any{"title": "合成知识", "content": "合成内容", "relatedEntries": related}
+	}
+	cases := []struct {
+		name  string
+		value any
+		field string
+		code  string
+	}{
+		{"container must be an array", map[string]any{"dataset": "hanzi"}, "relatedEntries", "invalid_type"},
+		{"item must be an object", []any{"hanzi"}, "relatedEntries[0]", "invalid_type"},
+		{"missing dataset", []any{map[string]any{"key": "明"}}, "relatedEntries[0].dataset", "missing_required"},
+		{"non-string dataset", []any{map[string]any{"dataset": 7, "key": "明"}}, "relatedEntries[0].dataset", "invalid_type"},
+		{"unknown dataset", []any{map[string]any{"dataset": "bogus", "key": "明"}}, "relatedEntries[0].dataset", "invalid_enum"},
+		{"missing key", []any{map[string]any{"dataset": "hanzi"}}, "relatedEntries[0].key", "missing_required"},
+		{"non-string key", []any{map[string]any{"dataset": "hanzi", "key": 7}}, "relatedEntries[0].key", "invalid_type"},
+		{"empty key", []any{map[string]any{"dataset": "hanzi", "key": "  "}}, "relatedEntries[0].key", "missing_required"},
+		{"invalid hanzi target", []any{map[string]any{"dataset": "hanzi", "key": "ab"}}, "relatedEntries[0].key", "invalid_value"},
+		{"unknown item field", []any{map[string]any{"dataset": "hanzi", "key": "明", "bogus": true}}, "relatedEntries[0].bogus", "unknown_field"},
+		{"relation type", []any{map[string]any{"dataset": "hanzi", "key": "明", "relation": 7}}, "relatedEntries[0].relation", "invalid_type"},
+		{"relation length", []any{map[string]any{"dataset": "hanzi", "key": "明", "relation": strings.Repeat("a", 65)}}, "relatedEntries[0].relation", "invalid_value"},
+		{"note length", []any{map[string]any{"dataset": "hanzi", "key": "明", "note": strings.Repeat("a", 501)}}, "relatedEntries[0].note", "invalid_value"},
+		{"duplicate relation", []any{
+			map[string]any{"dataset": "hanzi", "key": "明", "relation": "uses"},
+			map[string]any{"dataset": "hanzi", "key": "明", "relation": "uses"},
+		}, "relatedEntries[1]", "invalid_value"},
+		{"self reference", []any{map[string]any{"dataset": "knowledge", "key": "synthetic-knowledge-relations"}}, "relatedEntries[0].key", "invalid_value"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, errs := normalizeRecordInput(DatasetKnowledge, fields, "synthetic-knowledge-relations", mustJSON(t, base(tc.value)))
+			if !hasError(errs, tc.field, tc.code) {
+				t.Fatalf("expected %s/%s, got %s", tc.field, tc.code, errorSummary(errs))
+			}
+		})
+	}
+}
+
 func TestResolveMappingAutoExplicitAndErrors(t *testing.T) {
 	service, _ := newTestService(t)
 	hanziFields := datasetFields(t, service, DatasetHanzi)

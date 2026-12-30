@@ -31,6 +31,7 @@
 | `0004_rules` | `algorithm_versions`、`rule_versions`（含每个 `rule_key` 至多一个 published 的部分唯一索引）、`validation_runs` |
 | `0005_birth_calendar_snapshots` | `birth_infos` 追加加密历法快照与算法/规则/数据版本列，并建 `(calendar_rule_key, calendar_rule_version)` 索引；旧行保留空默认值，读取时按旧行兼容处理 |
 | `0006_reference_schema_v2` | 更新 `hanzi`、`classics` 的 `fields_json` 与 `schema_version`：`hanzi` 增至 18 字段（`kangxiRadical`、`normLevel`、`compatibilityRisk`，`strokeSystems` 条目可选 `radical`/`extraStrokes`），`classics` 增至 10 字段（`licenseNote`） |
+| `0007_reference_schema_v3` | 为 `knowledge` 增加可选 `relatedEntries` 字段并将 `schema_version` 升为 `3`：声明式关联 `{dataset, key, relation?, note?}`，目标必须为七个已预置数据集之一、`key` 通过目标数据集键校验且不能自指；不建反向索引，不要求目标在写入时已存在，不预置任何知识记录或关联 |
 
 SQLite 与 PostgreSQL 的差异：时间列 `DATETIME` ↔ `TIMESTAMPTZ`；`skip_invalid_rows` 默认 `0` ↔ `FALSE`；`active` 默认 `1` ↔ `TRUE`。其余结构一致。
 
@@ -155,7 +156,7 @@ SQLite 与 PostgreSQL 的差异：时间列 `DATETIME` ↔ `TIMESTAMPTZ`；`skip
 #### `reference_datasets`
 
 - 字段：`key` PK；`name` NOT NULL；`description` DEFAULT `''`；`schema_version` DEFAULT `'1'`；`fields_json` NOT NULL；`sort_order` DEFAULT 0；`created_at`/`updated_at` NOT NULL。
-- 种子：按 `sort_order` 写入 `hanzi`、`dictionary`、`classics`、`astronomy`、`astrology`、`calendar`、`knowledge` 七个**空**数据集；`hanzi` 与 `classics` 为 schema v2。无预置来源或资料记录。
+- 种子：按 `sort_order` 写入 `hanzi`、`dictionary`、`classics`、`astronomy`、`astrology`、`calendar`、`knowledge` 七个**空**数据集；`hanzi` 与 `classics` 为 schema v2，`knowledge` 为 schema v3（`relatedEntries`）。无预置来源、资料记录或关联实例。
 
 #### `reference_records`
 
@@ -225,9 +226,11 @@ SQLite 与 PostgreSQL 的差异：时间列 `DATETIME` ↔ `TIMESTAMPTZ`；`skip
 | `astronomy` | v1 | 7 | `name`、`definition` | 行星/星座/宫位/相位/黄道/节点/历表分类；`parameters` 为 JSON 对象；来源与版本 |
 | `astrology` | v1 | 7 | `name`、`definition` | 占星定义/盘式/配置；`parameters` 为 JSON 对象；来源与版本 |
 | `calendar` | v1 | 7 | `name`、`definition` | 历法/干支/节气定义与参数；来源与版本 |
-| `knowledge` | v1 | 6 | `title`、`content` | 分类、来源、标签、备注；跨条目强关联尚未建关系表（见第 9 节） |
+| `knowledge` | v3 | 7 | `title`、`content` | 分类、来源、标签、备注、`relatedEntries` 声明式关联；未建独立关系表/反向索引（见第 9 节） |
 
 `hanzi` 的专项校验见 `internal/modules/datacenter/validation.go`：`key` 必须等于单个汉字 `char`；`strokeSystems` 至少一条、`system+source` 不重复；`categories` 只能取七类且不重复；`wuxing` 的 `method` 接受中文别名并归一为英文、`school` 必填、`method+school+source` 不重复、`status` 只能为 `pending|verified|disputed`。`classics` 的 `collection`、`astronomy`/`astrology` 的 `category`、`calendar` 的 `category`、`knowledge` 的 `category` 为受控 select 值。
+
+`knowledge.relatedEntries` 只接受对象数组；每项必须有 `dataset`（七个已预置数据集 key 之一）与 `key`（按目标数据集键规则校验，如 `hanzi` 目标必须是单个汉字），可选 `relation`（≤64 字符）与 `note`（≤500 字符）；未知字段、重复的 `dataset+key+relation` 与指向当前知识条目自身的关联会被拒绝。该字段只声明关联，不建立外键/反向索引；目标记录可能在后续批次才导入或被停用，R2 查询与审核必须按当前数据解析并呈现不可用目标，不能把声明当作目标存在的证明。
 
 记录级授权：`reference_records.source_id` 必须指向 `data_sources`；只有来源为 `authorized` 且带许可名称与许可链接/书面依据，记录才允许审核通过。R1 七数据集均为空，**没有真实汉字、典籍、天文/占星或历法数据**。
 
@@ -322,7 +325,7 @@ PRD 规划九类逻辑实体；R1 采用“统一身份 + 通用资料中心 + �
 ## 9. 未实现与待决策边界
 
 - R2+ 业务表（八字/紫微/占星/姓名/合盘/黄历/报告、AI 供应商与提示词、同步/墓碑/备份）均**未建表**；需要领域规则、数据授权与 G1 决策后再迁移，不能用空表或占位数据冒充。
-- `knowledge` 目前只有 `tags` 与条目文本；ADM-08 的“关联”尚未建立跨记录关系表。若 R2 需要强关联，应设计并评审关系表/迁移后再实现，不把标签当作已完成的强关联。
+- `knowledge` 已通过 schema v3 `relatedEntries` 支持**声明式**关联并做结构校验；没有独立的关系表、反向索引或数据库级目标外键，目标存在性/可见性由 R2 查询与审核按当前数据判定。若 R2 需要强约束或反向检索，应另行设计关系表/迁移与回填策略。
 - 资料中心使用通用 `reference_*` 表 + 数据集字段 schema，而非 PRD 中的逐领域专用表；这满足当前版本化、审核、回滚与检索要求，但未来高频查询/强约束场景需评估专用索引或拆表。
 - R1 不做账号删除、受管备份/恢复、删除传播、密钥轮换、软删除/墓碑；这些均依赖 D-10/OPEN-11 及 R5 设计。当前硬删除语义见第 6 节。
 - `sample_calculations`、`audit_logs`、`background_tasks` 等保留历史的事实表不做物理清理；其保留期限与法域要求待 D-10 决策。

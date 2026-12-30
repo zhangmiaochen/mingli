@@ -43,6 +43,13 @@ var hanziArrayFields = map[string]bool{
 	"readings": true, "meanings": true, "frequency": true, "variants": true, "compatibilityRisk": true,
 }
 
+// knowledgeRelationDatasets mirrors the seven seeded datasets that a
+// knowledge.relatedEntries item may target (see migration 0007 schema help).
+var knowledgeRelationDatasets = map[string]bool{
+	DatasetHanzi: true, DatasetDictionary: true, DatasetClassics: true,
+	DatasetAstronomy: true, DatasetAstrology: true, DatasetCalendar: true, DatasetKnowledge: true,
+}
+
 func singleHan(value string) bool {
 	runes := []rune(value)
 	return len(runes) == 1 && unicode.Is(unicode.Han, runes[0])
@@ -207,6 +214,9 @@ func normalizePayload(datasetKey string, fields []FieldSchema, key string, raw j
 
 	if datasetKey == DatasetHanzi {
 		errs = append(errs, validateHanziPayload(key, normalized)...)
+	}
+	if datasetKey == DatasetKnowledge {
+		errs = append(errs, validateKnowledgePayload(key, normalized)...)
 	}
 
 	encoded, marshalErr := json.Marshal(normalized)
@@ -528,6 +538,125 @@ func validateHanziPayload(key string, payload map[string]any) []FieldError {
 		if len(arrayValue) == 0 {
 			delete(payload, name)
 		}
+	}
+	return errs
+}
+
+// validateKnowledgePayload enforces the ADM-08 declarative association shape
+// for knowledge.relatedEntries. It validates structure, target dataset names,
+// target key format, duplicates and self-reference. It deliberately does not
+// require the target record to exist yet: targets can arrive in a later import
+// or review batch, so target visibility is a R2 query/review concern.
+func validateKnowledgePayload(key string, payload map[string]any) []FieldError {
+	var errs []FieldError
+	value, present := payload["relatedEntries"]
+	if !present {
+		return nil
+	}
+	entries, ok := value.([]any)
+	if !ok {
+		return []FieldError{fieldError("relatedEntries", "invalid_type", "字段 relatedEntries 必须是 JSON 数组")}
+	}
+	if len(entries) == 0 {
+		delete(payload, "relatedEntries")
+		return nil
+	}
+
+	out := make([]any, 0, len(entries))
+	seen := make(map[string]bool, len(entries))
+	for index, rawEntry := range entries {
+		prefix := fmt.Sprintf("relatedEntries[%d]", index)
+		entry, ok := rawEntry.(map[string]any)
+		if !ok {
+			errs = append(errs, fieldError(prefix, "invalid_type", fmt.Sprintf("%s 必须是对象", prefix)))
+			continue
+		}
+		before := len(errs)
+		for _, name := range sortedUnknownKeys(entry, map[string]bool{
+			"dataset": true, "key": true, "relation": true, "note": true,
+		}) {
+			errs = append(errs, fieldError(prefix+"."+name, "unknown_field", fmt.Sprintf("%s 不支持字段 %s", prefix, name)))
+		}
+
+		dataset := ""
+		datasetValue, hasDataset := entry["dataset"]
+		if !hasDataset {
+			errs = append(errs, fieldError(prefix+".dataset", "missing_required", fmt.Sprintf("%s.dataset 为必填项", prefix)))
+		} else if raw, ok := datasetValue.(string); !ok {
+			errs = append(errs, fieldError(prefix+".dataset", "invalid_type", fmt.Sprintf("%s.dataset 必须是字符串", prefix)))
+		} else {
+			dataset = strings.TrimSpace(raw)
+			if dataset == "" {
+				errs = append(errs, fieldError(prefix+".dataset", "missing_required", fmt.Sprintf("%s.dataset 为必填项", prefix)))
+			} else if !knowledgeRelationDatasets[dataset] {
+				errs = append(errs, fieldError(prefix+".dataset", "invalid_enum", fmt.Sprintf("%s.dataset 必须为七个已预置数据集 key 之一", prefix)))
+			}
+		}
+
+		targetKey := ""
+		keyValue, hasKey := entry["key"]
+		if !hasKey {
+			errs = append(errs, fieldError(prefix+".key", "missing_required", fmt.Sprintf("%s.key 为必填项", prefix)))
+		} else if raw, ok := keyValue.(string); !ok {
+			errs = append(errs, fieldError(prefix+".key", "invalid_type", fmt.Sprintf("%s.key 必须是字符串", prefix)))
+		} else {
+			targetKey = strings.TrimSpace(raw)
+			if targetKey == "" {
+				errs = append(errs, fieldError(prefix+".key", "missing_required", fmt.Sprintf("%s.key 为必填项", prefix)))
+			} else if knowledgeRelationDatasets[dataset] {
+				_, keyErrs := validateRecordKey(dataset, targetKey)
+				for _, keyErr := range keyErrs {
+					errs = append(errs, fieldError(prefix+".key", keyErr.Code, fmt.Sprintf("%s.key 无效：%s", prefix, keyErr.Message)))
+				}
+			}
+		}
+
+		relation := ""
+		if value, present := entry["relation"]; present && value != nil {
+			text, ok := value.(string)
+			if !ok {
+				errs = append(errs, fieldError(prefix+".relation", "invalid_type", fmt.Sprintf("%s.relation 必须是字符串", prefix)))
+			} else if utf8.RuneCountInString(strings.TrimSpace(text)) > 64 {
+				errs = append(errs, fieldError(prefix+".relation", "invalid_value", fmt.Sprintf("%s.relation 不能超过 64 个字符", prefix)))
+			} else {
+				relation = strings.TrimSpace(text)
+			}
+		}
+		note := ""
+		if value, present := entry["note"]; present && value != nil {
+			text, ok := value.(string)
+			if !ok {
+				errs = append(errs, fieldError(prefix+".note", "invalid_type", fmt.Sprintf("%s.note 必须是字符串", prefix)))
+			} else if utf8.RuneCountInString(strings.TrimSpace(text)) > 500 {
+				errs = append(errs, fieldError(prefix+".note", "invalid_value", fmt.Sprintf("%s.note 不能超过 500 个字符", prefix)))
+			} else {
+				note = strings.TrimSpace(text)
+			}
+		}
+		if len(errs) != before {
+			continue
+		}
+		if dataset == DatasetKnowledge && targetKey == key {
+			errs = append(errs, fieldError(prefix+".key", "invalid_value", fmt.Sprintf("%s 不能指向当前知识条目自身", prefix)))
+			continue
+		}
+		dedupeKey := dataset + "\x00" + targetKey + "\x00" + relation
+		if seen[dedupeKey] {
+			errs = append(errs, fieldError(prefix, "invalid_value", fmt.Sprintf("%s 与前面的关联条目重复：dataset=%s, key=%s, relation=%s", prefix, dataset, targetKey, relation)))
+			continue
+		}
+		seen[dedupeKey] = true
+		item := map[string]any{"dataset": dataset, "key": targetKey}
+		if relation != "" {
+			item["relation"] = relation
+		}
+		if note != "" {
+			item["note"] = note
+		}
+		out = append(out, item)
+	}
+	if len(errs) == 0 {
+		payload["relatedEntries"] = out
 	}
 	return errs
 }

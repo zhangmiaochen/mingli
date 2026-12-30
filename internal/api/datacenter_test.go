@@ -506,13 +506,19 @@ func TestDataCenterSeededDatasets(t *testing.T) {
 	expectFieldKeys("astronomy", []string{"name", "category", "definition", "parameters", "source", "version", "notes"})
 	expectFieldKeys("astrology", []string{"name", "category", "definition", "parameters", "source", "version", "notes"})
 	expectFieldKeys("calendar", []string{"name", "category", "definition", "parameters", "source", "version", "notes"})
-	expectFieldKeys("knowledge", []string{"title", "category", "content", "source", "tags", "notes"})
+	expectFieldKeys("knowledge", []string{"title", "category", "content", "source", "tags", "notes", "relatedEntries"})
 
 	status, body = env.do(reviewer, http.MethodGet, "/api/v1/admin/data/datasets/hanzi", nil, "", nil)
 	mustStatus(t, status, body, http.StatusOK)
 	detail := decode[datacenter.Dataset](t, body)
 	if detail.Key != "hanzi" || len(detail.Fields) != 18 || detail.SchemaVersion != "2" {
 		t.Fatalf("unexpected hanzi detail: %s", body)
+	}
+	status, body = env.do(reviewer, http.MethodGet, "/api/v1/admin/data/datasets/knowledge", nil, "", nil)
+	mustStatus(t, status, body, http.StatusOK)
+	knowledgeDetail := decode[datacenter.Dataset](t, body)
+	if knowledgeDetail.Key != "knowledge" || len(knowledgeDetail.Fields) != 7 || knowledgeDetail.SchemaVersion != "3" {
+		t.Fatalf("unexpected knowledge detail: %s", body)
 	}
 	status, body = env.do(reviewer, http.MethodGet, "/api/v1/admin/data/datasets/does-not-exist", nil, "", nil)
 	expectError(t, status, body, http.StatusNotFound, "not_found")
@@ -937,6 +943,44 @@ func TestDataCenterHanziValidationAndAuthorizationGate(t *testing.T) {
 	mustStatus(t, status, body, http.StatusOK)
 	if approved := decode[datacenter.Record](t, body); approved.ReviewStatus != "approved" || approved.Version != 3 || approved.ReviewedByEmail != "auth-approver@example.test" {
 		t.Fatalf("approval after authorization failed: %+v", approved)
+	}
+}
+
+func TestDataCenterKnowledgeRelatedEntries(t *testing.T) {
+	env := newTestEnv(t)
+	admin, csrf := env.adminLogin()
+	source := env.createSourceOK(admin, csrf, sourceInput("synthetic-knowledge-relations", "合成知识关联来源", "knowledge", "authorized"))
+
+	payload := map[string]any{
+		"title":   "合成知识关联",
+		"content": "合成内容",
+		"relatedEntries": []any{
+			map[string]any{"dataset": "hanzi", "key": "明", "relation": "uses", "note": "合成关联"},
+			// Declarative only: target existence is not required at write time.
+			map[string]any{"dataset": "knowledge", "key": "later-batch-entry"},
+		},
+	}
+	created := env.createRecordOK(admin, csrf, map[string]any{
+		"datasetId": "knowledge", "key": "synthetic-knowledge-relations", "sourceId": source.ID, "payload": payload,
+	})
+	if created.DatasetID != "knowledge" || created.Version != 1 || created.ReviewStatus != "draft" {
+		t.Fatalf("unexpected knowledge record: %+v", created)
+	}
+	if !strings.Contains(string(created.Payload), `"relatedEntries"`) || !strings.Contains(string(created.Payload), `"relation":"uses"`) {
+		t.Fatalf("relatedEntries missing from stored payload: %s", created.Payload)
+	}
+
+	invalid := map[string]any{
+		"title": "合成知识关联", "content": "合成内容",
+		"relatedEntries": []any{map[string]any{"dataset": "bogus", "key": "明"}},
+	}
+	status, body := env.do(admin, http.MethodPost, "/api/v1/admin/data/records", map[string]any{
+		"datasetId": "knowledge", "key": "synthetic-knowledge-invalid", "sourceId": source.ID, "payload": invalid,
+	}, csrf, nil)
+	expectError(t, status, body, http.StatusUnprocessableEntity, "validation_failed")
+	_, _, details := errorDetails[dcFieldErrorsDetails](t, body)
+	if !dcFieldsPresent(details, "relatedEntries[0].dataset", "invalid_enum") {
+		t.Fatalf("relatedEntries validation detail missing: %s", body)
 	}
 }
 
