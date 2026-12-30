@@ -20,7 +20,8 @@
 - 第十六批：算法清单新增 `parametersConsumed` 运行时能力标记；管理端规则列表、规则详情参数区与验证中心明确提示 R1 引擎尚未消费发布参数，并补充 API、组件与浏览器 E2E 断言
 - 第十七批：桌面无头浏览器 E2E 正式化——桥接移入 `apps/desktop/e2e_bridge_test.go` 并加 `e2e` 构建标签，驱动移入 `apps/desktop/e2e/run-e2e.mjs`（脚本目录解析截图路径、支持浏览器覆盖、输出 `docs/r1-e2e-results.json`），新增 `scripts/desktop-e2e.ps1` 统一启停桥接/隔离数据库/显式测试密钥并接入 Windows CI `desktop` 作业；本地复跑 63/63
 - 第十八批：Windows `desktop` CI 作业补齐独立 Go module 质量门禁——`gofmt`、`go vet ./...`、`govulncheck ./...`、`go test -count=1 ./...`，随后 `wails3 build` 与桌面 E2E；本地按相同顺序完整模拟通过（含重建 exe 与构建后 63/63 E2E）
-- 第十九批（本轮）：新增 `windowtest` 测试构建标签与 WebView2 回环调试参数接缝（默认构建返回 nil，生产 exe 不启用），`run-e2e.mjs` 支持经 CDP 驱动真实 Wails 窗口；同一套 63 项检查在**真实窗口/真实运行时/内嵌生产资源/真实 Go 绑定**下 63/63 通过，并验证生产 exe 不监听调试端口；重建发布 exe（新哈希）并重跑 v1→v2 迁移冒烟
+- 第十九批：新增 `windowtest` 测试构建标签与 WebView2 回环调试参数接缝（默认构建返回 nil，生产 exe 不启用），`run-e2e.mjs` 支持经 CDP 驱动真实 Wails 窗口；同一套 63 项检查在**真实窗口/真实运行时/内嵌生产资源/真实 Go 绑定**下 63/63 通过，并验证生产 exe 不监听调试端口；重建发布 exe（新哈希）并重跑 v1→v2 迁移冒烟
+- 第二十批（本轮）：新增 [数据库设计](database-design.md)（DATA-09）：迁移 `0001`–`0006` 的 22 张根库表、8 张桌面本地表逐表字段/键/索引/删除语义、7 个数据集字段 schema、R2+ 逻辑实体映射与未实现边界；新增根库与桌面两个一致性测试，校验文档表清单与真实迁移/本地 schema 一致
 - 结论：**上述可运行范围均已完成并通过本地、PostgreSQL 集成与真实浏览器验证；R1 全阶段与 G1 尚未通过，不标记完成。**
 
 ## 1. 第一批已交付（a313cd1）
@@ -102,7 +103,7 @@
 | `govulncheck ./...` | `No vulnerabilities found`（含 excelize 新依赖） |
 | Web `typecheck/test/build` | 通过；18 文件、155 用例；生产构建成功 |
 | Admin `typecheck/test/build` | 通过；14 文件、**151 用例**；生产构建通过 |
-| 桌面 `go vet ./...` / `govulncheck ./...` / `go test -count=1 ./...` | 均通过；`govulncheck` 输出 `No vulnerabilities found.`；默认 **64 个顶层测试函数**（另有 2 个测试辅助函数；`e2e` 标签另增 1 个桥接测试，共 65）；根包 `gofmt` 无输出。此前文档的“66”把辅助函数计入且两行分行计数多计 1，已按 `go test -list '^Test'` 更正 |
+| 桌面 `go vet ./...` / `govulncheck ./...` / `go test -count=1 ./...` | 均通过；`govulncheck` 输出 `No vulnerabilities found.`；默认 **65 个顶层测试函数**（另有 2 个测试辅助函数；本轮新增 1 个数据库设计一致性测试；`e2e` 标签另增 1 个桥接测试，共 66）；根包 `gofmt` 无输出。此前文档的“66”把辅助函数计入且两行分行计数多计 1，已按 `go test -list '^Test'` 更正 |
 | 桌面前端 `typecheck/build` | 通过；1797 modules，JS 211.35 kB、CSS 67.74 kB |
 | 桌面 Wails | `wails3 build` exit 0；加入 `windowtest` 参数接缝后重建的 `bin/mingli-desktop.exe` 16,816,640 字节，SHA-256 `C54FF95A…369224CC`，版本 0.2.0，go1.26.12；新 exe 的隔离 v1 旧库启动冒烟通过并保留 R0 诊断（schema v2、8 张表、自动 `desktop.key`）；重建后 63/63 无头 E2E 通过 |
 | 桌面无头 E2E（Edge headless + 真实 Go 服务桥接） | 版本化：`apps/desktop/e2e_bridge_test.go`（`//go:build e2e`）+ `apps/desktop/e2e/run-e2e.mjs`（双模式）+ `scripts/desktop-e2e.ps1`；双模式改造后本地经脚本 **63/63 通过**，`apps/desktop/docs/r1-e2e-results.json` 记录 `mode=headless-edge-bridge`、`ok=true`；3 个预期 422 请求（DST 缺口、哈希失败、非 http），0 未预期 console error、0 pageerror、0 预期外失败请求；覆盖档案/版本、离线历法、DST、未知时间、数据包成功/失败、离线验证、级联删除、R0 诊断、980 响应式；脚本结束后桥接进程树已退出、端口已释放 |
@@ -113,6 +114,7 @@
 | 规则系统基线与影响分析 | 单元测试：新库幂等种子 2 条系统基线、已有规则键历史不被覆盖、不伪造 validation_runs；Docker/PostgreSQL 实测启动即写入 `calendar.baseline 1.0.0` 与 `sample.formula 1.0.0`，sample 基线在 1.0.4 发布后自动 retired；系统日历基线 impact 对 2 条固化出生版本返回 `versionTracked=true`、`recordCount=2`、`versionReferences=2`、`ruleKeyReferences=2` |
 | 历法快照与影响分析 | `TestProfileCalendarSnapshotPersistedAndImmutable` 通过：新版本加密快照、版本字段齐全、历史返回、哨兵快照读取不重算、版本列篡改 500、旧行兼容；`TestRulesImpactCounts`、规则包测试与 PostgreSQL 集成测试通过；Docker 实测 2 条出生版本均加密固化并在 calendar 规则 impact 中真实计数为 2，旧行兼容不计版本 |
 | 数据 schema v2 | `hanzi` 18 字段 / `classics` 10 字段的迁移 0006 在 SQLite 与 PostgreSQL 均通过；校验覆盖分体系 `radical`/`extraStrokes`、`normLevel` 枚举、`compatibilityRisk` 数组与 CSV/JSON/XLSX 导出字段顺序；零真实记录、零预置来源 |
+| 数据库设计（DATA-09） | [数据库设计](database-design.md) 覆盖根库 22 表、桌面本地 8 表、迁移 `0001`–`0006`、数据集字段 schema、删除/保留语义与 PRD 九类逻辑实体映射；`TestSchemaInventoryMatchesDatabaseDesign`（根库）与 `TestDesktopSchemaInventoryMatchesDatabaseDesign`（桌面）均通过，确保文档表清单与真实迁移/本地 schema 一致；R2+ 业务实体明确标注未建表，`knowledge` 强关联等缺口如实列出 |
 | 来源授权证据门禁 | 单元/API 测试：`authorized` 缺许可名称或许可链接/授权依据被拒（422）；`pending` 可暂不完整；PATCH 转为授权同样校验；带 `licenseName + notes` 书面依据可保存；Docker/PostgreSQL 实测同样拒绝缺证据创建/PATCH 并接受书面依据；管理端表单同规则前置校验，新增 1 个测试用例 |
 | 审计日志查询与筛选（ADM-12） | Go API 测试：动作 `created` 跨身份/档案/工程动作、`user.` 仅命中本人导出；资源类型、结果精确；操作者大小写不敏感并可与动作/资源/结果组合；筛选后 `total` 与条数一致；`%`/`_` 按字面匹配；7 类非法输入 422。日期范围测试：`from` 包含、`to` 排他、带偏移时间归一化、单边开放、空范围，以及日期格式错误/相等/倒置 422；浏览器 E2E 在 PostgreSQL 栈上验证日期筛选，独立 PostgreSQL 集成测试验证既有筛选与通配符转义。Admin 32 个审计映射/过滤/日期校验用例 + 5 个 `AuditPage` 组件用例（本地日期→UTC 边界、条件作用于分页、非法输入保留旧列表、422 清除筛选）。浏览器 E2E 验证五条件筛选（含昨日–今日日期范围）、重置与 390px 布局 |
 | 节气规范名称与时间边界（R1-08） | 修复 `SolarTerms` 将年末冬至返回为库别名 `DONG_ZHI` 的缺陷，规范为“冬至”；`TestSolarTermNamesAreCanonicalAcrossYears` 验证 1900/1950/2000/2024/2025/2100 每年 24 个节气、规范中文名、UTC+08:00 参考时刻与时间顺序；`TestHistoricalChinaDSTBoundariesAreNotSilentlyResolved` 验证 1986 年中国夏令时缺口/回拨及前后偏移；`TestNonUSDSZonesAreNotSilentlyResolved` 覆盖 Sydney/Berlin；`TestWinterSolsticeUsesCanonicalNameOnLocalDates` 验证冬至名称与跨当地日期；规则验证中心新增 C-09，共 9 个历法黄金用例。Docker/PostgreSQL 实测日历验证运行 9/9 通过；管理端浏览器 E2E 从验证中心运行 calendar 9/9 并断言 C-09；重建后的桌面 exe 通过隔离 v1→v2 冒烟与 63/63 无头 E2E。既有已固化快照按保存值返回、不重算；新计算使用规范名称 |

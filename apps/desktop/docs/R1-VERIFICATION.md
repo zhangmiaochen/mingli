@@ -37,7 +37,7 @@ ok      mingli.local/platform/apps/desktop       ~3.2s（实测随机器负载�
 (exit 0)
 ```
 
-默认 `go test -count=1 ./...` 实际运行 **64 个顶层测试函数**（另有表驱动子用例与 2 个测试辅助函数 `testPackageBytes`、`testContext`）；`e2e_bridge_test.go` 带 `//go:build e2e`，仅在显式 `-tags e2e` 时新增 1 个桥接测试（共 65 个）。此前文档写的“66 个”把 2 个辅助函数计入，且下表中 `datapackage_test.go` 与 `store_test.go + service_test.go` 两行各多计 1；现已按 `go test -list '^Test'` 与按文件计数更正。按文件：
+默认 `go test -count=1 ./...` 实际运行 **65 个顶层测试函数**（另有表驱动子用例与 2 个测试辅助函数 `testPackageBytes`、`testContext`；本轮新增 `schema_doc_test.go` 1 个数据库设计一致性测试）；`e2e_bridge_test.go` 带 `//go:build e2e`，仅在显式 `-tags e2e` 时新增 1 个桥接测试（共 66 个）。此前文档写的“66 个”把 2 个辅助函数计入，且下表中 `datapackage_test.go` 与 `store_test.go + service_test.go` 两行各多计 1；现已按 `go test -list '^Test'` 与按文件计数更正。按文件：
 
 CI 的 `desktop` Windows 作业运行同一组门禁（`gofmt` 根包检查、`go vet ./...`、`govulncheck ./...`、`go test -count=1 ./...`），随后 `wails3 build` 与 `scripts/desktop-e2e.ps1`；本轮在本地按该顺序完整模拟通过（见第 5 节）。
 
@@ -51,6 +51,7 @@ CI 的 `desktop` Windows 作业运行同一组门禁（`gofmt` 根包检查、`g
 | `verification_test.go` | 3 | 12 个黄金样例（11 历法 + 1 工程样例）全部通过，含 C-01 UTC/农历/干支、立春 `2024-02-04T08:27:07Z`、未知时间不生成 instant、`samplecalc` 向量；运行持久化并按最新在前；运行次数进入 `Status` |
 | `service_r1_test.go` | 5 | `Status` R0/R1 全部 JSON 键与嵌套 `dataPackage` 键；档案/历法服务流程；无效密钥失败关闭且 `ConvertCalendar` 仍可纯离线计算、补有效密钥后恢复；R1 方法在数据库不可用时失败、修复后恢复；冷启动篡改包在 `Status` 中显示 invalid 且拒绝记录 |
 | `store_test.go` + `service_test.go` | 19 | R0 原有测试保留（版本期望更新为 0.2.0 / schema 2 / user_version 2）：schema 创建、幂等、并发写、排序、上限、降级恢复、JSON 契约 |
+| `schema_doc_test.go` | 1 | 打开临时本地库后校验 `docs/database-design.md` 的桌面表清单与真实 `local_*` 表集合完全一致（新增/缺失/重复均失败） |
 
 测试全部使用合成数据（合成姓名、备注、地点、坐标、数据包记录），不包含真实个人信息。
 

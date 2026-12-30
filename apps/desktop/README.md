@@ -28,7 +28,7 @@ apps/desktop/
 ├─ calendar_records.go       离线历法转换调用、只读加密快照、查询
 ├─ datapackage.go            数据包格式校验、下载、SHA-256、事务入库、冷启动复核
 ├─ verification.go           内置只读黄金样例、运行持久化
-├─ *_test.go                 迁移/加密/档案/历法/数据包/验证/服务测试（默认 64 个顶层测试函数 + 2 个测试辅助函数）
+├─ *_test.go                 迁移/加密/档案/历法/数据包/验证/服务测试（默认 65 个顶层测试函数 + 2 个测试辅助函数；含数据库设计一致性）
 ├─ e2e_bridge_test.go        `e2e` 构建标签专用的真实 Go 桥接（默认 `go test ./...` 不编译）
 ├─ window_e2e_args.go         `windowtest` 构建专用：WebView2 本地调试端口参数（默认构建不编译）
 ├─ window_e2e_args_default.go 默认构建返回 nil：生产 exe 不启用调试端口
@@ -164,7 +164,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\desktop-window
 | `gofmt -l`（`apps/desktop/*.go`） | 无输出 |
 | `go vet ./...` | 通过（exit 0；含 `build/` 下生成包） |
 | `govulncheck ./...` | 通过（exit 0，`No vulnerabilities found.`） |
-| `go test -count=1 ./...` | 通过（默认 64 个顶层测试函数 + 2 个测试辅助函数，含表驱动子用例；`e2e` 标签另增 1 个桥接测试） |
+| `go test -count=1 ./...` | 通过（默认 65 个顶层测试函数 + 2 个测试辅助函数，含表驱动子用例；`e2e` 标签另增 1 个桥接测试） |
 | `pnpm --filter @mingli/desktop typecheck` | 通过（exit 0） |
 | `pnpm --filter @mingli/desktop build` | 通过（exit 0；Vite 8.4.6，1797 modules） |
 | `wails3 generate bindings -ts -i -clean=true` | 通过：1 Service / 18 Methods / 0 Enums / 27 Models |
@@ -175,7 +175,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\desktop-window
 | 生产 exe 调试端口隔离 | 默认 `wails3 build` 后设置 `MINGLI_DESKTOP_WINDOW_E2E_PORT=19222` 启动生产 exe：窗口标题“综合命理与占星平台”、正常打开，19222 无监听且 CDP 不可达；验证后已结束进程 |
 | E2E 截图 | 无头模式 `docs/screenshots/r1-*.png`；真实窗口模式 `docs/screenshots/real-window/r1-*.png`（合成数据；由 CDP 捕获 WebView2 页面，不是操作系统桌面截图） |
 
-详细验证记录见 [docs/R1-VERIFICATION.md](docs/R1-VERIFICATION.md)；R0 历史记录见 [docs/R0-VERIFICATION.md](docs/R0-VERIFICATION.md)。
+详细验证记录见 [docs/R1-VERIFICATION.md](docs/R1-VERIFICATION.md)；R0 历史记录见 [docs/R0-VERIFICATION.md](docs/R0-VERIFICATION.md)；本地 SQLite 表结构与迁移见 [数据库设计](../../docs/database-design.md)。
 
 ## 已知限制与风险
 
