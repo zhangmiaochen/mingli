@@ -44,8 +44,8 @@
 
 ### 2.2 PostgreSQL 侧证据（主 E2E 与同栈补验）
 
-- `schema_migrations`：**5 个迁移（0001–0005）**；Docker 运行的是最终 API 镜像。
-- 数据集：7 个；主 E2E 后 `hanzi` 2 条，补验新增合成记录“测”后 `hanzi` 共 3 条，其余数据集 0 条（无虚构业务数据）。
+- `schema_migrations`：**6 个迁移（0001–0006）**；Docker 运行的是最终 API 镜像。
+- 数据集：7 个；主 E2E 后 `hanzi` 2 条，补验新增合成记录“测”后 `hanzi` 共 3 条，其余数据集 0 条（无虚构业务数据）。`hanzi` schema v2 为 18 字段、`classics` schema v2 为 10 字段；另在冒烟栈上验证了含 `kangxiRadical`、`normLevel`、`compatibilityRisk`、分体系 `radical`/`extraStrokes` 的合成记录及 `classics.licenseNote` 记录可写入、可读取，非法 `normLevel` 返回 422。
 - `reference_records`：`明 v3 approved active`、`地 v3 draft active`、`测 v4 approved active`；`reference_record_versions` 10 行（创建/编辑/提交/审核/导入/回滚均追加，不覆盖）。
 - `reference_import_batches`：`mingli-import.csv` 2 行（1 有效、1 错误）、1 应用、1 跳过、状态 `rolled_back`。
 - `algorithm_versions`：`calendar 0.1.0`、`sample 0.1.0` 均为代码所有的 published 记录。

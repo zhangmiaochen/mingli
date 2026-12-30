@@ -224,9 +224,14 @@ func syntheticHanziPayload() map[string]any {
 	return map[string]any{
 		"char": "明",
 		"strokeSystems": []any{
-			map[string]any{"system": "modern", "strokes": 8, "source": "合成现代规范"},
-			map[string]any{"system": "kangxi", "strokes": 8, "source": "合成康熙字典"},
+			map[string]any{"system": "modern", "strokes": 8, "source": "合成现代规范", "radical": "日", "extraStrokes": 4},
+			map[string]any{"system": "kangxi", "strokes": 8, "source": "合成康熙字典", "extraStrokes": 4},
 			map[string]any{"system": "modern", "strokes": 8, "source": "合成第二现代来源"},
+		},
+		"kangxiRadical": "日",
+		"normLevel":     "level1",
+		"compatibilityRisk": []any{
+			map[string]any{"channel": "mobile_input", "level": "low", "note": "合成测试", "source": "合成来源"},
 		},
 		"categories": []any{"high_frequency", "name_common"},
 		"wuxing": []any{
@@ -271,8 +276,15 @@ func TestHanziStrictValidationAndNormalization(t *testing.T) {
 		t.Fatalf("multi-source strokes must be preserved: %#v", parsed["strokeSystems"])
 	}
 	modern := strokes[0].(map[string]any)
-	if modern["source"] != "合成现代规范" || modern["strokes"].(float64) != 8 {
+	if modern["source"] != "合成现代规范" || modern["strokes"].(float64) != 8 ||
+		modern["radical"] != "日" || modern["extraStrokes"].(float64) != 4 {
 		t.Fatalf("stroke entry not normalized: %#v", modern)
+	}
+	if parsed["kangxiRadical"] != "日" || parsed["normLevel"] != "level1" {
+		t.Fatalf("DATA-01/02 coverage fields not normalized: %#v", parsed)
+	}
+	if risks, ok := parsed["compatibilityRisk"].([]any); !ok || len(risks) != 1 {
+		t.Fatalf("compatibilityRisk not normalized: %#v", parsed["compatibilityRisk"])
 	}
 	if _, present := parsed["notes"]; present {
 		t.Fatalf("absent optional fields must not be stored")
@@ -325,7 +337,12 @@ func TestHanziStrictValidationAndNormalization(t *testing.T) {
 		{"stroke duplicate system and source", "明", func(p map[string]any) {
 			p["strokeSystems"] = append(p["strokeSystems"].([]any), map[string]any{"system": "modern", "strokes": 9, "source": "合成现代规范"})
 		}, "strokeSystems[3]", "invalid_value"},
+		{"stroke radical type", "明", func(p map[string]any) { strokeEntry(p, 0)["radical"] = 1 }, "strokeSystems[0].radical", "invalid_type"},
+		{"stroke extraStrokes range", "明", func(p map[string]any) { strokeEntry(p, 0)["extraStrokes"] = 101 }, "strokeSystems[0].extraStrokes", "invalid_value"},
+		{"stroke extraStrokes integer", "明", func(p map[string]any) { strokeEntry(p, 0)["extraStrokes"] = 1.5 }, "strokeSystems[0].extraStrokes", "invalid_value"},
 		{"stroke unknown key", "明", func(p map[string]any) { strokeEntry(p, 0)["bogus"] = true }, "strokeSystems[0].bogus", "unknown_field"},
+		{"normLevel options", "明", func(p map[string]any) { p["normLevel"] = "level9" }, "normLevel", "invalid_enum"},
+		{"compatibilityRisk array", "明", func(p map[string]any) { p["compatibilityRisk"] = map[string]any{"channel": "mobile_input"} }, "compatibilityRisk", "invalid_type"},
 		{"categories non-empty", "明", func(p map[string]any) { p["categories"] = []any{} }, "categories", "invalid_value"},
 		{"categories seven only", "明", func(p map[string]any) { p["categories"] = []any{"high_frequency", "bogus"} }, "categories[1]", "invalid_enum"},
 		{"categories no duplicates", "明", func(p map[string]any) { p["categories"] = []any{"general", "general"} }, "categories[1]", "invalid_value"},

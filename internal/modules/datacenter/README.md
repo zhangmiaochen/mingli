@@ -3,15 +3,15 @@
 本模块实现 ADM-03/04、ADM-08 与 DATA-01..08 的平台与导入管线：来源/授权登记、代码所有且版本化的数据集字段 schema、资料记录与不可变版本、审核与停用/启用、CSV/JSON/XLSX 导入预览与批次、按批次回滚、导出与审计。
 
 - 代码：`internal/modules/datacenter/{types,service,validation,records,import,export}.go`
-- 迁移：`internal/data/migrations/{sqlite,postgres}/0003_reference_data.sql`
+- 迁移：`internal/data/migrations/{sqlite,postgres}/0003_reference_data.sql`（初始 schema）与 `0006_reference_schema_v2.sql`（hanzi/classics 字段补全）
 - HTTP：`internal/api/handlers_datacenter.go`（路由在 `internal/api/server.go` 的 `/api/v1/admin/data/**`）
 - 测试：`internal/modules/datacenter/datacenter_test.go`（服务/校验/解析/回滚）与 `internal/api/datacenter_test.go`（权限/CSRF/API 契约/导入导出/审计）
 
-迁移只预置 7 个**空**数据集及其字段 schema，不预置任何汉字、字典、典籍、天文、占星、历法、知识记录或来源。测试夹具全部是合成数据（如“明/地/甲”“合成已授权来源”），不代表真实业务数据。
+迁移只预置 7 个**空**数据集及其字段 schema，不预置任何汉字、字典、典籍、天文、占星、历法、知识记录或来源。迁移 0006 将 `hanzi`、`classics` 字段 schema 升为 v2（补全 DATA-01/02/05 的规范等级、康熙部首、分体系部外笔画/部首、兼容性风险、条目级版权说明），仍不写入任何资料。测试夹具全部是合成数据（如“明/地/甲”“合成已授权来源”），不代表真实业务数据。
 
 ## 1. 数据模型
 
-迁移 `0003_reference_data.sql`（SQLite 与 PostgreSQL 各一份，种子 JSON 不含分号以适配按分号切分的迁移器）：
+迁移 `0003_reference_data.sql`（SQLite 与 PostgreSQL 各一份，种子 JSON 不含分号以适配按分号切分的迁移器）建立表与初始 schema；`0006_reference_schema_v2.sql` 更新 hanzi/classics 的 `fields_json` 与 `schema_version=2`：
 
 | 表 | 用途 |
 |---|---|
@@ -54,15 +54,15 @@
 
 | 数据集 | 字段（`*` 必填） |
 |---|---|
-| `hanzi` 汉字资料 | `char*` text、`unicode` text、`simplified` text、`traditional` text、`radical` text、`structure` select（`left_right/top_bottom/enclosure/semi_enclosure/single/other`）、`strokeSystems*` json、`readings` json、`categories*` json、`wuxing*` json、`meanings` json、`frequency` json、`nameUsage` select（`suitable/caution/unsuitable/unknown`）、`variants` json、`notes` textarea |
+| `hanzi` 汉字资料（schema v2，18 字段） | `char*` text、`unicode` text、`simplified` text、`traditional` text、`radical` text、`structure` select（`left_right/top_bottom/enclosure/semi_enclosure/single/other`）、`strokeSystems*` json、`readings` json、`categories*` json、`wuxing*` json、`meanings` json、`frequency` json（含 `kind: character|name`，可同时记录使用频率与姓名使用频率）、`nameUsage` select（`suitable/caution/unsuitable/unknown`）、`variants` json、`notes` textarea、`kangxiRadical` text、`normLevel` select（`level1/level2/level3/outside/unknown`）、`compatibilityRisk` json |
 | `dictionary` 字典条目 | `headword*` text、`reading` text、`definition*` textarea、`edition` text、`source` text、`notes` textarea |
-| `classics` 典籍资料 | `title*` text、`author` text、`collection` select（`shijing/chuci/tang_poetry/song_ci/other`）、`sourceBook` text、`content*` textarea、`interpretation` textarea、`relatedChars` text、`tags` json、`notes` textarea |
+| `classics` 典籍资料（schema v2，10 字段） | `title*` text、`author` text、`collection` select（`shijing/chuci/tang_poetry/song_ci/other`）、`sourceBook` text、`content*` textarea、`interpretation` textarea、`relatedChars` text、`tags` json、`notes` textarea、`licenseNote` textarea（条目级版权/授权说明，整体授权仍以来源登记为准） |
 | `astronomy` 天文资料 | `name*` text、`category` select（`planet/constellation/house/aspect/zodiac/node/ephemeris/other`）、`definition*` textarea、`parameters` json、`source` text、`version` text、`notes` textarea |
 | `astrology` 占星资料 | `name*` text、`category` select（`planet/sign/house/aspect/chart/config/other`）、`definition*` textarea、`parameters` json、`source` text、`version` text、`notes` textarea |
 | `calendar` 历法资料 | `name*` text、`category` select（`solar_calendar/lunar_calendar/ganzhi/solar_term/festival/other`）、`definition*` textarea、`parameters` json、`source` text、`version` text、`notes` textarea |
 | `knowledge` 知识资料 | `title*` text、`category` select（`terminology/concept/method/culture/other`）、`content*` textarea、`source` text、`tags` json、`notes` textarea |
 
-完整 JSON（含中文 label/help/options）见 0003 迁移的 `reference_datasets.fields_json`；`FieldSchema` 的 `options` 为 `[{value,label}]`。`dataset.source`/`definition.source` 等是**载荷内出处文本**，与记录的来源登记 `sourceId` 不同；后者始终必填并指向 `data_sources`。
+完整 JSON（含中文 label/help/options）见 0003 初始种子与 0006 更新后的 `reference_datasets.fields_json`；`FieldSchema` 的 `options` 为 `[{value,label}]`。`dataset.source`/`definition.source` 等是**载荷内出处文本**，与记录的来源登记 `sourceId` 不同；后者始终必填并指向 `data_sources`。
 
 ### 3.1 记录校验
 
@@ -71,14 +71,14 @@
 - `key`：去首尾空白，1..128 字符，不允许控制字符；同一数据集内唯一。
 - `payload` 必须是 JSON 对象；schema 之外的字段 → `unknown_field`；必填缺失 → `missing_required`。
 - `text/textarea/select` 必须是字符串；空的可选值不落库；`select` 只能取 schema 选项值；`number` 必须是数字。
-- `json` 字段：`parameters` 必须是 JSON 对象，其余为 JSON 数组（`readings/meanings/frequency/variants/tags` 等）；空的可选数组/对象不落库。
+- `json` 字段：`parameters` 必须是 JSON 对象，其余为 JSON 数组（`readings/meanings/frequency/variants/compatibilityRisk/tags` 等）；空的可选数组/对象不落库。
 - 写入前统一 trim 字符串、丢弃空可选值、按 Go JSON 规则确定性序列化后入库；来源 `sourceId` 必填且必须存在。
 
 `hanzi` 额外严格校验：
 
 1. `key` 与 `char` 必须是**单个汉字**（Unicode Han），且 `key == char`；否则 `key/invalid_value`、`char/invalid_value` 或 `key/key_mismatch`。
-2. `strokeSystems` 非空数组，元素只允许 `{system, strokes, source, note?}`：
-   - `system`：`modern | kangxi | other`；`strokes`：1..100 的整数；`source`：必填非空 ≤200；`note` ≤500；
+2. `strokeSystems` 非空数组，元素只允许 `{system, strokes, source, radical?, extraStrokes?, note?}`：
+   - `system`：`modern | kangxi | other`；`strokes`：1..100 的整数；`source`：必填非空 ≤200；`radical` ≤20；`extraStrokes` 为 0..100 的整数；`note` ≤500；
    - 现代规范笔画与康熙笔画用不同条目分别保存（`modern` / `kangxi`），可按来源多条并存；同一 `system+source` 不可重复；旧的 `strokeSystems` 版本快照保持不变（DATA-02）。
    - 不强制每个字同时提供 modern 与 kangxi，但结构上二者永远分开、不能互相覆盖。
 3. `categories` 非空数组，只能取七类：`high_frequency`（高频常用字）、`name_common`（常用人名用字）、`general`（一般用字）、`low_frequency`（低频用字）、`rare`（生僻字）、`variant`（异体字）、`compatibility_risk`（兼容性风险字）；不可重复。
@@ -88,7 +88,7 @@
    - `school` 必填（≤100），用于多流派并存；`source` ≤200、`note` ≤500、`ruleVersion` ≤64；
    - `status`：`pending | verified | disputed`（可选）；
    - 同一 `method+school+source` 不可重复；不同流派或来源可对同一 `method` 并存，不设置无来源的唯一全局属性（DATA-03）。
-5. `readings/meanings/frequency/variants` 若提供必须是 JSON 数组（不深度约束内部形状，避免虚构频率/出处）；`readings` 建议 `{pinyin, initials, finals, tone, polyphone}`，`frequency` 的可靠来源未确认前不得填写虚构值（DATA-07）。
+5. `readings/meanings/frequency/variants/compatibilityRisk` 若提供必须是 JSON 数组（不深度约束内部形状，避免虚构频率/出处）；`readings` 建议 `{pinyin, initials, finals, tone, polyphone}`，`compatibilityRisk` 建议 `{channel: household_registration|id_card|mobile_input|cross_platform_display, level: low|medium|high|unknown, note, source}`，`frequency` 的可靠来源未确认前不得填写虚构值（DATA-07）。`kangxiRadical`、`normLevel` 无可靠授权来源时留空，不推定；`normLevel` 仅允许 schema 的五个选项。`classics.licenseNote` 记录条目级版权/授权说明，不替代来源登记。
 
 直接调用校验时返回 `422 validation_failed`，`details={fieldErrors:[{field, code, message}]}`；导入预览/apply 时同一校验变成行级错误并附加 `row/key/column`。
 
@@ -237,6 +237,6 @@ $env:DATACENTER_POSTGRES_TEST_DSN = "postgres://user:pass@127.0.0.1:5432/mingli_
 go test ./internal/modules/datacenter -run TestPostgresReferenceDataFlow -count=1 -v
 ```
 
-2026-12-30 本机结果：`gofmt -l cmd internal pkg` 无输出；`go vet ./...` 通过；`go test ./...` 全部通过；`go test ./internal/api ./internal/modules/datacenter -count=1` 通过（api 约 3-5s、datacenter 约 2.7s）。另在一次性 PostgreSQL 17 容器上验证：已有 `TestPostgresFoundation`（执行 0001..0004 迁移）通过，新增 `TestPostgresReferenceDataFlow` 通过（Hanzi 记录生命周期、自审拒绝、导入 apply、过期摘要冲突、回滚、`active=false` 布尔过滤、JSON 导出）。`DATACENTER_POSTGRES_TEST_DSN` 与 R0 的 `POSTGRES_TEST_DSN` 分开，避免与已有的 `DROP SCHEMA public` 集成测试并发冲突；未设置时该测试跳过。
+2026-12-30 本机结果：`gofmt -l cmd internal pkg` 无输出；`go vet ./...` 通过；`go test ./...` 全部通过；`go test ./internal/api ./internal/modules/datacenter -count=1` 通过（api 约 3-5s、datacenter 约 2.7s）。另在一次性 PostgreSQL 17 容器上验证：已有 `TestPostgresFoundation`（执行 0001–0006 迁移）通过，新增 `TestPostgresReferenceDataFlow` 通过（Hanzi 记录生命周期、自审拒绝、导入 apply、过期摘要冲突、回滚、`active=false` 布尔过滤、JSON 导出）。`DATACENTER_POSTGRES_TEST_DSN` 与 R0 的 `POSTGRES_TEST_DSN` 分开，避免与已有的 `DROP SCHEMA public` 集成测试并发冲突；未设置时该测试跳过。
 
 API 测试覆盖：权限与 CSRF、来源创建/更新/删除保护、7 个空数据集 schema、记录创建→编辑→历史→第二管理员审核/驳回→停用→启用、hanzi 严格校验与中文 method 归一、pending/restricted 来源禁止 approve 与授权后放行、导入预览错误行/重复/缺字段/映射/摘要/跳过、批次详情、回滚保留历史、后续批次冲突不覆盖、批次新建记录回滚为停用、CSV/JSON/XLSX 导出与回导、文件与行数上限、过滤分页、全部审计动作。

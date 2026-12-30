@@ -443,6 +443,9 @@ func TestDataCenterSeededDatasets(t *testing.T) {
 	if fieldTypes["char"] != "text" || fieldTypes["strokeSystems"] != "json" || fieldTypes["structure"] != "select" || fieldTypes["notes"] != "textarea" {
 		t.Fatalf("unexpected hanzi field types: %#v", fieldTypes)
 	}
+	if fieldTypes["kangxiRadical"] != "text" || fieldTypes["normLevel"] != "select" || fieldTypes["compatibilityRisk"] != "json" {
+		t.Fatalf("hanzi DATA-01/02 coverage fields missing: %#v", fieldTypes)
+	}
 	for _, key := range []string{"char", "strokeSystems", "categories", "wuxing"} {
 		if !required[key] {
 			t.Fatalf("hanzi field %s must be required", key)
@@ -487,7 +490,7 @@ func TestDataCenterSeededDatasets(t *testing.T) {
 		}
 	}
 	expectFieldKeys("dictionary", []string{"headword", "reading", "definition", "edition", "source", "notes"})
-	expectFieldKeys("classics", []string{"title", "author", "collection", "sourceBook", "content", "interpretation", "relatedChars", "tags", "notes"})
+	expectFieldKeys("classics", []string{"title", "author", "collection", "sourceBook", "content", "interpretation", "relatedChars", "tags", "notes", "licenseNote"})
 	expectFieldKeys("astronomy", []string{"name", "category", "definition", "parameters", "source", "version", "notes"})
 	expectFieldKeys("astrology", []string{"name", "category", "definition", "parameters", "source", "version", "notes"})
 	expectFieldKeys("calendar", []string{"name", "category", "definition", "parameters", "source", "version", "notes"})
@@ -496,7 +499,7 @@ func TestDataCenterSeededDatasets(t *testing.T) {
 	status, body = env.do(reviewer, http.MethodGet, "/api/v1/admin/data/datasets/hanzi", nil, "", nil)
 	mustStatus(t, status, body, http.StatusOK)
 	detail := decode[datacenter.Dataset](t, body)
-	if detail.Key != "hanzi" || len(detail.Fields) != 15 {
+	if detail.Key != "hanzi" || len(detail.Fields) != 18 || detail.SchemaVersion != "2" {
 		t.Fatalf("unexpected hanzi detail: %s", body)
 	}
 	status, body = env.do(reviewer, http.MethodGet, "/api/v1/admin/data/datasets/does-not-exist", nil, "", nil)
@@ -1440,7 +1443,7 @@ func TestDataCenterExportAndReimportCSVJSONXLSX(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse exported CSV: %v", err)
 	}
-	wantHeader := []string{"key", "sourceId", "char", "unicode", "simplified", "traditional", "radical", "structure", "strokeSystems", "readings", "categories", "wuxing", "meanings", "frequency", "nameUsage", "variants", "notes"}
+	wantHeader := []string{"key", "sourceId", "char", "unicode", "simplified", "traditional", "radical", "structure", "strokeSystems", "readings", "categories", "wuxing", "meanings", "frequency", "nameUsage", "variants", "notes", "kangxiRadical", "normLevel", "compatibilityRisk"}
 	if len(csvRecords) != 4 || strings.Join(csvRecords[0], ",") != strings.Join(wantHeader, ",") {
 		t.Fatalf("unexpected CSV export shape: rows=%d header=%v", len(csvRecords), csvRecords[0])
 	}

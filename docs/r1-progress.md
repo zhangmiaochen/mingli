@@ -5,7 +5,8 @@
 - 第一批提交：`a313cd1`（加密人物档案、历法基础、R1 用户端与 Docker）
 - 第二批：基础资料中心、规则/验证中心、管理后台两页面、桌面 R1 离线工作台
 - 第三批收口：出生版本历法结果加密快照、算法/规则版本持久化与影响分析真实计数
-- 第四批收口（本轮）：API 启动时幂等注册代码规则基线，规则中心开箱即可查看当前线上基线与影响分析
+- 第四批收口：API 启动时幂等注册代码规则基线，规则中心开箱即可查看当前线上基线与影响分析
+- 第五批收口（本轮）：`hanzi`/`classics` 字段 schema v2，补全 DATA-01/02/05 的规范等级、康熙部首、分体系部外笔画/部首、兼容性风险与条目级授权说明
 - 结论：**上述可运行范围均已完成并通过本地、PostgreSQL 集成与真实浏览器验证；R1 全阶段与 G1 尚未通过，不标记完成。**
 
 ## 1. 第一批已交付（a313cd1）
@@ -29,6 +30,7 @@
 ### 2.1 基础资料中心（ADM-03/04、DATA-01..08 的平台与管线）
 
 - **7 个空数据集与字段 schema**：`hanzi`、`dictionary`、`classics`、`astronomy`、`astrology`、`calendar`、`knowledge`。迁移只建 schema，**0 条真实资料、0 个预置来源**。
+- **schema v2 字段补全（迁移 0006）**：`hanzi` 增至 18 字段，新增 `kangxiRadical`（康熙部首）、`normLevel`（规范等级五档）、`compatibilityRisk`（显示/输入/登记风险数组），`strokeSystems` 条目新增可选 `radical`、`extraStrokes` 以按 modern/kangxi/other 体系分别记录部首与部外笔画；`frequency` 已覆盖使用频率与姓名使用频率（`kind: character|name`）。`classics` 增至 10 字段，新增条目级 `licenseNote`，整体授权仍以来源登记为准。所有新增字段可选、无来源时留空不推定；导入、导出、动态表单与 API 自动按 schema 处理。
 - **来源/授权登记**：`/api/v1/admin/data/sources` 支持新增/查询/编辑；登记名称、发布者、许可、授权链接、授权状态、来源版本与备注；不物理删除，被引用时返回 `source_in_use`。
 - **资料记录**：
   - 创建、编辑、提交审核、审核通过/驳回、停用、启用；`key`、`payload`、`sourceId`、版本号、审核状态、启停与审计齐全。
@@ -91,15 +93,16 @@
 | 桌面无头 E2E（Edge headless + 真实 Go 服务桥接） | 63/63 通过；覆盖档案/版本、离线历法、DST、未知时间、数据包成功/失败、离线验证、级联删除、R0 诊断、980 响应式；无预期外错误 |
 | 用户端浏览器 E2E（最终 Docker 构建产物 + 容器 API/PostgreSQL + Chromium） | 通过；在 v2 未知时间下展开 v1 历史，断言保存的结果快照含 `2024-02-10T00:30:00Z` 与规则 `1.0.0`；新增截图 `apps/web/docs/screenshots/r1-profile-version-snapshot.png` |
 | 管理端浏览器 E2E（最终 Docker 构建产物 + 容器 API/PostgreSQL 17 + Chromium） | **13 步全通过**；记录/详情/来源/导入批次回滚/规则草稿/验证门禁/自审 403/第二位管理员发布/影响分析/验证中心；补验记录表单创建/编辑与双管理员审核；无预期外 console error 或 pageerror；脚本 `apps/admin/e2e/r1_admin_e2e.py`，结果 `apps/admin/docs/r1-e2e-results.json`，13 张截图在 `apps/admin/docs/screenshots/r1-*.png` |
-| 管理端 E2E PostgreSQL 证据 | **5 个迁移（0001–0005）**；7 数据集（主 E2E 后 hanzi 2 条，补验“测”后 3 条，其余空）；`明` v3 approved、`地` v3 draft、`测` v4 approved；10 条记录版本；导入批次 2 行（1 有效/1 错误/1 跳过）已回滚；规则：启动种子 `calendar.baseline 1.0.0 published`、`sample.formula 1.0.0` 后被 1.0.4 自动退役，sample 1.0.1 draft、1.0.4 published；验证 sample 3/3（基线种子未伪造验证运行）；审计含 source/data/import/rule/validation 动作 |
+| 管理端 E2E PostgreSQL 证据 | **6 个迁移（0001–0006）**；7 数据集（主 E2E 后 hanzi 2 条，补验“测”后 3 条，其余空）；`明` v3 approved、`地` v3 draft、`测` v4 approved；10 条记录版本；导入批次 2 行（1 有效/1 错误/1 跳过）已回滚；规则：启动种子 `calendar.baseline 1.0.0 published`、`sample.formula 1.0.0` 后被 1.0.4 自动退役，sample 1.0.1 draft、1.0.4 published；验证 sample 3/3（基线种子未伪造验证运行）；审计含 source/data/import/rule/validation 动作 |
 | 规则系统基线与影响分析 | 单元测试：新库幂等种子 2 条系统基线、已有规则键历史不被覆盖、不伪造 validation_runs；Docker/PostgreSQL 实测启动即写入 `calendar.baseline 1.0.0` 与 `sample.formula 1.0.0`，sample 基线在 1.0.4 发布后自动 retired；系统日历基线 impact 对 2 条固化出生版本返回 `versionTracked=true`、`recordCount=2`、`versionReferences=2`、`ruleKeyReferences=2` |
 | 历法快照与影响分析 | `TestProfileCalendarSnapshotPersistedAndImmutable` 通过：新版本加密快照、版本字段齐全、历史返回、哨兵快照读取不重算、版本列篡改 500、旧行兼容；`TestRulesImpactCounts`、规则包测试与 PostgreSQL 集成测试通过；Docker 实测 2 条出生版本均加密固化并在 calendar 规则 impact 中真实计数为 2，旧行兼容不计版本 |
+| 数据 schema v2 | `hanzi` 18 字段 / `classics` 10 字段的迁移 0006 在 SQLite 与 PostgreSQL 均通过；校验覆盖分体系 `radical`/`extraStrokes`、`normLevel` 枚举、`compatibilityRisk` 数组与 CSV/JSON/XLSX 导出字段顺序；零真实记录、零预置来源 |
 | Docker Compose 五服务（最终镜像 + PostgreSQL） | 通过：健康启动、Nginx 配置与安全头、Admin 登录/概览、Web 登录/样例、加密档案与历法快照、未知时间 v2、分享与只读访问、Worker 任务；验证后已 `down -v` 清理 |
 | Docker 镜像重建 | API（114MB）、Web（74.4MB）、Admin（74.3MB）均由最终 Dockerfile 成功构建并参与上述验证；Web/Admin 使用 npm 安装 pnpm 12 以规避 Corepack 首次原生二进制下载卡顿 |
 | 桌面真实 exe 冒烟 | 旧 v1 库启动后 schema v2、8 张本地表、R0 诊断保留、自动 `desktop.key` 生成；进程 Responding；验证后已结束；无残留 |
 | 管理端 R1 API/UI 自动化 | Admin 127 用例（新增 41）；数据后端/API 测试、规则包/API 测试覆盖权限、CSRF、自审、来源授权、导入摘要/跳过、批次回滚冲突、发布门禁、回滚与影响真实计数；详见 [管理端 R1 验证记录](../apps/admin/docs/r1-verification.md) |
 
-> 本机 Windows 的 `go test -race` 受运行库 `0xc0000139` 限制，未作为本地证据；CI 在 Ubuntu 配置 `-race`。PostgreSQL 的独立集成测试由 `POSTGRES_TEST_DSN`（R0 基础 + 出生历法快照插入）与 `DATACENTER_POSTGRES_TEST_DSN`（资料中心，会清空给定测试库 public schema）开启；本轮 Docker 中的 PostgreSQL 17 已实际运行 0001–0005 迁移与完整 E2E。规则发布/验证时间顺序由规则模块的进程内严格单调时钟生成，R1 按单 API 实例部署假设；多实例时钟偏差场景需后续改造。
+> 本机 Windows 的 `go test -race` 受运行库 `0xc0000139` 限制，未作为本地证据；CI 在 Ubuntu 配置 `-race`。PostgreSQL 的独立集成测试由 `POSTGRES_TEST_DSN`（R0 基础 + 出生历法快照插入）与 `DATACENTER_POSTGRES_TEST_DSN`（资料中心，会清空给定测试库 public schema）开启；本轮 Docker 中的 PostgreSQL 17 已实际运行 0001–0006 迁移与完整 E2E。规则发布/验证时间顺序由规则模块的进程内严格单调时钟生成，R1 按单 API 实例部署假设；多实例时钟偏差场景需后续改造。
 
 ## 4. R1 尚未完成的范围与 G1 决策门
 

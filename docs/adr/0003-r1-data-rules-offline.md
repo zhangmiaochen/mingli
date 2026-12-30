@@ -20,6 +20,7 @@ R1 需要在人物档案与历法底座之上补齐三类可验收能力：
 ### 2.1 基础资料中心
 
 - 数据集（`hanzi`、`dictionary`、`calendar`、`astronomy`、`astrology`、`classics`、`knowledge`）与字段 schema 由代码/迁移提供并版本化；后台只维护资料记录与来源，不执行任意脚本。
+- 字段 schema 迁移 0006（v2）补全 DATA-01/02/05：`hanzi` 增加 `kangxiRadical`、`normLevel`（规范等级）、`compatibilityRisk`，`strokeSystems` 条目可选 `radical`/`extraStrokes` 按体系分别记录；`classics` 增加条目级 `licenseNote`。新增字段全部可选，无授权来源时留空，不得推定；导入、导出、审核与管理端动态表单沿用同一 schema。
 - **来源登记优先**：资料记录必须引用 `data_sources` 中的来源；来源记录名称、发布者、许可、授权状态、来源版本和备注。来源不物理删除。没有来源的数据不得进入正式记录或导入批次。
 - **记录与版本分离**：`reference_records` 保存稳定身份、当前版本指针、审核状态与启停；`reference_record_versions` 追加不可变快照。编辑、审核、停用、启用、回滚都新增版本，不覆盖旧版本。
 - **审核分离**：记录创建者不能审核自己创建的版本；需要另一名具备相应权限的管理员提交审核结论。

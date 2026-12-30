@@ -40,7 +40,7 @@ var strokeSystems = map[string]bool{"modern": true, "kangxi": true, "other": tru
 
 // Hanzi list fields that are expected to be JSON arrays.
 var hanziArrayFields = map[string]bool{
-	"readings": true, "meanings": true, "frequency": true, "variants": true,
+	"readings": true, "meanings": true, "frequency": true, "variants": true, "compatibilityRisk": true,
 }
 
 func singleHan(value string) bool {
@@ -262,7 +262,10 @@ func validateHanziPayload(key string, payload map[string]any) []FieldError {
 					continue
 				}
 				before := len(errs)
-				for _, name := range sortedUnknownKeys(entry, map[string]bool{"system": true, "strokes": true, "source": true, "note": true}) {
+				for _, name := range sortedUnknownKeys(entry, map[string]bool{
+					"system": true, "strokes": true, "source": true, "radical": true,
+					"extraStrokes": true, "note": true,
+				}) {
 					errs = append(errs, fieldError(prefix+"."+name, "unknown_field", fmt.Sprintf("%s 不支持字段 %s", prefix, name)))
 				}
 				system, _ := entry["system"].(string)
@@ -303,6 +306,30 @@ func validateHanziPayload(key string, payload map[string]any) []FieldError {
 						note = strings.TrimSpace(text)
 					}
 				}
+				radical := ""
+				if radicalValue, present := entry["radical"]; present && radicalValue != nil {
+					text, ok := radicalValue.(string)
+					if !ok {
+						errs = append(errs, fieldError(prefix+".radical", "invalid_type", fmt.Sprintf("%s.radical 必须是字符串", prefix)))
+					} else if utf8.RuneCountInString(strings.TrimSpace(text)) > 20 {
+						errs = append(errs, fieldError(prefix+".radical", "invalid_value", fmt.Sprintf("%s.radical 不能超过 20 个字符", prefix)))
+					} else {
+						radical = strings.TrimSpace(text)
+					}
+				}
+				extraStrokes := 0
+				hasExtraStrokes := false
+				if extraValue, present := entry["extraStrokes"]; present && extraValue != nil {
+					number, ok := jsonNumberFloat(extraValue)
+					if !ok {
+						errs = append(errs, fieldError(prefix+".extraStrokes", "invalid_type", fmt.Sprintf("%s.extraStrokes 必须是非负整数", prefix)))
+					} else if number != math.Trunc(number) || number < 0 || number > 100 {
+						errs = append(errs, fieldError(prefix+".extraStrokes", "invalid_value", fmt.Sprintf("%s.extraStrokes 必须是 0 到 100 之间的整数", prefix)))
+					} else {
+						extraStrokes = int(number)
+						hasExtraStrokes = true
+					}
+				}
 				if len(errs) != before {
 					continue
 				}
@@ -313,6 +340,12 @@ func validateHanziPayload(key string, payload map[string]any) []FieldError {
 				}
 				seen[dedupeKey] = true
 				item := map[string]any{"system": system, "strokes": strokes, "source": source}
+				if radical != "" {
+					item["radical"] = radical
+				}
+				if hasExtraStrokes {
+					item["extraStrokes"] = extraStrokes
+				}
 				if note != "" {
 					item["note"] = note
 				}
