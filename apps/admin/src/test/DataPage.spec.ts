@@ -158,7 +158,11 @@ const historyVersions: DataRecordVersion[] = [
     action: 'submitted',
     key: '明',
     sourceId: 'src-authorized',
-    payload: draftRecord.payload,
+    payload: {
+      ...draftRecord.payload,
+      strokeSystems: [{ system: 'modern', strokes: 9, source: 'synthetic-dict' }],
+      notes: '合成备注',
+    },
     reviewStatus: 'in_review',
     active: false,
     createdBy: 'admin-1',
@@ -356,6 +360,14 @@ describe('DataPage · records', () => {
     expect(wrapper.get('[data-testid="record-payload"]').text()).toContain('"char": "明"')
     expect(wrapper.get('[data-testid="record-history"]').text()).toContain('v2')
     expect(wrapper.get('[data-testid="record-history"]').text()).toContain('提交审核')
+    const historyDiffs = wrapper.findAll('[data-testid="record-history-diff"]')
+    expect(historyDiffs).toHaveLength(2)
+    expect(historyDiffs[0]?.text()).toContain('与 v1 相比')
+    expect(historyDiffs[0]?.text()).toContain('strokeSystems 修改')
+    expect(historyDiffs[0]?.text()).toContain('notes 新增')
+    expect(historyDiffs[1]?.text()).toContain('初始版本')
+    expect(wrapper.get('[data-testid="record-history"]').text()).toContain('查看字段变化值')
+    expect(wrapper.get('[data-testid="record-history"]').text()).toContain('合成备注')
     expect(wrapper.find('[data-testid="record-edit"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="record-submit"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="record-retire"]').exists()).toBe(false)

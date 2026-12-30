@@ -708,6 +708,9 @@ def main():
             "button", name="查看"
         ).click()
         page.wait_for_selector('[data-testid="record-detail"]', timeout=15000)
+        # The version history shows field-level changes against the previous version.
+        expect(page.locator('[data-testid="record-history"]')).to_contain_text("notes 修改", timeout=10000)
+        expect(page.locator('[data-testid="record-history"]')).to_contain_text("查看字段变化值", timeout=10000)
         expect(page.locator(".detail-head__version")).to_have_text("v3", timeout=10000)
         page.click('[data-testid="record-retire"]')
         expect(page.locator(".detail-head__badges")).to_contain_text("已停用", timeout=10000)

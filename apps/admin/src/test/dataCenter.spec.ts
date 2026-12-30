@@ -19,6 +19,7 @@ import {
   validateSourceForm,
   type SourceFormValues,
 } from '../lib/dataCenter'
+import { changeValueText, diffRecordPayloads } from '../lib/recordDiff'
 
 const fields: DatasetFieldSchema[] = [
   { key: 'char', label: '汉字', type: 'text', required: true },
@@ -123,6 +124,62 @@ describe('dynamic record payload', () => {
     expect(recordTitle({ key: '明', payload: { char: '明' } })).toBe('明')
     expect(recordTitle({ key: 'only-key', payload: {} })).toBe('only-key')
     expect(recordTitle({ key: 'k', payload: { name: '名称' } })).toBe('名称')
+  })
+})
+
+describe('record version payload diff', () => {
+  it('lists top-level removed, changed and added fields in stable order', () => {
+    const changes = diffRecordPayloads(
+      { char: '明', strokeSystems: [{ system: 'modern', strokes: 8 }], notes: '旧备注' },
+      { char: '明', strokeSystems: [{ system: 'modern', strokes: 9 }], structure: 'left_right' },
+    )
+    expect(changes).toEqual([
+      { field: 'notes', kind: 'removed', before: '旧备注' },
+      {
+        field: 'strokeSystems',
+        kind: 'changed',
+        before: [{ system: 'modern', strokes: 8 }],
+        after: [{ system: 'modern', strokes: 9 }],
+      },
+      { field: 'structure', kind: 'added', after: 'left_right' },
+    ])
+  })
+
+  it('ignores object key order but keeps array order significant', () => {
+    expect(
+      diffRecordPayloads(
+        { wuxing: [{ method: 'shape', element: '土' }] },
+        { wuxing: [{ element: '土', method: 'shape' }] },
+      ),
+    ).toEqual([])
+    const reordered = diffRecordPayloads(
+      { categories: ['general', 'rare'] },
+      { categories: ['rare', 'general'] },
+    )
+    expect(reordered).toHaveLength(1)
+    expect(reordered[0]).toMatchObject({ field: 'categories', kind: 'changed' })
+  })
+
+  it('returns no changes for identical payloads and treats empty payloads consistently', () => {
+    expect(diffRecordPayloads({}, {})).toEqual([])
+    expect(diffRecordPayloads({ notes: null }, { notes: null })).toEqual([])
+    expect(diffRecordPayloads({}, { char: '明' })).toEqual([{ field: 'char', kind: 'added', after: '明' }])
+    expect(diffRecordPayloads({ char: '明' }, {})).toEqual([{ field: 'char', kind: 'removed', before: '明' }])
+  })
+
+  it('labels missing sides and truncates long values for display', () => {
+    const added = diffRecordPayloads({}, { notes: '合成备注' })[0]
+    if (added === undefined) throw new Error('expected one added field')
+    expect(changeValueText(added, 'before')).toBe('（原版本未设置）')
+    expect(changeValueText(added, 'after')).toBe('"合成备注"')
+    const removed = diffRecordPayloads({ notes: '旧备注' }, {})[0]
+    if (removed === undefined) throw new Error('expected one removed field')
+    expect(changeValueText(removed, 'after')).toBe('（新版本已移除）')
+    const long = diffRecordPayloads({}, { notes: 'x'.repeat(200) })[0]
+    if (long === undefined) throw new Error('expected one long added field')
+    const text = changeValueText(long, 'after')
+    expect(text).toHaveLength(118)
+    expect(text.endsWith('…')).toBe(true)
   })
 })
 

@@ -80,7 +80,7 @@ apps/admin/
 
 ```bash
 pnpm --filter @mingli/admin typecheck   # vue-tsc -b
-pnpm --filter @mingli/admin test        # vitest run，14 个文件 / 153 个用例
+pnpm --filter @mingli/admin test        # vitest run，14 个文件 / 157 个用例
 pnpm --filter @mingli/admin build       # vue-tsc -b && vite build
 ```
 
@@ -95,6 +95,7 @@ pnpm --filter @mingli/admin build       # vue-tsc -b && vite build
 - **基础资料影响分析**（`DataPage.spec.ts`、`dataApi.spec.ts`）：数据集影响接口归一化规则引用/模块/字段/历史边界；资料记录页按当前数据集展示“变更前影响分析”、`自动重算：否`、规则引用或空态、R1 历史结果引用不可统计；切换数据集刷新，影响加载失败不阻塞记录查看；导入预览响应中的 `dataImpact` 在确认写入前显示“变更前规则影响”；导入成功后选择新文件或回滚当前批次会清除旧的成功卡片；首次预览的过期判定不受服务端 `mapping` 键序影响。
 - **数据变更联动**（`DataPage.spec.ts`）：记录创建与导入应用后同时重载数据集与来源，来源表“引用 N 条记录”随最新数据刷新；来源表单授权门禁、编码不可变与记录停用/启用操作由组件测试与浏览器 E2E 共同覆盖。
 - **导入模板**（`DataPage.spec.ts`、`dataApi.spec.ts`）：导入面板按当前数据集通过同源 GET 下载 CSV/XLSX 模板（仅表头与字段说明，不预置数据），只读账号不显示模板入口；浏览器 E2E 校验下载内容，并验证未填写的空模板被后端以 `422 empty_file` 拒绝。
+- **记录版本字段差异**（`dataCenter.spec.ts`、`DataPage.spec.ts`）：记录详情按不可变版本历史显示与上一版本的字段级差异（新增/修改/删除、对象键序不敏感、数组顺序敏感），可展开查看前后值；仅用于展示，不改写任何历史 payload。
 - **格式化与头像**（`format.spec.ts`）：中文/英文缩写、时间、数字、短 ID、空值。
 - **控制台外壳**（`App.spec.ts`）：没有任何可读模块的管理员看到无权限空态、侧栏无入口，并且仍可通过退出按钮回到登录页。
 

@@ -27,6 +27,7 @@ import {
   reviewStatusMeta,
 } from '../../lib/dataCenter'
 import { formatDateTime } from '../../lib/format'
+import { changeValueText, diffRecordPayloads, type RecordFieldChange } from '../../lib/recordDiff'
 import { authState } from '../../stores/auth'
 import { pushToast } from '../../stores/toast'
 
@@ -63,6 +64,19 @@ const statusMeta = computed(() => reviewStatusMeta(detail.value?.reviewStatus ??
 const errorLines = computed(() =>
   actionError.value === null ? [] : describeErrorDetails(actionError.value.details),
 )
+// Versions arrive newest first; each entry is compared with the next older one.
+const historyDiffs = computed<RecordFieldChange[][]>(() =>
+  versions.value.map((version, index) => {
+    const previous = versions.value[index + 1]
+    return previous === undefined ? [] : diffRecordPayloads(previous.payload, version.payload)
+  }),
+)
+function historyDiffAt(index: number): RecordFieldChange[] {
+  return historyDiffs.value[index] ?? []
+}
+function changeKindLabel(kind: RecordFieldChange['kind']): string {
+  return kind === 'added' ? '新增' : kind === 'removed' ? '删除' : '修改'
+}
 const actionHint = computed(() => {
   const error = actionError.value
   if (error === null) return ''
@@ -468,7 +482,7 @@ onBeforeUnmount(() => {
         </p>
         <p v-else-if="versions.length === 0" class="detail-empty">暂无历史版本记录。</p>
         <ol v-else class="history-list" data-testid="record-history">
-          <li v-for="version in versions" :key="`${version.version}-${version.action ?? ''}-${version.id ?? ''}`" class="history-item">
+          <li v-for="(version, index) in versions" :key="`${version.version}-${version.action ?? ''}-${version.id ?? ''}`" class="history-item">
             <div class="history-item__head">
               <span class="history-version">v{{ version.version }}</span>
               <span class="history-action">{{ historyActionLabel(version.action) }}</span>
@@ -486,6 +500,32 @@ onBeforeUnmount(() => {
               </template>
             </p>
             <p v-if="version.reviewComment" class="history-comment">审核备注：{{ version.reviewComment }}</p>
+            <p class="history-diff" data-testid="record-history-diff">
+              <template v-if="index + 1 < versions.length">
+                与 v{{ versions[index + 1]?.version }} 相比：
+                <template v-if="historyDiffAt(index).length === 0">Payload 无字段变化</template>
+                <span
+                  v-for="change in historyDiffAt(index)"
+                  :key="change.field"
+                  class="history-diff__chip"
+                  :class="`history-diff__chip--${change.kind}`"
+                >
+                  {{ change.field }} {{ changeKindLabel(change.kind) }}
+                </span>
+              </template>
+              <template v-else>初始版本（无更早版本可比较）</template>
+            </p>
+            <details v-if="historyDiffAt(index).length > 0" class="history-diff-detail">
+              <summary>查看字段变化值</summary>
+              <ul>
+                <li v-for="change in historyDiffAt(index)" :key="change.field">
+                  <code class="key-code">{{ change.field }}</code>：
+                  <code class="history-diff__before">{{ changeValueText(change, 'before') }}</code>
+                  →
+                  <code class="history-diff__after">{{ changeValueText(change, 'after') }}</code>
+                </li>
+              </ul>
+            </details>
             <details class="history-payload">
               <summary>查看该版本 Payload</summary>
               <pre class="code-block">{{ JSON.stringify(version.payload, null, 2) }}</pre>
@@ -724,6 +764,72 @@ onBeforeUnmount(() => {
   color: #4e6274;
   font-size: 11.5px;
   line-height: 1.6;
+}
+
+.history-diff {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-top: 5px;
+  color: #4e6274;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.history-diff__chip {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 1px 7px;
+  background: #eef4f8;
+  color: #2f5c70;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.history-diff__chip--added {
+  background: #eaf7f0;
+  color: #1c684a;
+}
+
+.history-diff__chip--removed {
+  background: #fdf0ef;
+  color: #a13a3a;
+}
+
+.history-diff__chip--changed {
+  background: #fdf6e7;
+  color: #8a6216;
+}
+
+.history-diff-detail {
+  margin-top: 4px;
+}
+
+.history-diff-detail summary {
+  color: #2f6c7a;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.history-diff-detail ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 5px 0 0;
+  padding-left: 16px;
+  color: #4e6274;
+  font-size: 11px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.history-diff__before {
+  color: #a13a3a;
+}
+
+.history-diff__after {
+  color: #1c684a;
 }
 
 .history-payload {
