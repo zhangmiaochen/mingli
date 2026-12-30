@@ -372,8 +372,9 @@ def main():
         page.wait_for_selector('[data-testid="rules-table"] tbody tr[data-rule-id]', timeout=15000)
         list_text = page.locator('[data-testid="rules-table"]').inner_text()
         assert "sample.formula" in list_text and "Admin UI 合成规则" in list_text, list_text[:500]
+        expect(page.locator('[data-testid="rules-runtime-note"]')).to_contain_text("不会改变当前计算结果")
         shot(page, "admin-ui-real-05-rules-list.png")
-        note("rules list rendered", "sample.formula real backend rows")
+        note("rules list rendered", "sample.formula real backend rows; R1 engine boundary note visible")
 
         page.click('[data-testid="rule-create"]')
         page.wait_for_selector('[data-testid="rule-ruleKey"]', timeout=10000)
@@ -401,6 +402,7 @@ def main():
         row.get_by_role("button", name="查看").click()
         page.wait_for_selector('[data-testid="rule-detail"]', timeout=15000)
         page.wait_for_selector('[data-testid="rule-submit"]', timeout=10000)
+        expect(page.locator('[data-testid="rule-params-not-consumed"]')).to_contain_text("尚未读取上述参数")
         page.click('[data-testid="rule-submit"]')
         page.wait_for_selector('[data-testid="rule-run-validation"]', timeout=15000)
         note("draft submitted", "status in_review")
@@ -479,13 +481,14 @@ def main():
         algos = page.locator('[data-testid="algorithms-list"]').inner_text()
         assert "github.com/6tail/lunar-go@v1.4.9" in algos, algos[:400]
         assert "result = value * 3 + 7" in algos, algos[:400]
+        expect(page.locator('[data-testid="validation-runtime-note"]')).to_contain_text("尚未参与计算")
         runs_text = page.locator('[data-testid="runs-table"]').inner_text()
         assert "通过" in runs_text and "sample" in runs_text, runs_text[:400]
         page.wait_for_selector('[data-testid="run-cases"]', timeout=15000)
         result_text = page.locator('[data-testid="run-result"]').inner_text()
         assert "S-01" in result_text and "expected" not in result_text.lower()[:0], result_text[:300]
         shot(page, "admin-ui-real-11-validation-center.png")
-        note("validation centre rendered", "algorithms + categories + run history + case results")
+        note("validation centre rendered", "algorithms + categories + run history + case results + R1 boundary note")
 
         # Run the calendar golden suite from the validation centre. This covers C-09
         # (canonical winter solstice name and local dates) through the real UI/API/DB.

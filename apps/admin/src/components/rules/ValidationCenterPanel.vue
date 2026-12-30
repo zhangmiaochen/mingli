@@ -62,6 +62,12 @@ let runsSequence = 0
 let disposed = false
 
 const availableCategories = computed(() => categories.value.filter((item) => item.available))
+const unconsumedAlgorithmText = computed(() =>
+  props.algorithms
+    .filter((algorithm) => algorithm.parametersConsumed !== true)
+    .map((algorithm) => `${algorithm.name || algorithm.code}（${algorithm.module}）`)
+    .join('、'),
+)
 const runAlgorithms = computed(() => algorithmsForModule(props.algorithms, runForm.category))
 const runErrorLines = computed(() =>
   runError.value === null ? [] : describeErrorDetails(runError.value.details),
@@ -288,6 +294,9 @@ onBeforeUnmount(() => {
           </h2>
           <p class="panel__subtitle">
             calendar 与 sample 为可运行的真实黄金样例；其余类别为后续引擎阶段规划项。验证只执行代码内置的只读样例，不接受任意脚本。
+          </p>
+          <p v-if="unconsumedAlgorithmText !== ''" class="runtime-boundary" data-testid="validation-runtime-note">
+            {{ unconsumedAlgorithmText }} 引擎当前仍使用代码内基线：验证为算法级代码黄金样例，后台新发布的参数尚未参与计算；R2 引擎完成参数消费与参数级验证后才会生效。
           </p>
         </div>
         <button type="button" class="btn btn--secondary btn--sm" :disabled="categoriesLoading || runsLoading" @click="refresh">
@@ -649,6 +658,14 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.runtime-boundary {
+  max-width: 920px;
+  margin-top: 6px;
+  color: #9a5b13;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
 .validation-center {
   display: flex;
   flex-direction: column;

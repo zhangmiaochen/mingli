@@ -52,17 +52,18 @@ type rulePage struct {
 }
 
 type algorithmJSON struct {
-	Code        string `json:"code"`
-	Module      string `json:"module"`
-	Version     string `json:"version"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	SourceRef   string `json:"sourceRef"`
-	Dependency  string `json:"dependency"`
-	RuleKey     string `json:"ruleKey"`
-	Status      string `json:"status"`
-	CreatedBy   string `json:"createdBy"`
-	CreatedAt   string `json:"createdAt"`
+	Code               string `json:"code"`
+	Module             string `json:"module"`
+	Version            string `json:"version"`
+	Name               string `json:"name"`
+	Description        string `json:"description"`
+	SourceRef          string `json:"sourceRef"`
+	Dependency         string `json:"dependency"`
+	RuleKey            string `json:"ruleKey"`
+	Status             string `json:"status"`
+	CreatedBy          string `json:"createdBy"`
+	CreatedAt          string `json:"createdAt"`
+	ParametersConsumed bool   `json:"parametersConsumed"`
 }
 
 type algorithmPage struct {
@@ -409,7 +410,8 @@ func TestRulesPermissionCSRFAndAlgorithms(t *testing.T) {
 	if calendarAlgorithm.Code != "calendar" || calendarAlgorithm.Name != "历法基础" ||
 		calendarAlgorithm.Version != calcore.AlgorithmVersion || calendarAlgorithm.Dependency != calcore.LibraryVersion ||
 		calendarAlgorithm.RuleKey != "calendar.baseline" || calendarAlgorithm.SourceRef != "pkg/core/calendar" ||
-		calendarAlgorithm.Status != "published" || calendarAlgorithm.CreatedBy != "system" || calendarAlgorithm.CreatedAt == "" {
+		calendarAlgorithm.Status != "published" || calendarAlgorithm.CreatedBy != "system" || calendarAlgorithm.CreatedAt == "" ||
+		calendarAlgorithm.ParametersConsumed {
 		t.Fatalf("unexpected calendar algorithm: %+v", calendarAlgorithm)
 	}
 	sampleAlgorithm, ok := byModule["sample"]
@@ -419,7 +421,7 @@ func TestRulesPermissionCSRFAndAlgorithms(t *testing.T) {
 	if sampleAlgorithm.Code != "sample" || sampleAlgorithm.Name != "工程验证样例" ||
 		sampleAlgorithm.Version != samplecalc.AlgorithmVersion || sampleAlgorithm.Dependency != samplecalc.Formula ||
 		sampleAlgorithm.RuleKey != "sample.formula" || sampleAlgorithm.SourceRef != "pkg/core/samplecalc" ||
-		sampleAlgorithm.Status != "published" || sampleAlgorithm.CreatedBy != "system" {
+		sampleAlgorithm.Status != "published" || sampleAlgorithm.CreatedBy != "system" || sampleAlgorithm.ParametersConsumed {
 		t.Fatalf("unexpected sample algorithm: %+v", sampleAlgorithm)
 	}
 

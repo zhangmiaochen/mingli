@@ -29,6 +29,9 @@ func TestCatalogUsesCodeOwnedConstants(t *testing.T) {
 		calendar.Status != StatusPublished || calendar.CreatedBy != "system" {
 		t.Fatalf("unexpected calendar algorithm: %+v", calendar)
 	}
+	if calendar.ParametersConsumed {
+		t.Fatal("R1 calendar engine must not claim to consume published rule params")
+	}
 	sample, ok := byModule[ModuleSample]
 	if !ok {
 		t.Fatal("sample algorithm missing")
@@ -38,6 +41,9 @@ func TestCatalogUsesCodeOwnedConstants(t *testing.T) {
 		sample.RuleKey != RuleKeySample || sample.SourceRef != "pkg/core/samplecalc" ||
 		sample.Status != StatusPublished || sample.CreatedBy != "system" {
 		t.Fatalf("unexpected sample algorithm: %+v", sample)
+	}
+	if sample.ParametersConsumed {
+		t.Fatal("R1 sample engine must not claim to consume published rule params")
 	}
 	if _, ok := AlgorithmByModule("astrology"); ok {
 		t.Fatal("unknown module must not resolve")

@@ -139,6 +139,16 @@ const isSelfReviewer = computed(() => {
   )
 })
 const paramsText = computed(() => JSON.stringify(rule.value?.params ?? {}, null, 2))
+const ruleAlgorithm = computed(() => {
+  const current = rule.value
+  if (current === null) return undefined
+  return props.algorithms.find(
+    (item) => item.module === current.module && item.version === current.algorithmVersion,
+  )
+})
+const paramsNotConsumed = computed(
+  () => ruleAlgorithm.value !== undefined && ruleAlgorithm.value.parametersConsumed !== true,
+)
 const isPublished = computed(() => rule.value?.status === 'published')
 const isRetired = computed(() => rule.value?.status === 'retired')
 const canRollbackDraft = computed(
@@ -561,6 +571,9 @@ onBeforeUnmount(() => {
         <h3>参数 params</h3>
         <pre class="code-block" data-testid="rule-params-view">{{ paramsText }}</pre>
         <p class="section-note">参数仅作为 JSON 数据保存，不会执行任何脚本；发布前仍需通过验证与审批。</p>
+        <p v-if="paramsNotConsumed" class="section-note section-note--warning" data-testid="rule-params-not-consumed">
+          当前 R1 引擎尚未读取上述参数：发布或回滚本版本的参数不会改变现有计算行为。本版本目前仅作为受治理的规则元数据；R2 引擎完成参数级验证与消费后才会生效。
+        </p>
       </section>
 
       <section class="detail-section">
@@ -1116,6 +1129,10 @@ onBeforeUnmount(() => {
   color: #8092a1;
   font-size: 11.5px;
   line-height: 1.65;
+}
+
+.section-note--warning {
+  color: #9a5b13;
 }
 
 .section-note code {

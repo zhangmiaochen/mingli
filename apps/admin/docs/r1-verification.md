@@ -10,14 +10,15 @@
 | 门禁 | 命令 | 结果 |
 |---|---|---|
 | 严格类型检查 | `pnpm --filter @mingli/admin typecheck` | exit 0 |
-| 单元/组件测试 | `pnpm --filter @mingli/admin test` | **14 个文件、150 个用例全部通过**（原 R0 86 + R1 新增 64，其中审计筛选/标签/日期 22） |
-| 生产构建 | `pnpm --filter @mingli/admin build` | exit 0；1822 modules；JS 390.48 kB（gzip 116.33 kB）、CSS 101.47 kB（gzip 17.65 kB） |
+| 单元/组件测试 | `pnpm --filter @mingli/admin test` | **14 个文件、151 个用例全部通过**（原 R0 86 + R1 新增 65，其中审计筛选/标签/日期 22、规则参数边界 1） |
+| 生产构建 | `pnpm --filter @mingli/admin build` | exit 0；1822 modules；JS 392.07 kB（gzip 116.90 kB）、CSS 101.63 kB（gzip 17.69 kB） |
 
 新增/修改的测试域：
 
-- `DataPage.spec.ts`（9）、`RulesPage.spec.ts`（7）、`AppNavigation.spec.ts`（2）、`dataApi.spec.ts`（7）、`dataCenter.spec.ts`（17）、`AuditPage.spec.ts`（5）；`audit.spec.ts` 扩至 32 个用例；`permissions.spec.ts` 更新页序并增加 `data.read` / `rules.read` 断言。
+- `DataPage.spec.ts`（9）、`RulesPage.spec.ts`（8）、`AppNavigation.spec.ts`（2）、`dataApi.spec.ts`（7）、`dataCenter.spec.ts`（17）、`AuditPage.spec.ts`（5）；`audit.spec.ts` 扩至 32 个用例；`permissions.spec.ts` 更新页序并增加 `data.read` / `rules.read` 断言。
 - 覆盖权限门禁、只读隐藏写入口、动态字段表单与 JSON 校验、导入预览/映射/错误行/摘要、批次回滚、规则草稿校验、审批门禁、验证运行、影响分析、回滚/停用入口。
 - 审计：33 个 R0/R1 动作中文映射、12 类资源标签、过滤输入校验；本机自然日到 UTC 边界的日期换算、五条件筛选正确传入查询与分页、日期倒置本地拦截、非法输入不替换旧列表、422 时可清除筛选重试。
+- 规则与验证：`RulesPage.spec.ts` 新增能力标记场景，`parametersConsumed=false` 时在规则列表、详情参数区、验证中心显示边界提示，`true` 时隐藏；原有规则/验证交互断言保留。
 
 ## 2. 真实全栈浏览器 E2E
 
@@ -44,6 +45,7 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 | 影响分析 | 通过；`autoRecompute=false`、同 `ruleKey` 当前发布版本、本版本引用与同 ruleKey 全部版本引用、历史只读说明均可见 |
 | 验证中心 | 通过；算法清单、8 个验证类别（2 个可运行 + 6 个规划）、运行历史与逐用例 expected/actual 可见 |
 | 验证中心运行 calendar | 通过；选择“历法计算（calendar）/0.1.0”并运行，UI 显示“通过 9/9 / 失败 0”，逐用例列出 C-01 至 C-09；C-09 行显示“冬至”规范名称及上海/檀香山当地日期，expected 与 actual 一致 |
+| R1 引擎参数消费边界 | 通过；规则列表显示“R1 运行边界…不会改变当前计算结果”，规则详情参数区显示“当前 R1 引擎尚未读取上述参数”，验证中心显示“尚未参与计算”；三处均来自 `parametersConsumed=false` 能力标记 |
 | 审计标签 | 通过；`data.record.reviewed` 显示“审核资料记录 / 资料记录”，`rule.published` 显示“发布规则版本 / 规则版本” |
 | 审计五条件筛选（含日期范围） | 通过；输入动作 `rule.`、资源 `rule_version`、结果 `success`、操作者 `reviewer2@example.test`、本机日期范围（昨日–今日），只返回匹配行（`rule.reviewed/retired/published`，共 3 条），筛选摘要包含“日期：… 至 …”且与“筛选后共 3 条留痕”一致 |
 | 审计非法筛选输入 | 通过；输入非法动作 `bad action` 被前端就地拒绝，显示“动作代码仅支持…”且保留上一次筛选结果，不发起错误请求 |
@@ -104,7 +106,7 @@ CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言�
 - 回滚只恢复本批次且未被后续修改的记录；产生冲突时报告并不覆盖后续数据；本批次新建记录回滚为停用并保留历史。
 - 规则发布必须先提交，且提交后有同一模块/算法版本的最新通过与验证运行；审核人不得为创建人或提交人。发布新版本自动退役同 ruleKey 原线上版本，历史版本保留。
 - API 启动时为尚无版本历史的规则键初始化代码系统基线（`calendar.baseline@1.0.0`、`sample.formula@1.0.0`），创建/发布人为 system、不可编辑、不伪造验证运行；后续版本仍必须经过提交、验证与双人审批。
-- 规则参数只是 JSON 数据，后台不能上传代码或脚本；算法版本清单只读。
+- 规则参数只是 JSON 数据，后台不能上传代码或脚本；算法版本清单只读。算法清单的 `parametersConsumed` 由代码目录派生；R1 的 `calendar`/`sample` 为 `false`，管理端在列表、详情参数区与验证中心显示“发布/回滚不会改变当前计算”的边界提示，避免把版本治理误读为参数已生效。
 - 影响分析不自动重算历史；日历模块按出生版本固化快照的规则键/版本统计，`versionTracked=true`，`recordCount` 仍为全部 `birth_infos`（升级前旧行只计入总数）。
 - 审计查询：`action` 与 `actor` 为大小写不敏感的包含匹配，`resourceType` 与 `result` 为精确匹配；`from` 为包含下界、`to` 为排他上界，均为 RFC3339 时间并按 UTC 比较；管理端日期输入按浏览器本机时区的自然日换算，包含起止日期。筛选条件同时作用于列表与 `total`，分页保留筛选；非法动作/资源/结果/操作者或日期输入、起止时间倒置返回 422 `validation_failed`。查询参数全部绑定，`LIKE` 中的 `%`、`_` 与 `\` 按字面转义。
 

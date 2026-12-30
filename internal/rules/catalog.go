@@ -100,6 +100,11 @@ type Algorithm struct {
 	CreatedBy   string    `json:"createdBy" db:"created_by"`
 	CreatedAt   time.Time `json:"createdAt" db:"created_at"`
 	UpdatedAt   time.Time `json:"-" db:"updated_at"`
+	// ParametersConsumed reports whether the compiled engine actually reads the
+	// published params for this module. R1 calendar/sample engines still compute
+	// from code baselines, so publishing a new rule version only changes governed
+	// metadata until the R2 engines implement parameter consumption and validation.
+	ParametersConsumed bool `json:"parametersConsumed" db:"-"`
 }
 
 // Catalog returns the compiled algorithm baselines. This is the single source
@@ -108,28 +113,30 @@ type Algorithm struct {
 func Catalog() []Algorithm {
 	return []Algorithm{
 		{
-			Code:        "calendar",
-			Module:      ModuleCalendar,
-			Version:     calcore.AlgorithmVersion,
-			Name:        "历法基础",
-			Description: "公历/农历互转、闰月、IANA 时区与夏令时、节气、干支与来源版本；Go 内确定性计算，不依赖 AI。",
-			SourceRef:   "pkg/core/calendar",
-			Dependency:  calcore.LibraryVersion,
-			RuleKey:     RuleKeyCalendar,
-			Status:      StatusPublished,
-			CreatedBy:   "system",
+			Code:               "calendar",
+			Module:             ModuleCalendar,
+			Version:            calcore.AlgorithmVersion,
+			Name:               "历法基础",
+			Description:        "公历/农历互转、闰月、IANA 时区与夏令时、节气、干支与来源版本；Go 内确定性计算，不依赖 AI。",
+			SourceRef:          "pkg/core/calendar",
+			Dependency:         calcore.LibraryVersion,
+			RuleKey:            RuleKeyCalendar,
+			Status:             StatusPublished,
+			CreatedBy:          "system",
+			ParametersConsumed: false,
 		},
 		{
-			Code:        "sample",
-			Module:      ModuleSample,
-			Version:     samplecalc.AlgorithmVersion,
-			Name:        "工程验证样例",
-			Description: "R0/R1 工程验证用确定性计算，仅证明输入快照、版本与可复算链路，不是命理业务。",
-			SourceRef:   "pkg/core/samplecalc",
-			Dependency:  samplecalc.Formula,
-			RuleKey:     RuleKeySample,
-			Status:      StatusPublished,
-			CreatedBy:   "system",
+			Code:               "sample",
+			Module:             ModuleSample,
+			Version:            samplecalc.AlgorithmVersion,
+			Name:               "工程验证样例",
+			Description:        "R0/R1 工程验证用确定性计算，仅证明输入快照、版本与可复算链路，不是命理业务。",
+			SourceRef:          "pkg/core/samplecalc",
+			Dependency:         samplecalc.Formula,
+			RuleKey:            RuleKeySample,
+			Status:             StatusPublished,
+			CreatedBy:          "system",
+			ParametersConsumed: false,
 		},
 	}
 }

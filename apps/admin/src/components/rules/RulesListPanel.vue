@@ -61,6 +61,12 @@ const moduleChoices = computed(() => {
   const modules = algorithmModules(props.algorithms)
   return modules.length > 0 ? modules : ['calendar', 'sample']
 })
+const unconsumedEngineText = computed(() =>
+  props.algorithms
+    .filter((algorithm) => algorithm.parametersConsumed !== true)
+    .map((algorithm) => `${algorithm.name || algorithm.code}（${algorithm.module}）`)
+    .join('、'),
+)
 const loadErrorTitle = computed(() =>
   loadError.value?.status === 403 ? '没有查看规则版本的权限' : '规则版本列表加载失败',
 )
@@ -232,6 +238,13 @@ function handleRolledBack(draft: RuleVersion): void {
           新建草稿
         </button>
       </div>
+    </div>
+
+    <div v-if="unconsumedEngineText !== ''" class="hint-bar" data-testid="rules-runtime-note" role="note">
+      <CircleAlert :size="15" aria-hidden="true" />
+      <p>
+        <strong>R1 运行边界：</strong>{{ unconsumedEngineText }} 引擎仍使用代码内基线。发布或回滚规则版本只会更新受治理的版本元数据，不会改变当前计算结果；R2 引擎完成参数消费与参数级验证后才会生效。
+      </p>
     </div>
 
     <div class="filter-bar">

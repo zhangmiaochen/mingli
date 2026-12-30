@@ -24,7 +24,7 @@
     },
     {
       "step": "rules list rendered",
-      "detail": "sample.formula real backend rows"
+      "detail": "sample.formula real backend rows; R1 engine boundary note visible"
     },
     {
       "step": "draft created through real API",
@@ -40,7 +40,7 @@
     },
     {
       "step": "self-review rejected by backend and surfaced",
-      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：eb6ba1d2fe0b2a8ca8d3006b"
+      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：d148a95ae96df3826bc4e95d"
     },
     {
       "step": "second admin approved through UI",
@@ -52,7 +52,7 @@
     },
     {
       "step": "validation centre rendered",
-      "detail": "algorithms + categories + run history + case results"
+      "detail": "algorithms + categories + run history + case results + R1 boundary note"
     },
     {
       "step": "calendar golden suite run from UI",

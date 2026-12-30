@@ -59,6 +59,7 @@ const algorithms: AlgorithmVersion[] = [
     dependency: 'github.com/6tail/lunar-go@v1.4.9',
     ruleKey: 'calendar.baseline',
     status: 'published',
+    parametersConsumed: false,
   },
   {
     code: 'sample',
@@ -70,6 +71,7 @@ const algorithms: AlgorithmVersion[] = [
     dependency: 'Formula',
     ruleKey: 'sample.formula',
     status: 'published',
+    parametersConsumed: false,
   },
 ]
 
@@ -287,6 +289,8 @@ describe('RulesPage · list, detail & impact', () => {
     expect(table).toContain('工程验证样例公式')
     expect(table).toContain('待审核')
     expect(table).toContain('v1.0.2')
+    expect(wrapper.get('[data-testid="rules-runtime-note"]').text()).toContain('R1 运行边界')
+    expect(wrapper.get('[data-testid="rules-runtime-note"]').text()).toContain('不会改变当前计算结果')
 
     // Read-only accounts get no write entry points.
     expect(wrapper.text()).toContain('仅可查看规则版本')
@@ -296,6 +300,7 @@ describe('RulesPage · list, detail & impact', () => {
     await wrapper.get('[data-testid="rule-detail-rule-in-review"]').trigger('click')
     await settle()
     expect(wrapper.get('[data-testid="rule-detail"]').text()).toContain('sample.formula')
+    expect(wrapper.get('[data-testid="rule-params-not-consumed"]').text()).toContain('尚未读取上述参数')
     expect(wrapper.find('[data-testid="rule-edit"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="rule-submit"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="rule-run-validation"]').exists()).toBe(false)
@@ -328,6 +333,7 @@ describe('RulesPage · list, detail & impact', () => {
     await settle()
     expect(wrapper.get('[data-testid="algorithms-list"]').text()).toContain('github.com/6tail/lunar-go@v1.4.9')
     expect(wrapper.get('[data-testid="algorithms-list"]').text()).toContain('Formula')
+    expect(wrapper.get('[data-testid="validation-runtime-note"]').text()).toContain('尚未参与计算')
     expect(wrapper.get('[data-testid="validation-categories"]').text()).toContain('规划中')
     expect(wrapper.find('[data-testid="run-submit"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('运行验证需要 admin.rules.manage')
@@ -338,6 +344,31 @@ describe('RulesPage · list, detail & impact', () => {
     expect(result).toContain('value=42 → 133')
     expect(result).toContain('{"result":133}')
     expect(result).toContain('通过')
+
+    wrapper.unmount()
+  })
+
+  it('hides the R1 boundary notices when engines report consumed params', async () => {
+    vi.mocked(rulesApi.algorithms).mockResolvedValue(
+      algorithms.map((algorithm) => ({ ...algorithm, parametersConsumed: true })),
+    )
+    vi.mocked(rulesApi.rules).mockResolvedValue({ items: [ruleInReview], total: 1 })
+    vi.mocked(rulesApi.rule).mockResolvedValue(ruleInReview)
+    vi.mocked(rulesApi.validationRuns).mockResolvedValue({ items: [passedRun], total: 1 })
+
+    const wrapper = mountPage()
+    await settle()
+    expect(wrapper.find('[data-testid="rules-runtime-note"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="rule-detail-rule-in-review"]').trigger('click')
+    await settle()
+    expect(wrapper.find('[data-testid="rule-params-not-consumed"]').exists()).toBe(false)
+
+    await wrapper.get('.slideover__close').trigger('click')
+    await settle()
+    await wrapper.get('[data-testid="rules-tab-validations"]').trigger('click')
+    await settle()
+    expect(wrapper.find('[data-testid="validation-runtime-note"]').exists()).toBe(false)
 
     wrapper.unmount()
   })

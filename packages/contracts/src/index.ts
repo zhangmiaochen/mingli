@@ -586,6 +586,8 @@ export interface AlgorithmVersion {
   status?: string;
   createdBy?: string;
   createdAt?: string;
+  /** Whether the compiled engine reads published rule params for this module. */
+  parametersConsumed?: boolean;
 }
 
 export interface RuleVersion {

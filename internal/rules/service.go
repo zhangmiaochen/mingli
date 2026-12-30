@@ -218,6 +218,16 @@ func (s *Service) ListAlgorithms(ctx context.Context) ([]Algorithm, error) {
 	if err := s.db.SelectContext(ctx, &algorithms, query); err != nil {
 		return nil, fmt.Errorf("list algorithm versions: %w", err)
 	}
+	// The projection table has no capability column; runtime capability is
+	// derived from the compiled catalog so operators can see whether published
+	// params actually affect calculations.
+	consumed := make(map[string]bool, len(Catalog()))
+	for _, compiled := range Catalog() {
+		consumed[compiled.Code+"\x00"+compiled.Version] = compiled.ParametersConsumed
+	}
+	for index := range algorithms {
+		algorithms[index].ParametersConsumed = consumed[algorithms[index].Code+"\x00"+algorithms[index].Version]
+	}
 	if algorithms == nil {
 		algorithms = []Algorithm{}
 	}

@@ -16,7 +16,8 @@
 - 第十二批：管理端浏览器 E2E 新增验证中心运行 calendar 黄金用例，真实 UI/API/PostgreSQL 验证 9/9 与 C-09；E2E 共 19 步、0 非预期 console error，新增截图 16/17
 - 第十三批：审计日志增加日期范围筛选（管理端按本机自然日含起止、API 按 RFC3339 `from` 包含 / `to` 排他），补齐 API 边界测试与组件测试；管理端 E2E 五条件筛选通过。另修复任务租约测试的时间竞态
 - 第十四批：CI `compose-smoke` 增加 Python 3.11、Playwright 1.60.0 Chromium 安装及三组管理端浏览器 E2E（主流程、记录表单、双管理员审核）和证据 artifact；本地按 CI 顺序在同栈复跑通过
-- 第十五批（本轮）：用户端浏览器 E2E 正式化至 `apps/web/e2e/r1_ui_e2e.py`，增加步骤与机器可读结果并接入 CI；本地按完整 CI 顺序（compose-smoke → 管理端三组 → 用户端）同栈执行通过
+- 第十五批：用户端浏览器 E2E 正式化至 `apps/web/e2e/r1_ui_e2e.py`，增加步骤与机器可读结果并接入 CI；本地按完整 CI 顺序（compose-smoke → 管理端三组 → 用户端）同栈执行通过
+- 第十六批（本轮）：算法清单新增 `parametersConsumed` 运行时能力标记；管理端规则列表、规则详情参数区与验证中心明确提示 R1 引擎尚未消费发布参数，并补充 API、组件与浏览器 E2E 断言
 - 结论：**上述可运行范围均已完成并通过本地、PostgreSQL 集成与真实浏览器验证；R1 全阶段与 G1 尚未通过，不标记完成。**
 
 ## 1. 第一批已交付（a313cd1）
@@ -64,7 +65,7 @@
 - **算法验证中心**：`calendar` 9 例（C-01 2024-02-10 08:30 Asia/Shanghai 精确时间/农历/干支/UTC、C-02 闰月往返、C-03 立春 `2024-02-04T08:27:07Z` 与上海/檀香山当地日期、C-04 DST 缺口、C-05 回拨重叠、C-06 未知时间、C-07 历史日期、C-08 夏季 DST、C-09 冬至规范名称与上海/檀香山当地日期）；`sample` 3 例（0→7、42→133、-3→−2，含 SHA-256 输入摘要与重复确定性）。`bazi`、`ziwei`、`astrology`、`naming`、`compatibility`、`daily` 为规划占位（`available=false`），不得运行或计为通过。
 - **影响分析**：`autoRecompute=false`，说明历史只读、重算须创建新记录；sample 统计 `sample_calculations` 的本版本与同 ruleKey 引用数；calendar 依据出生版本固化快照的规则键/版本统计本版本与同 ruleKey 引用数，`recordCount` 为 `birth_infos` 总行数（升级前未记录版本的旧行只计入总数），无估算数字。
 - **回滚**：复制旧 published/retired 版本的参数创建新 draft，补丁版本递增，再经提交→验证→审批；不原地点改回线上，不覆盖历史。
-- **管理端页面**：规则列表/筛选、草稿创建与编辑、提交、验证运行与门禁状态、逐用例 expected/actual、审批/驳回、影响分析、旧版本起草回滚、停用、算法清单、验证中心与运行历史；只读角色无写按钮。
+- **管理端页面**：规则列表/筛选、草稿创建与编辑、提交、验证运行与门禁状态、逐用例 expected/actual、审批/驳回、影响分析、旧版本起草回滚、停用、算法清单、验证中心与运行历史；只读角色无写按钮。算法能力 `parametersConsumed=false` 时，规则列表、规则详情参数区与验证中心显示“R1 引擎尚未读取发布参数、发布不会改变当前计算”的边界提示；能力为 `true` 时隐藏。
 
 ### 2.3 桌面端 R1 本地工作台（R1-07、DESK-01/02、R1 离线样例）
 
@@ -97,13 +98,13 @@
 | `go test ./... -count=1` | 全部通过：api、rules、datacenter、profiles、tasks、database、calendar、samplecalc 等 |
 | `govulncheck ./...` | `No vulnerabilities found`（含 excelize 新依赖） |
 | Web `typecheck/test/build` | 通过；18 文件、155 用例；生产构建成功 |
-| Admin `typecheck/test/build` | 通过；14 文件、**150 用例**；生产构建通过 |
+| Admin `typecheck/test/build` | 通过；14 文件、**151 用例**；生产构建通过 |
 | 桌面 `go vet .` / `go test -count=1 ./...` | 通过；**66 个顶层测试函数**；gofmt 无输出 |
 | 桌面前端 `typecheck/build` | 通过；1797 modules，JS 211.35 kB、CSS 67.74 kB |
 | 桌面 Wails | `wails3 build` exit 0；重建后的 `bin/mingli-desktop.exe` 16,816,640 字节，SHA-256 `15EA2481…C52436E`，版本 0.2.0，go1.26.12；隔离 v1 旧库启动冒烟通过并保留 R0 诊断（schema v2、8 张表、自动 `desktop.key`）；重建后 63/63 无头 E2E 通过 |
 | 桌面无头 E2E（Edge headless + 真实 Go 服务桥接） | 63/63 通过；覆盖档案/版本、离线历法、DST、未知时间、数据包成功/失败、离线验证、级联删除、R0 诊断、980 响应式；无预期外错误 |
 | 用户端浏览器 E2E（最终 Docker 构建产物 + 容器 API/PostgreSQL + Chromium） | 脚本正式化至 `apps/web/e2e/r1_ui_e2e.py`：**9 步通过、0 console error**，结果 `apps/web/docs/r1-e2e-results.json`；覆盖总览、建档历法预览、v1 精确时间、v2 未知时间与 v1 不可变快照、识别信息更新、只读分享、接收者无编辑/邀请入口、本人数据导出与删除。在 v2 未知时间下展开 v1 历史，断言快照含 `2024-02-10T00:30:00Z` 与规则 `1.0.0`；下载 `mingli-user-export-*.json` 断言 schema、本人邮箱、仅本人档案、2 个出生版本、分享与计数，确认无 `enc:v1:`/`password_hash`；截图见 `apps/web/docs/screenshots/r1-*.png` |
-| 管理端浏览器 E2E（最终 Docker 构建产物 + 容器 API/PostgreSQL 17 + Chromium） | **19 步全通过**；记录/详情/来源/导入批次回滚/规则草稿/验证门禁/自审 403/第二位管理员发布/影响分析/验证中心；从 UI 运行 calendar 黄金用例 9/9 并显示 C-09 冬至规范名称与当地日期；审计标签、五条件筛选（含昨日–今日日期范围）、非法筛选本地拦截、重置与 390px 无横向溢出；补验记录表单创建/编辑与双管理员审核；无预期外 console error 或 pageerror；脚本 `apps/admin/e2e/r1_admin_e2e.py`，结果 `apps/admin/docs/r1-e2e-results.json`，17 张截图在 `apps/admin/docs/screenshots/r1-*.png` |
+| 管理端浏览器 E2E（最终 Docker 构建产物 + 容器 API/PostgreSQL 17 + Chromium） | **19 步全通过**；记录/详情/来源/导入批次回滚/规则草稿/验证门禁/自审 403/第二位管理员发布/影响分析/验证中心；规则列表、详情参数区与验证中心显示 R1 引擎参数消费边界提示；从 UI 运行 calendar 黄金用例 9/9 并显示 C-09 冬至规范名称与当地日期；审计标签、五条件筛选（含昨日–今日日期范围）、非法筛选本地拦截、重置与 390px 无横向溢出；补验记录表单创建/编辑与双管理员审核；无预期外 console error 或 pageerror；脚本 `apps/admin/e2e/r1_admin_e2e.py`，结果 `apps/admin/docs/r1-e2e-results.json`，17 张截图在 `apps/admin/docs/screenshots/r1-*.png` |
 | 管理端 E2E PostgreSQL 证据 | **6 个迁移（0001–0006）**；7 数据集（主 E2E 后 hanzi 2 条，补验“测”后 3 条，其余空）；`明` v3 approved、`地` v3 draft、`测` v4 approved；10 条记录版本；导入批次 2 行（1 有效/1 错误/1 跳过）已回滚；规则：启动种子 `calendar.baseline 1.0.0 published`、`sample.formula 1.0.0` 后被 1.0.4 自动退役，sample 1.0.1 draft、1.0.4 published；验证 sample 3/3（基线种子未伪造验证运行）；审计含 source/data/import/rule/validation 动作 |
 | 规则系统基线与影响分析 | 单元测试：新库幂等种子 2 条系统基线、已有规则键历史不被覆盖、不伪造 validation_runs；Docker/PostgreSQL 实测启动即写入 `calendar.baseline 1.0.0` 与 `sample.formula 1.0.0`，sample 基线在 1.0.4 发布后自动 retired；系统日历基线 impact 对 2 条固化出生版本返回 `versionTracked=true`、`recordCount=2`、`versionReferences=2`、`ruleKeyReferences=2` |
 | 历法快照与影响分析 | `TestProfileCalendarSnapshotPersistedAndImmutable` 通过：新版本加密快照、版本字段齐全、历史返回、哨兵快照读取不重算、版本列篡改 500、旧行兼容；`TestRulesImpactCounts`、规则包测试与 PostgreSQL 集成测试通过；Docker 实测 2 条出生版本均加密固化并在 calendar 规则 impact 中真实计数为 2，旧行兼容不计版本 |
@@ -111,6 +112,7 @@
 | 来源授权证据门禁 | 单元/API 测试：`authorized` 缺许可名称或许可链接/授权依据被拒（422）；`pending` 可暂不完整；PATCH 转为授权同样校验；带 `licenseName + notes` 书面依据可保存；Docker/PostgreSQL 实测同样拒绝缺证据创建/PATCH 并接受书面依据；管理端表单同规则前置校验，新增 1 个测试用例 |
 | 审计日志查询与筛选（ADM-12） | Go API 测试：动作 `created` 跨身份/档案/工程动作、`user.` 仅命中本人导出；资源类型、结果精确；操作者大小写不敏感并可与动作/资源/结果组合；筛选后 `total` 与条数一致；`%`/`_` 按字面匹配；7 类非法输入 422。日期范围测试：`from` 包含、`to` 排他、带偏移时间归一化、单边开放、空范围，以及日期格式错误/相等/倒置 422；浏览器 E2E 在 PostgreSQL 栈上验证日期筛选，独立 PostgreSQL 集成测试验证既有筛选与通配符转义。Admin 32 个审计映射/过滤/日期校验用例 + 5 个 `AuditPage` 组件用例（本地日期→UTC 边界、条件作用于分页、非法输入保留旧列表、422 清除筛选）。浏览器 E2E 验证五条件筛选（含昨日–今日日期范围）、重置与 390px 布局 |
 | 节气规范名称与时间边界（R1-08） | 修复 `SolarTerms` 将年末冬至返回为库别名 `DONG_ZHI` 的缺陷，规范为“冬至”；`TestSolarTermNamesAreCanonicalAcrossYears` 验证 1900/1950/2000/2024/2025/2100 每年 24 个节气、规范中文名、UTC+08:00 参考时刻与时间顺序；`TestHistoricalChinaDSTBoundariesAreNotSilentlyResolved` 验证 1986 年中国夏令时缺口/回拨及前后偏移；`TestNonUSDSZonesAreNotSilentlyResolved` 覆盖 Sydney/Berlin；`TestWinterSolsticeUsesCanonicalNameOnLocalDates` 验证冬至名称与跨当地日期；规则验证中心新增 C-09，共 9 个历法黄金用例。Docker/PostgreSQL 实测日历验证运行 9/9 通过；管理端浏览器 E2E 从验证中心运行 calendar 9/9 并断言 C-09；重建后的桌面 exe 通过隔离 v1→v2 冒烟与 63/63 无头 E2E。既有已固化快照按保存值返回、不重算；新计算使用规范名称 |
+| R1 引擎参数消费边界展示 | 算法清单新增 `parametersConsumed` 能力字段（由代码算法目录派生、不新增数据库列）：R1 `calendar`/`sample` 为 `false`；Go 目录/API 测试断言该标记。规则列表、规则详情参数区、验证中心在 `false` 时显示明确边界提示，`true` 时隐藏（RulesPage 组件测试新增 1 个）；管理端浏览器 E2E 断言三处提示存在。该提示不改变计算行为，仅防止把版本元数据误认为已生效参数 |
 | R1 验收追踪与 G1 设计前置 | [R1 验收追踪](r1-acceptance.md) 逐项核对 R1-01 至 R1-08 与 G1 条件，结论为**未通过**；[ADR-0004 提案](adr/0004-r1-sync-conflict-and-deletion.md) 给出 D-08/OPEN-11 的 S-01 至 S-10 建议基线、冲突/墓碑/备份恢复规则与 R5 验收用例，待签署。**本轮未新增同步实现、接口、数据库迁移或测试通过声明；R1 仍仅硬删除且无云同步** |
 | 本人数据导出 | Go API 测试：未认证/管理员会话 401；仅导出本人拥有的档案（含 v1/v2 历法快照明文）与本人工程记录，排除他人共享给本人的档案；空账号数组为 `[]`；无 `password_hash`/密码/`enc:v1:`/会话/令牌；`Content-Disposition`、`Cache-Control: no-store` 与 `user.data_exported` 审计。Web 5 个下载/错误映射用例与 3 个档案页交互用例；Docker/PostgreSQL/Chromium E2E 真实下载并核对内容、范围与隐私排除项，截图 `apps/web/docs/screenshots/r1-profiles-export.png` |
 | Docker Compose 五服务（最终镜像 + PostgreSQL） | 通过：健康启动、Nginx 配置与安全头、Admin 登录/概览、Web 登录/样例、加密档案与历法快照、未知时间 v2、分享与只读访问、Worker 任务；验证后已 `down -v` 清理 |
@@ -118,7 +120,7 @@
 | CI 浏览器 E2E 接入 | `compose-smoke` 作业新增 `actions/setup-python@v5`（3.11）、`playwright==1.60.0` + Chromium（含系统依赖）；运行前清理仓库内旧结果与截图，依次运行 `r1_admin_e2e.py`、`r1_record_form_e2e.py`、`r1_record_review_e2e.py`、`apps/web/e2e/r1_ui_e2e.py`，并分别上传 admin/web 的 `r1-e2e-results.json` 与 `r1-*.png`；YAML 解析通过。本轮本地按完整 CI 顺序先执行 compose-smoke API 断言，再在同一 Docker/PostgreSQL 栈运行管理端三组与用户端 E2E：主流程 19 步、用户端 9 步、0 非预期 console error，两项补验均通过。**GitHub 远端 Actions 尚未运行，不宣称 CI 已通过** |
 | Docker 镜像重建 | API（114MB）、Web（74.4MB）、Admin（74.3MB）均由最终 Dockerfile 成功构建并参与上述验证；Web/Admin 使用 npm 安装 pnpm 12 以规避 Corepack 首次原生二进制下载卡顿 |
 | 桌面真实 exe 冒烟 | 旧 v1 库启动后 schema v2、8 张本地表、R0 诊断保留、自动 `desktop.key` 生成；进程 Responding；验证后已结束；无残留 |
-| 管理端 R1 API/UI 自动化 | Admin 150 用例（R1 新增 64，其中审计 22）；数据后端/API 测试、规则包/API 测试覆盖权限、CSRF、自审、来源授权与许可证据、导入摘要/跳过、批次回滚冲突、发布门禁、回滚与影响真实计数；审计映射、筛选输入校验、日期范围换算、筛选查询/分页/总数与 422 恢复；详见 [管理端 R1 验证记录](../apps/admin/docs/r1-verification.md) |
+| 管理端 R1 API/UI 自动化 | Admin 151 用例（R1 新增 65，其中审计 22、规则参数边界 1）；数据后端/API 测试、规则包/API 测试覆盖权限、CSRF、自审、来源授权与许可证据、导入摘要/跳过、批次回滚冲突、发布门禁、回滚与影响真实计数；审计映射、筛选输入校验、日期范围换算、筛选查询/分页/总数与 422 恢复；规则能力标记与三处边界提示展示/隐藏；详见 [管理端 R1 验证记录](../apps/admin/docs/r1-verification.md) |
 
 > 本机 Windows 的 `go test -race` 受运行库 `0xc0000139` 限制，未作为本地证据；CI 在 Ubuntu 配置 `-race`。PostgreSQL 的独立集成测试由 `POSTGRES_TEST_DSN`（R0 基础 + 出生历法快照插入）与 `DATACENTER_POSTGRES_TEST_DSN`（资料中心，会清空给定测试库 public schema）开启；Docker 验证中的 PostgreSQL 17 已实际运行 0001–0006 迁移与完整 E2E。规则发布/验证时间顺序由规则模块的进程内严格单调时钟生成，R1 按单 API 实例部署假设；多实例时钟偏差场景需后续改造。
 

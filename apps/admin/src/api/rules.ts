@@ -193,6 +193,7 @@ function normalizeAlgorithm(raw: unknown): AlgorithmVersion {
     status: nullableStr(item.status),
     createdBy: nullableStr(item.createdBy ?? item.created_by),
     createdAt: nullableStr(item.createdAt ?? item.created_at),
+    parametersConsumed: bool(item.parametersConsumed ?? item.parameters_consumed),
   }
 }
 
