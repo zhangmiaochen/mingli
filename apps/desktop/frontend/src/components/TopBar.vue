@@ -5,8 +5,10 @@ withDefaults(
   defineProps<{
     version: string;
     connected: boolean;
+    sectionTitle: string;
+    sectionStage: string;
   }>(),
-  { version: "0.1.0", connected: false },
+  { version: "0.2.0", connected: false, sectionTitle: "本地工作台", sectionStage: "R1 本地离线" },
 );
 </script>
 
@@ -15,8 +17,8 @@ withDefaults(
     <div class="crumbs">
       <span class="crumb">工作台</span>
       <ChevronRight :size="13" :stroke-width="1.8" class="crumb-sep" aria-hidden="true" />
-      <span class="crumb current">工程底座</span>
-      <span class="scope-tag">R0 · 技术验证</span>
+      <span class="crumb current">{{ sectionTitle }}</span>
+      <span class="scope-tag">{{ sectionStage }}</span>
     </div>
 
     <div class="top-right">
@@ -24,11 +26,11 @@ withDefaults(
         class="mode-chip"
         :class="{ disconnected: !connected }"
         role="status"
-        :title="connected ? '本地服务已连接，应用不依赖网络' : '尚未连接本地服务'"
+        :title="connected ? '本地服务已连接；除用户发起的数据包下载外不依赖网络' : '尚未连接本地服务'"
       >
         <span class="mode-dot" aria-hidden="true"></span>
         <span class="mode-name">本地模式</span>
-        <span class="mode-sub">{{ connected ? "离线运行" : "未连接" }}</span>
+        <span class="mode-sub">{{ connected ? "SQLite / 离线" : "未连接" }}</span>
       </div>
       <span class="version-chip" title="应用版本">v{{ version }}</span>
     </div>

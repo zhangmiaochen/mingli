@@ -53,20 +53,38 @@ describe('page access', () => {
     expect(canAccessPage([adminPermissions.tasksRead], 'tasks')).toBe(true)
     expect(canAccessPage([adminPermissions.auditRead], 'audit')).toBe(true)
     expect(canAccessPage([adminPermissions.dashboardRead], 'overview')).toBe(true)
+    expect(canAccessPage([adminPermissions.dataRead], 'data')).toBe(true)
+    expect(canAccessPage([adminPermissions.rulesRead], 'rules')).toBe(true)
   })
 
   it('does not treat manage permissions as read access', () => {
     expect(canAccessPage([adminPermissions.usersManage], 'users')).toBe(false)
     expect(canAccessPage([adminPermissions.systemManage], 'tasks')).toBe(false)
+    expect(canAccessPage([adminPermissions.dataManage], 'data')).toBe(false)
+    expect(canAccessPage([adminPermissions.rulesManage], 'rules')).toBe(false)
     expect(hasPermission([adminPermissions.usersManage], adminPermissions.usersManage)).toBe(true)
+    expect(hasPermission([adminPermissions.dataManage], adminPermissions.dataManage)).toBe(true)
+    expect(hasPermission([adminPermissions.rulesManage], adminPermissions.rulesManage)).toBe(true)
   })
 
   it('lists accessible pages in sidebar order', () => {
     expect(accessiblePages(superAdminPermissions)).toEqual([...PAGE_ORDER])
-    expect(accessiblePages(reviewerPermissions)).toEqual(['overview', 'users', 'tasks', 'audit'])
+    // The reviewer fixtures now include data.read + rules.read, so both R1 pages are visible.
+    expect(accessiblePages(reviewerPermissions)).toEqual([
+      'overview',
+      'users',
+      'data',
+      'rules',
+      'tasks',
+      'audit',
+    ])
     expect(accessiblePages([adminPermissions.auditRead, adminPermissions.dashboardRead])).toEqual([
       'overview',
       'audit',
+    ])
+    expect(accessiblePages([adminPermissions.dataRead, adminPermissions.rulesRead])).toEqual([
+      'data',
+      'rules',
     ])
     expect(accessiblePages([])).toEqual([])
     expect(accessiblePages(undefined)).toEqual([])
@@ -76,6 +94,8 @@ describe('page access', () => {
     expect(resolveDefaultPage(superAdminPermissions)).toBe('overview')
     expect(resolveDefaultPage([adminPermissions.tasksRead])).toBe('tasks')
     expect(resolveDefaultPage([adminPermissions.auditRead])).toBe('audit')
+    expect(resolveDefaultPage([adminPermissions.rulesRead])).toBe('rules')
+    expect(resolveDefaultPage([adminPermissions.dataRead])).toBe('data')
     expect(resolveDefaultPage([])).toBeNull()
   })
 })

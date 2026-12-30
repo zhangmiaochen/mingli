@@ -1,0 +1,67 @@
+{
+  "ok": true,
+  "base": "http://127.0.0.1:13001",
+  "steps": [
+    {
+      "step": "root login",
+      "detail": ""
+    },
+    {
+      "step": "data records rendered",
+      "detail": "明 / 已通过 / Admin UI 合成来源"
+    },
+    {
+      "step": "record detail rendered",
+      "detail": "payload + authorized source badge + history"
+    },
+    {
+      "step": "sources rendered",
+      "detail": "Admin UI 合成来源 / 已授权 / license link"
+    },
+    {
+      "step": "batch rollback result rendered",
+      "detail": "回滚结果 | 恢复 | 1 | 停用（本批次新建） | 0 | 跳过（冲突） | 0 | 已恢复记录 |  | 地 | → 版本 v3"
+    },
+    {
+      "step": "rules list rendered",
+      "detail": "sample.formula real backend rows"
+    },
+    {
+      "step": "draft created through real API",
+      "detail": "Admin UI 浏览器验证 C v1.0.4"
+    },
+    {
+      "step": "draft submitted",
+      "detail": "status in_review"
+    },
+    {
+      "step": "validation run from detail",
+      "detail": "3/3 passed; gate open; cases shown"
+    },
+    {
+      "step": "self-review rejected by backend and surfaced",
+      "detail": "操作失败：审核通过人不得是该规则版本的创建人或提交人，请由第二位管理员审核 |  | 错误代码：forbidden · 请求编号：64e597ef7ac20a45752aad57"
+    },
+    {
+      "step": "second admin approved through UI",
+      "detail": "status published"
+    },
+    {
+      "step": "impact analysis rendered on published rule",
+      "detail": "autoRecompute=false + history counts + currentPublished"
+    },
+    {
+      "step": "validation centre rendered",
+      "detail": "algorithms + categories + run history + case results"
+    }
+  ],
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+  ],
+  "expectedConsoleErrors": {
+    "401": "initial admin session probe before login",
+    "403": "intentional self-review attempt rejected by backend"
+  },
+  "unexpectedConsoleErrors": []
+}

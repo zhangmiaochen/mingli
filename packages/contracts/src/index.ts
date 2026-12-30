@@ -309,6 +309,404 @@ export interface CreateProfileShareInput {
   access: ShareAccess;
 }
 
+/* ---------------------------------------------------------------------------
+ * R1 基础资料中心（reference data）
+ * ------------------------------------------------------------------------- */
+
+export type DataSourceKind =
+  | "dictionary"
+  | "classic"
+  | "calendar"
+  | "astronomy"
+  | "astrology"
+  | "library"
+  | "knowledge"
+  | "other";
+
+export type DataAuthorizationStatus = "pending" | "authorized" | "restricted";
+
+export type DataFieldType = "text" | "textarea" | "number" | "select" | "json";
+
+export type DataReviewStatus = "draft" | "in_review" | "approved" | "rejected";
+
+/** 资料来源/授权登记。来源不物理删除，被引用时不可删除。 */
+export interface DataSource {
+  id: string;
+  code: string;
+  name: string;
+  kind: DataSourceKind | string;
+  publisher: string;
+  licenseName: string;
+  licenseUrl: string;
+  authorizationStatus: DataAuthorizationStatus | string;
+  sourceVersion: string;
+  notes: string;
+  createdBy?: string;
+  createdByEmail?: string;
+  updatedBy?: string;
+  updatedByEmail?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  recordCount?: number;
+}
+
+export interface DataSourceInput {
+  code: string;
+  name: string;
+  kind: DataSourceKind | string;
+  publisher: string;
+  licenseName: string;
+  licenseUrl: string;
+  authorizationStatus: DataAuthorizationStatus | string;
+  sourceVersion: string;
+  notes?: string;
+}
+
+export interface DatasetFieldOption {
+  value: string;
+  label: string;
+}
+
+export interface DatasetFieldSchema {
+  key: string;
+  label: string;
+  type: DataFieldType | string;
+  required: boolean;
+  help?: string;
+  /** 后端定稿为 `[{ value, label }]`。 */
+  options?: DatasetFieldOption[];
+}
+
+/** 数据集及其字段 schema（由后端迁移预置，前端动态读取，不写死数据集列表）。 */
+export interface DatasetSchema {
+  key: string;
+  name: string;
+  description?: string;
+  schemaVersion?: string;
+  fields: DatasetFieldSchema[];
+  recordCount?: number;
+  activeRecordCount?: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface DataRecord {
+  id: string;
+  /** 后端字段为 `datasetId`；`dataset` 是保留给页面的别名（由 API 归一化层同步填充）。 */
+  datasetId: string;
+  dataset: string;
+  key: string;
+  sourceId: string;
+  version: number;
+  reviewStatus: DataReviewStatus | string;
+  active: boolean;
+  payload: Record<string, unknown>;
+  createdBy?: string;
+  createdByEmail?: string;
+  updatedBy?: string;
+  updatedByEmail?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/** 不可变版本历史项；`action` 记录 created/updated/submitted/reviewed/retired/reactivated/imported/rolled_back。 */
+export interface DataRecordVersion {
+  id?: string;
+  recordId?: string;
+  version: number;
+  action?: string;
+  payload: Record<string, unknown>;
+  key?: string;
+  sourceId?: string;
+  reviewStatus?: DataReviewStatus | string;
+  active?: boolean;
+  createdBy?: string;
+  createdByEmail?: string;
+  contentAuthorId?: string;
+  contentAuthorEmail?: string;
+  reviewedBy?: string;
+  reviewedByEmail?: string;
+  reviewComment?: string;
+  reviewedAt?: string;
+  batchId?: string;
+  createdAt?: string;
+}
+
+export interface DataRecordInput {
+  datasetId: string;
+  key: string;
+  sourceId: string;
+  payload: Record<string, unknown>;
+}
+
+export interface DataRecordPatch {
+  key?: string;
+  sourceId?: string;
+  payload?: Record<string, unknown>;
+}
+
+/** 审核动作：`action` + 可选 `comment`（后端字段名）。 */
+export interface DataRecordReviewInput {
+  action: "approve" | "reject";
+  comment?: string;
+}
+
+/** 导入预览中的单条行级错误。 */
+export interface ImportPreviewError {
+  row: number;
+  column?: string;
+  field?: string;
+  code?: string;
+  message: string;
+}
+
+/** 导入预览的首屏有效行预检（前 20 条）。 */
+export interface ImportPreviewRow {
+  row: number;
+  key: string;
+  sourceId?: string;
+  payload?: Record<string, unknown>;
+  action?: string;
+  recordId?: string;
+  currentVersion?: number;
+}
+
+export interface ImportImpact {
+  create: number;
+  update: number;
+  validRows?: number;
+  errorRows?: number;
+  skippedRows?: number;
+}
+
+export interface ImportPreview {
+  datasetId: string;
+  format?: string;
+  fileName?: string;
+  columns: string[];
+  mapping: Record<string, string>;
+  totalRows: number;
+  validRows: number;
+  errorRows: number;
+  errors: ImportPreviewError[];
+  rows: ImportPreviewRow[];
+  rowsTruncated?: boolean;
+  impact: ImportImpact;
+  previewDigest: string;
+  skipInvalidRows?: boolean;
+  sourceId?: string;
+  canApply?: boolean;
+}
+
+export type ImportBatchStatus = "applied" | "rolled_back" | string;
+
+export interface ImportBatchRow {
+  id?: string;
+  row: number;
+  status?: string;
+  recordId?: string;
+  key?: string;
+  action?: string;
+  beforeVersion?: number;
+  afterVersion?: number;
+  errors?: ImportPreviewError[];
+  rollbackStatus?: string;
+  rollbackReason?: string;
+  rollbackVersion?: number;
+  rollbackObservedVersion?: number;
+}
+
+export interface ImportRollbackEntry {
+  recordId: string;
+  key: string;
+  version?: number;
+}
+
+export interface ImportRollbackSkip extends ImportRollbackEntry {
+  reason?: string;
+  expectedVersion?: number;
+  currentVersion?: number;
+}
+
+export interface ImportBatchRollback {
+  restored: ImportRollbackEntry[];
+  retired: ImportRollbackEntry[];
+  skipped: ImportRollbackSkip[];
+}
+
+export interface ImportBatch {
+  id: string;
+  datasetId: string;
+  format?: string;
+  fileName?: string;
+  fileSize?: number;
+  fileSha256?: string;
+  previewDigest?: string;
+  sourceId?: string;
+  mapping?: Record<string, string>;
+  skipInvalidRows?: boolean;
+  status: ImportBatchStatus;
+  totalRows?: number;
+  validRows?: number;
+  errorRows?: number;
+  appliedRows?: number;
+  skippedRows?: number;
+  createdBy?: string;
+  createdByEmail?: string;
+  createdAt?: string;
+  rolledBackBy?: string;
+  rolledBackByEmail?: string;
+  rolledBackAt?: string;
+  rows?: ImportBatchRow[];
+  rollback?: ImportBatchRollback;
+}
+
+/* ---------------------------------------------------------------------------
+ * R1 规则版本与算法验证中心
+ * ------------------------------------------------------------------------- */
+
+export type RuleStatus = "draft" | "in_review" | "published" | "rejected" | "retired";
+
+/** 代码所有的算法版本，只读。 */
+export interface AlgorithmVersion {
+  code: string;
+  name: string;
+  module: string;
+  version: string;
+  description?: string;
+  sourceRef?: string;
+  dependency?: string;
+  ruleKey?: string;
+  status?: string;
+  createdBy?: string;
+  createdAt?: string;
+}
+
+export interface RuleVersion {
+  id: string;
+  ruleKey: string;
+  name: string;
+  module: string;
+  version: string;
+  algorithmVersion: string;
+  scope: string;
+  description: string;
+  params: Record<string, unknown>;
+  dataRefs: string[];
+  affectedFields: string[];
+  status: RuleStatus | string;
+  changeNote: string;
+  basedOnId?: string | null;
+  createdBy?: string;
+  createdByEmail?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  submittedBy?: string;
+  submittedByEmail?: string;
+  submittedAt?: string;
+  reviewedBy?: string;
+  reviewedByEmail?: string;
+  reviewedAt?: string;
+  reviewNote?: string;
+  publishedBy?: string;
+  publishedByEmail?: string;
+  publishedAt?: string;
+  retiredBy?: string;
+  retiredByEmail?: string;
+  retiredAt?: string;
+  retireNote?: string;
+}
+
+export interface RuleVersionInput {
+  ruleKey: string;
+  name: string;
+  module: string;
+  version: string;
+  algorithmVersion: string;
+  scope: string;
+  description: string;
+  params: Record<string, unknown>;
+  dataRefs: string[];
+  affectedFields: string[];
+  changeNote: string;
+}
+
+export interface RuleReviewInput {
+  decision: "approve" | "reject";
+  note: string;
+}
+
+/** 历史引用统计。sample 按版本计数；calendar 仅总数且 versionTracked=false。 */
+export interface RuleImpactHistory {
+  versionTracked: boolean;
+  recordCount: number;
+  versionReferences: number | null;
+  ruleKeyReferences: number | null;
+  note?: string;
+}
+
+/** 影响分析：历史结果只读，不自动重算。 */
+export interface RuleImpact {
+  ruleId?: string;
+  ruleKey: string;
+  version: string;
+  module: string;
+  status?: string;
+  affectedFields: string[];
+  dataRefs: string[];
+  autoRecompute: boolean;
+  note?: string;
+  currentPublished?: Partial<RuleVersion> | null;
+  /** `history` 为后端定稿字段；`references` 保留为兼容旧响应的容错别名。 */
+  history?: RuleImpactHistory;
+  references?: Record<string, unknown>;
+  affectedProfileFields?: string[];
+}
+
+export interface ValidationCaseResult {
+  caseId?: string;
+  name: string;
+  passed: boolean;
+  expected?: unknown;
+  actual?: unknown;
+  differences?: string[];
+  message?: string;
+  status?: string;
+}
+
+export interface ValidationRun {
+  id: string;
+  category: string;
+  algorithmVersion: string;
+  status: "passed" | "failed" | string;
+  total: number;
+  passed: number;
+  failed: number;
+  durationMs: number;
+  results: ValidationCaseResult[];
+  runBy?: string;
+  runByEmail?: string;
+  createdAt?: string;
+}
+
+export interface ValidationCategory {
+  category: string;
+  name?: string;
+  description?: string;
+  status?: "available" | "planned" | string;
+  available: boolean;
+  planned?: boolean;
+  algorithmVersion?: string;
+  reason?: string;
+  /** 最新运行摘要（列表接口不返回逐用例 results）。 */
+  latestRun?: ValidationRun | null;
+}
+
+export interface ValidationRunInput {
+  category: string;
+  algorithmVersion: string;
+}
+
 export const adminPermissions = {
   dashboardRead: "admin.dashboard.read",
   usersRead: "admin.users.read",

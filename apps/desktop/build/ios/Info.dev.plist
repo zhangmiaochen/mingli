@@ -7,7 +7,7 @@
 		<key>CFBundleExecutable</key>
 		<string>mingli-desktop</string>
 		<key>CFBundleGetInfoString</key>
-		<string>R0 技术验证版本，非正式命理业务；本地离线运行，不调用 AI。</string>
+		<string>R1 本地离线工作台，非正式命理业务；R1 无账号与云同步，不调用 AI。</string>
 		<key>CFBundleIdentifier</key>
 		<string>com.mingli.platform.dev</string>
 		<key>CFBundleName</key>
@@ -15,9 +15,9 @@
 		<key>CFBundlePackageType</key>
 		<string>APPL</string>
 		<key>CFBundleShortVersionString</key>
-		<string>0.1.0-dev</string>
+		<string>0.2.0-dev</string>
 		<key>CFBundleVersion</key>
-		<string>0.1.0</string>
+		<string>0.2.0</string>
 		<key>LSRequiresIPhoneOS</key>
 		<true/>
 		<key>MinimumOSVersion</key>

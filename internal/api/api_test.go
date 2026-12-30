@@ -22,10 +22,12 @@ import (
 	"mingli.local/platform/internal/infrastructure/config"
 	"mingli.local/platform/internal/infrastructure/cryptox"
 	"mingli.local/platform/internal/infrastructure/database"
+	"mingli.local/platform/internal/modules/datacenter"
 	"mingli.local/platform/internal/modules/identity"
 	"mingli.local/platform/internal/modules/profiles"
 	"mingli.local/platform/internal/modules/samplecalc"
 	taskmod "mingli.local/platform/internal/modules/tasks"
+	"mingli.local/platform/internal/rules"
 	core "mingli.local/platform/pkg/core/samplecalc"
 )
 
@@ -91,9 +93,14 @@ func newTestEnv(t *testing.T) *testEnv {
 	if os.Getenv("TEST_SERVER_LOGS") == "1" {
 		logger = slog.New(slog.NewTextHandler(os.Stderr, nil))
 	}
+	ruleService, err := rules.NewService(ctx, db)
+	if err != nil {
+		t.Fatalf("rules service: %v", err)
+	}
 	handler := api.NewHandler(api.Dependencies{
 		Config: cfg, DB: db, Identity: identityService,
-		Sample: samplecalc.New(db), Profiles: profiles.NewService(db, box, "sqlite"), Admin: adminService, Logger: logger,
+		Sample: samplecalc.New(db), Profiles: profiles.NewService(db, box, "sqlite"),
+		Data: datacenter.NewService(db, "sqlite"), Rules: ruleService, Admin: adminService, Logger: logger,
 	})
 	server := httptest.NewServer(handler)
 	t.Cleanup(func() {

@@ -20,7 +20,7 @@ const emit = defineEmits<{
       <div class="fallback-eyebrow">LOCAL SERVICE · UNAVAILABLE</div>
       <h1 id="fallback-title">无法连接本地服务</h1>
       <p class="fallback-lead">
-        桌面端暂时读不到 Go 服务返回的本地状态，因此没有展示诊断数据。界面已进入降级状态，本机已写入的记录不会受影响。
+        桌面端暂时读不到 Go 服务返回的本地状态，因此没有展示档案、历法、数据包或诊断数据。界面已进入降级状态，本机已写入的数据不会受影响；R1 的加密数据在密钥不可用或解密失败时同样失败关闭。
       </p>
 
       <div class="error-box">
@@ -34,7 +34,7 @@ const emit = defineEmits<{
       <ul class="fallback-tips">
         <li>请通过 Wails 桌面端启动应用（<code>wails3 run</code> 或 <code>mingli-desktop.exe</code>），不要直接用浏览器打开前端页面。</li>
         <li>确认本地数据库路径可写：默认位于用户配置目录，可用环境变量 <code>MINGLI_DESKTOP_DB</code> 覆盖。</li>
-        <li>若刚修复了数据库路径，直接重试即可，服务会重新打开本地 SQLite。</li>
+        <li>若刚修复了数据库路径或加密密钥（<code>MINGLI_DESKTOP_ENCRYPTION_KEY</code> / 同目录 <code>desktop.key</code>），直接重试即可，服务会重新打开本地 SQLite。</li>
       </ul>
 
       <button type="button" class="btn btn-primary retry-btn" :disabled="retrying" @click="emit('retry')">
@@ -43,7 +43,7 @@ const emit = defineEmits<{
         {{ retrying ? "正在重新连接…" : "重新连接本地服务" }}
       </button>
 
-      <p class="fallback-foot">离线优先 · 不开启网络端口 · 不调用 AI · 诊断数据仅保存在本机</p>
+      <p class="fallback-foot">离线优先 · 不开启监听端口 · 不调用 AI · 档案与出生信息加密后仅保存在本机</p>
     </section>
   </div>
 </template>

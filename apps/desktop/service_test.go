@@ -35,14 +35,14 @@ func TestServiceStatusUsesSharedCoreVersions(t *testing.T) {
 	if status.AppVersion != AppVersion {
 		t.Errorf("AppVersion = %q, want %q", status.AppVersion, AppVersion)
 	}
-	if status.AppVersion != "0.1.0" {
-		t.Errorf("AppVersion = %q, want %q", status.AppVersion, "0.1.0")
+	if status.AppVersion != "0.2.0" {
+		t.Errorf("AppVersion = %q, want %q", status.AppVersion, "0.2.0")
 	}
 	if status.SchemaVersion != SchemaVersion {
 		t.Errorf("SchemaVersion = %q, want %q", status.SchemaVersion, SchemaVersion)
 	}
-	if status.SchemaVersion != "1" {
-		t.Errorf("SchemaVersion = %q, want %q", status.SchemaVersion, "1")
+	if status.SchemaVersion != "2" {
+		t.Errorf("SchemaVersion = %q, want %q", status.SchemaVersion, "2")
 	}
 	// These two MUST come from the root Go core package, not local copies.
 	if status.AlgorithmVersion != samplecalc.AlgorithmVersion {

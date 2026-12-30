@@ -40,7 +40,7 @@ import { LoaderCircle } from "lucide-vue-next";
 
     <p class="sk-caption">
       <LoaderCircle :size="14" class="spin" aria-hidden="true" />
-      正在连接本地服务，读取 SQLite 状态…
+      正在连接本地服务，读取 SQLite 与加密数据状态…
     </p>
   </div>
 </template>

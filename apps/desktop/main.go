@@ -42,7 +42,7 @@ func main() {
 
 	app := application.New(application.Options{
 		Name:        "综合命理与占星平台",
-		Description: "综合命理与占星平台 R0 桌面端技术验证：本地 SQLite 诊断与 Go 核心版本复用；正式业务从 R2 开始，非正式命理业务。",
+		Description: "综合命理与占星平台 R1 本地工作台：加密本地档案、离线历法快照、本地数据包校验与离线验证；非正式命理业务，R2 起才交付业务排盘。",
 		Services: []application.Service{
 			application.NewService(service),
 		},

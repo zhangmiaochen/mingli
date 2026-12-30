@@ -14,16 +14,18 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"mingli.local/platform/internal/infrastructure/cryptox"
+
 	_ "modernc.org/sqlite"
 )
 
 const (
-	// AppVersion is the R0 desktop application version. Keep it in sync with
-	// build/config.yml (info.version) and frontend/package.json.
-	AppVersion = "0.1.0"
+	// AppVersion is the R1 desktop application version. Keep it in sync with
+	// build/config.yml (info.version), frontend/package.json and README.
+	AppVersion = "0.2.0"
 	// SchemaVersion identifies the local SQLite schema described by
-	// migrationStatements. Bump it whenever the schema changes.
-	SchemaVersion = "1"
+	// schemaStatements. Bump it whenever the schema changes.
+	SchemaVersion = "2"
 	// MaxNoteRunes bounds a diagnostic note. Runes (not bytes) are counted so a
 	// Chinese note gets the same 80-character allowance as an ASCII one.
 	MaxNoteRunes = 80
@@ -37,6 +39,9 @@ const (
 	createdAtLayout = "2006-01-02T15:04:05.000000000Z07:00"
 
 	defaultBusyTimeoutMS = 5000
+
+	schemaVersionV1 = "1"
+	schemaVersionV2 = 2
 )
 
 var (
@@ -54,6 +59,16 @@ type CheckRecord struct {
 	CreatedAt string `json:"createdAt"`
 }
 
+// openPackageCheck is the result of the cold-start integrity check performed
+// when the store opens. DataPackageStatus always re-hashes the active package
+// as well, so tampering after startup is detected too.
+type openPackageCheck struct {
+	Checked   bool
+	PackageID string
+	OK        bool
+	Reason    string
+}
+
 // Store owns the local SQLite database. All access is serialized through a
 // single pooled connection: writes are tiny, and this removes in-process lock
 // contention while busy_timeout + WAL still protect against other processes
@@ -62,8 +77,16 @@ type Store struct {
 	db   *sql.DB
 	path string
 
+	// box is the AES-256-GCM key used for personal payloads. It is resolved
+	// once when the store opens; a missing or unreadable key fails closed.
+	box       *cryptox.Box
+	keySource string // "environment" or "file"
+	keyPath   string // empty when the key comes from the environment
+
 	// now is injectable so ordering tests do not depend on wall-clock time.
 	now func() time.Time
+
+	openPackage openPackageCheck
 
 	closeOnce sync.Once
 	closeErr  error
@@ -104,9 +127,9 @@ func sqliteDSN(path string) string {
 	return u.String()
 }
 
-// OpenStore creates the database directory, opens SQLite and applies the
-// idempotent local schema migration. Calling it repeatedly on the same path is
-// safe and leaves existing rows untouched.
+// OpenStore creates the database directory, resolves the device encryption key,
+// opens SQLite and applies the idempotent local schema migration. Calling it
+// repeatedly on the same path is safe and leaves existing rows untouched.
 func OpenStore(path string) (*Store, error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
@@ -120,6 +143,14 @@ func OpenStore(path string) (*Store, error) {
 		return nil, fmt.Errorf("无法创建本地数据库目录: %w", err)
 	}
 
+	// Resolve the AES-256-GCM key before touching the database: when the key
+	// is invalid or unreadable the store fails closed with a clear error
+	// instead of opening a database it could not decrypt later.
+	box, keySource, keyPath, err := loadDesktopKey(absPath)
+	if err != nil {
+		return nil, err
+	}
+
 	db, err := sql.Open("sqlite", sqliteDSN(absPath))
 	if err != nil {
 		return nil, fmt.Errorf("无法打开本地数据库: %w", err)
@@ -131,7 +162,14 @@ func OpenStore(path string) (*Store, error) {
 	db.SetConnMaxLifetime(0)
 	db.SetConnMaxIdleTime(0)
 
-	store := &Store{db: db, path: absPath, now: time.Now}
+	store := &Store{
+		db:        db,
+		path:      absPath,
+		box:       box,
+		keySource: keySource,
+		keyPath:   keyPath,
+		now:       time.Now,
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -143,73 +181,22 @@ func OpenStore(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
+	// Cold-start integrity check for the installed local data package. An
+	// invalid package never prevents the database from opening, but Status
+	// surfaces the failure and record queries refuse to serve it.
+	store.openPackage = store.checkActivePackageAtOpen(ctx)
 	return store, nil
-}
-
-// migrationStatements is the complete v1 schema. Every statement is
-// idempotent, which is what makes repeated startup migrations safe.
-var migrationStatements = []string{
-	`CREATE TABLE IF NOT EXISTS local_meta (
-		key   TEXT PRIMARY KEY,
-		value TEXT NOT NULL
-	)`,
-	`CREATE TABLE IF NOT EXISTS local_diagnostics (
-		id         TEXT PRIMARY KEY,
-		note       TEXT NOT NULL,
-		created_at TEXT NOT NULL
-	)`,
-	`CREATE INDEX IF NOT EXISTS idx_local_diagnostics_created_at
-		ON local_diagnostics(created_at DESC, id DESC)`,
-}
-
-func (s *Store) migrate(ctx context.Context) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("无法开始本地数据库迁移: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	// Read the recorded schema version first so a database created by a newer
-	// build is refused instead of being silently rewritten.
-	if _, err := tx.ExecContext(ctx, migrationStatements[0]); err != nil {
-		return fmt.Errorf("无法初始化本地元数据表: %w", err)
-	}
-	var recorded string
-	err = tx.QueryRowContext(ctx, `SELECT value FROM local_meta WHERE key = 'schema_version'`).Scan(&recorded)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		recorded = ""
-	case err != nil:
-		return fmt.Errorf("无法读取本地 schema 版本: %w", err)
-	}
-	if recorded != "" && recorded != SchemaVersion {
-		return fmt.Errorf("本地数据库 schema 版本 %q 与当前程序支持的版本 %q 不一致", recorded, SchemaVersion)
-	}
-
-	for _, stmt := range migrationStatements[1:] {
-		if _, err := tx.ExecContext(ctx, stmt); err != nil {
-			return fmt.Errorf("无法执行本地数据库迁移: %w", err)
-		}
-	}
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO local_meta(key, value) VALUES('schema_version', ?)
-		 ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-		SchemaVersion,
-	); err != nil {
-		return fmt.Errorf("无法写入本地 schema 版本: %w", err)
-	}
-	// Mirror the version into SQLite's user_version header for tooling.
-	if _, err := tx.ExecContext(ctx, `PRAGMA user_version = 1`); err != nil {
-		return fmt.Errorf("无法写入本地数据库 user_version: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("无法提交本地数据库迁移: %w", err)
-	}
-	return nil
 }
 
 // Path returns the absolute database file path.
 func (s *Store) Path() string { return s.path }
+
+// EncryptionKeySource reports where the device key came from ("environment"
+// or "file"). The key material itself is never returned or logged.
+func (s *Store) EncryptionKeySource() string { return s.keySource }
+
+// EncryptionKeyPath returns the desktop.key path when auto-generated, or "".
+func (s *Store) EncryptionKeyPath() string { return s.keyPath }
 
 // Close releases the database handle. It is safe to call more than once.
 func (s *Store) Close() error {
@@ -258,6 +245,15 @@ func newRecordID() (string, error) {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
 }
 
+// timestamp returns the store clock in the fixed-width UTC layout.
+func (s *Store) timestamp() string {
+	now := s.now
+	if now == nil {
+		now = time.Now
+	}
+	return now().UTC().Format(createdAtLayout)
+}
+
 // RecordCheck validates, trims and inserts one diagnostic note.
 func (s *Store) RecordCheck(ctx context.Context, note string) (CheckRecord, error) {
 	normalized, err := NormalizeNote(note)
@@ -268,14 +264,10 @@ func (s *Store) RecordCheck(ctx context.Context, note string) (CheckRecord, erro
 	if err != nil {
 		return CheckRecord{}, err
 	}
-	now := s.now
-	if now == nil {
-		now = time.Now
-	}
 	record := CheckRecord{
 		ID:        id,
 		Note:      normalized,
-		CreatedAt: now().UTC().Format(createdAtLayout),
+		CreatedAt: s.timestamp(),
 	}
 	if _, err := s.db.ExecContext(ctx,
 		`INSERT INTO local_diagnostics(id, note, created_at) VALUES(?, ?, ?)`,
@@ -321,6 +313,32 @@ func (s *Store) CountChecks(ctx context.Context) (int, error) {
 	var count int
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM local_diagnostics`).Scan(&count); err != nil {
 		return 0, fmt.Errorf("统计诊断记录失败: %w", err)
+	}
+	return count, nil
+}
+
+// countLocalProfiles and countCalendarRecords feed Status. They are separate
+// from the list methods so Status stays a single cheap snapshot.
+func (s *Store) countLocalProfiles(ctx context.Context) (int, error) {
+	var count int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM local_profiles`).Scan(&count); err != nil {
+		return 0, fmt.Errorf("统计本地档案失败: %w", err)
+	}
+	return count, nil
+}
+
+func (s *Store) countCalendarRecords(ctx context.Context) (int, error) {
+	var count int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM local_calendar_records`).Scan(&count); err != nil {
+		return 0, fmt.Errorf("统计本地历法记录失败: %w", err)
+	}
+	return count, nil
+}
+
+func (s *Store) countVerificationRuns(ctx context.Context) (int, error) {
+	var count int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM local_verification_runs`).Scan(&count); err != nil {
+		return 0, fmt.Errorf("统计离线验证记录失败: %w", err)
 	}
 	return count, nil
 }

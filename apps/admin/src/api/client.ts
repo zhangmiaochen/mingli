@@ -165,8 +165,13 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
     headers['X-CSRF-Token'] = csrfToken
   }
 
-  let serializedBody: string | undefined
-  if (options.body !== undefined) {
+  // FormData (file uploads) must keep the browser-generated multipart boundary, so the
+  // body is passed through untouched and no JSON Content-Type is applied. CSRF still rides
+  // on the X-CSRF-Token header above and a 401 still triggers the global session handler.
+  let serializedBody: BodyInit | undefined
+  if (typeof FormData !== 'undefined' && options.body instanceof FormData) {
+    serializedBody = options.body
+  } else if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json'
     serializedBody = JSON.stringify(options.body)
   }

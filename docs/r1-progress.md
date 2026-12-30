@@ -1,70 +1,106 @@
-# R1 阶段进展与验证记录（第一批交付）
+# R1 阶段进展与验证记录
 
 - 日期：2026-12-30
 - 分支：`feature/r1-data-foundation`
-- 范围：R1 的公共人物档案、加密、时间/历法基础与 R1 用户端界面
-- 结论：**本轮可运行范围已完成并通过验证；R1 全阶段尚未完成，不标记 R1/G1 通过。**
+- 第一批提交：`a313cd1`（加密人物档案、历法基础、R1 用户端与 Docker）
+- 第二批：基础资料中心、规则/验证中心、管理后台两页面、桌面 R1 离线工作台
+- 结论：**两批可运行范围均已完成并通过本地、PostgreSQL 容器与真实浏览器验证；R1 全阶段与 G1 尚未通过，不标记完成。**
 
-## 1. 本轮已交付
+## 1. 第一批已交付（a313cd1）
 
 | 事项 | 实现 | 对应需求 |
 |---|---|---|
-| 统一人物档案 | `profiles`：本人可管理多个档案，一个账户可保存在同一档案下的多个出生信息版本；删除级联版本与分享 | PROF-01、PROF-05、ROLE-02 |
-| 出生资料与不确定性 | 支持公历/农历/闰月，精确、约数、仅时辰、范围、未知五种准确度；未知不填时间、不用 12:00 默认值 | PROF-02、PROF-03、TIME-02 |
+| 统一人物档案 | 本人可管理多个档案；同一档案下保存多个出生信息版本；删除级联版本与分享 | PROF-01、PROF-05、ROLE-02 |
+| 出生资料与不确定性 | 公历/农历/闰月，精确、约数、仅时辰、范围、未知五种准确度；未知不填时间、不用 12:00 默认值 | PROF-02、PROF-03、TIME-02 |
 | 出生地与时区 | IANA 时区、经纬度与来源、时区确认标记、国家/省市/地点；Go 内嵌历史时区/夏令时数据 | PROF-02、TIME-01 |
-| 历史版本 | 每次出生信息修改新增版本，旧版本不更新、不删除；用户可在界面展开查看 | PROF-04、REC-02 |
-| 家庭分享 | 所有者可邀请已有用户查看/编辑、更新访问级别、撤销；仅所有者可分享/删除，未授权返回不存在 | ROLE-02、PROF-05、SEC-02 |
+| 历史版本 | 每次出生信息修改新增版本，旧版本不更新、不删除；界面可展开查看 | PROF-04、REC-02 |
+| 家庭分享 | 所有者邀请已有用户查看/编辑、更新访问级别、撤销；未授权返回不存在 | ROLE-02、PROF-05、SEC-02 |
 | 个人数据加密 | AES-256-GCM、随机 nonce、AAD 绑定记录 ID；档案、地点、时间与备注不以明文入库 | SEC-01、SEC-03 |
 | 历法基础 | 公历/农历互转、闰月、年月日时干支、天文节气、UTC/当地时刻/偏移/DST/儒略日；来源版本随结果返回 | TIME-01 至 TIME-03、ENG-02 |
-| 夏令时边界 | 精确时间 DST 缺口拒绝，回拨重叠不静默择一；约数/范围/仅时辰/未知不生成精确 instant 或时柱 | TIME-01、ENG-06 |
-| 用户端界面 | 档案列表、新建、历法预览、详情、历史版本、编辑识别信息、分享/撤销、删除、只读/可编辑权限视图、移动端适配 | PLT/角色相关的 R1 用户端范围 |
-| 开发与运维 | `DATA_ENCRYPTION_KEY` 配置、`cmd/keygen`、CI 的 PostgreSQL profile smoke、数据来源登记、ADR-0002 | SEC-03、ARC-07 |
+| 夏令时与时间边界 | 精确时间 DST 缺口拒绝、回拨重叠不静默择一；约数/范围/仅时辰/未知不生成精确 instant 或时柱 | TIME-01、ENG-06 |
+| 用户端界面 | 档案列表、新建、历法预览、详情、历史版本、编辑识别信息、分享/撤销、删除、只读/可编辑视图、移动端适配 | R1 用户端范围 |
+| 开发与运维 | `DATA_ENCRYPTION_KEY`、`cmd/keygen`、CI PostgreSQL profile smoke、数据来源登记、ADR-0002、Docker 安全响应头 | SEC-03、ARC-07 |
+| 浏览器验收 | 真实 API + Vite + Chromium 完成登录、建档、历法预览、未知时间 v2、编辑、分享、只读访问、删除 | 见下 |
 
-## 2. 验证结果
+## 2. 第二批已交付（本轮工作区）
+
+### 2.1 基础资料中心（ADM-03/04、DATA-01..08 的平台与管线）
+
+- **7 个空数据集与字段 schema**：`hanzi`、`dictionary`、`classics`、`astronomy`、`astrology`、`calendar`、`knowledge`。迁移只建 schema，**0 条真实资料、0 个预置来源**。
+- **来源/授权登记**：`/api/v1/admin/data/sources` 支持新增/查询/编辑；登记名称、发布者、许可、授权链接、授权状态、来源版本与备注；不物理删除，被引用时返回 `source_in_use`。
+- **资料记录**：
+  - 创建、编辑、提交审核、审核通过/驳回、停用、启用；`key`、`payload`、`sourceId`、版本号、审核状态、启停与审计齐全。
+  - 每次编辑/审核/停用/启用/导入/回滚都追加不可变 `reference_record_versions`，不覆盖历史。
+  - 审核人不得等于当前版本的创建人或内容作者（需第二名管理员）；审核通过还要求来源 `authorizationStatus=authorized`，否则 422 `source_not_authorized`。
+  - `hanzi` 严格校验：key=char 且单汉字；`strokeSystems` 区分 modern/kangxi/other 且允许多来源；`categories` 七类；`wuxing` 五种判定方式（英/中文别名归一）与五行、流派、来源并存，不设唯一全局属性；其余数据集按 field schema 校验。
+- **导入**：CSV / 真实 XLSX（excelize）/ JSON multipart 导入；预览字段映射、行级错误（缺必填、非法枚举、重复 key、JSON 解析、来源不存在等）、错误行报告、影响摘要；`previewDigest` 绑定文件、映射、默认来源、跳过选项与数据集版本快照，过期预览 409；有错误行默认 422 不导入，显式 `skipInvalidRows=true` 才跳过并记录；文件 ≤5MiB、≤500 行。
+- **批次回滚**：仅处理本批次且记录当前版本仍等于 `afterVersion` 的行；后续批次/人工修改进入 `version_conflict` 跳过，不覆盖。更新恢复 before 快照并追加版本；本批次新建记录置停用并追加版本，保留历史；重复回滚 409。其他批次不受影响。
+- **导出**：当前 active 记录的 CSV/JSON/XLSX；JSON/Csv/XLSX 均可回导，导入作为新草稿版本，不携带旧审核结论。
+- **权限与审计**：读 `data.read`；写/导入/回滚 `data.manage` + CSRF；`source.created/updated`、`data.record.*`、`data.import.applied/rolled_back` 全量审计。
+- **管理端页面**：资料记录（动态表单/详情/版本历史/审核/停用启用）、数据来源、导入批次（上传→预览→映射→重新预览→错误行→确认→批次详情→回滚）、导出；只读隐藏写入口。契约详见 [基础资料中心 README](../internal/modules/datacenter/README.md)。
+
+### 2.2 规则、算法与验证中心（ADM-05/10/11、ENG-01..05、R1-05/08 基础流程）
+
+- **代码所有的算法版本**：`calendar`（历法基础 0.1.0，依赖 `lunar-go@v1.4.9`）与 `sample`（工程验证样例 0.1.0）；数据库只读投影，后台无修改算法或执行脚本的接口；规则参数只保存 JSON 对象。
+- **规则版本状态机**：draft → in_review → published / rejected；rejected 可编辑回 draft；published/retired 不可改。规则键、语义版本、模块、算法版本、参数、数据引用、影响字段、变更说明、创建/提交/审核/发布/停用元数据与审计齐全。
+- **发布审批与自动退役**：只有 in_review 可审核；审核人不得是创建人或提交人；发布新版本自动退役同 ruleKey 原 published 版本，历史行保留；同 ruleKey 仅一个 published 由部分唯一索引兜底。
+- **验证门禁**：approve 前必须存在 category=module、algorithmVersion 匹配且**提交之后**的最新通过与验证运行；缺失/失败/过期分别返回 409 `validation_required` 的 `missing`/`failed`/`stale`。后台运行验证需 `rules.manage` + CSRF。
+- **算法验证中心**：`calendar` 8 例（C-01 2024-02-10 08:30 Asia/Shanghai 精确时间/农历/干支/UTC、C-02 闰月往返、C-03 立春 `2024-02-04T08:27:07Z` 与上海/檀香山当地日期、C-04 DST 缺口、C-05 回拨重叠、C-06 未知时间、C-07 历史日期、C-08 夏季 DST）；`sample` 3 例（0→7、42→133、-3→−2，含 SHA-256 输入摘要与重复确定性）。`bazi`、`ziwei`、`astrology`、`naming`、`compatibility`、`daily` 为规划占位（`available=false`），不得运行或计为通过。
+- **影响分析**：`autoRecompute=false`，说明历史只读、重算须创建新记录；sample 统计 `sample_calculations` 的本版本与同 ruleKey 引用数；calendar 统计 `birth_infos` 总数并明确 `versionTracked=false`（历法结果当前随档案读取计算，未持久化规则版本），无估算数字。
+- **回滚**：复制旧 published/retired 版本的参数创建新 draft，补丁版本递增，再经提交→验证→审批；不原地点改回线上，不覆盖历史。
+- **管理端页面**：规则列表/筛选、草稿创建与编辑、提交、验证运行与门禁状态、逐用例 expected/actual、审批/驳回、影响分析、旧版本起草回滚、停用、算法清单、验证中心与运行历史；只读角色无写按钮。
+
+### 2.3 桌面端 R1 本地工作台（R1-07、DESK-01/02、R1 离线样例）
+
+- **SQLite v2**：保留 R0 `local_diagnostics`；原地升级 v1 库并保留旧数据；新增本地档案、出生版本、历法记录、数据包/记录、验证运行表；写入 `schema_version=2` 与 `user_version=2`；高于 2 或未知 schema 拒绝打开且不改写。
+- **本地加密**：复用根 `cryptox`（AES-256-GCM），AAD 绑定 `profile:<id>` / `birth_version:<id>` / `calendar_input:<id>` / `calendar_result:<id>`；密钥优先 `MINGLI_DESKTOP_ENCRYPTION_KEY`，否则数据库同目录 `desktop.key`（0600，自动生成，不入库/日志/仓库）；错误密钥、密文篡改、跨记录替换或版本列篡改失败关闭。数据库/WAL/SHM/密钥文件扫描不到个人明文。
+- **档案与版本**：本地档案增删查、识别信息与出生信息加密保存、出生版本只增不改（SQLite 触发器保护）；未知/约数/仅时辰/范围不补默认时刻、不生成虚假精确结果；删除级联出生版本与关联历法记录，保留无关记录与 R0 诊断。
+- **离线历法**：直接调用根 `pkg/core/calendar`，支持公历/农历/闰月/时区/DST/节气/干支；可保存只读本地历法记录（加密输入/输出快照，版本、来源、warning 固化，读取时交叉校验版本列，不重算），支持列表与按档案/日期查询。
+- **离线验证**：内置 12 项黄金样例（11 历法 + 1 工程样例）全部通过，结果持久化；断网可运行。
+- **数据包**：`mingli.data-package/v1` JSON；`DownloadDataPackage(url, expectedSHA256)` 仅 http/https、20s 超时、8MiB、重定向 ≤5；SHA-256 与结构校验全部通过后才单事务入库；失败不改当前包/历史；冷启动与每次 `Status` 校验已存内容哈希，损坏显示 invalid 并拒绝记录查询；包版本、来源、校验与历史可见。
+- **Wails 绑定与前端**：`PlatformService` 保留 R0 的 3 个方法，新增 15 个 R1 方法（共 18）；绑定 1 Service / 18 Methods / 27 Models；前端只经绑定调用，无 fetch 直连；R0 诊断仍可用；R2+ 五模块禁用；界面显示本地/离线来源、schema、密钥来源、数据包状态；980×680 无横向溢出。
+- **版本**：桌面 `0.2.0`，构建资产同步；Go 模块仅因复用根历法增加 `lunar-go v1.4.9` 间接依赖，Wails 未升级。详细验证见 [桌面端 R1 验证记录](../apps/desktop/docs/R1-VERIFICATION.md)。
+
+## 3. 验证结果（Observed）
 
 | 验证项 | 结果 |
 |---|---|
 | `gofmt -l cmd internal pkg` | 无输出 |
 | `go vet ./...`（Go 1.26.12） | 通过 |
-| `go test ./...` | 全部通过；新增档案生命周期/跨用户隔离/加密字段/版本历史/DST/闰月/节气测试 |
-| `govulncheck ./...` | `No vulnerabilities found` |
-| Web `typecheck` | 通过 |
-| Web `vitest run` | **17 个文件、149 个用例全部通过** |
-| Web `pnpm build` | 通过（Vue 生产产物正常） |
-| Admin `typecheck/test/build` | 保持通过（8 个文件、86 个用例） |
-| 用户端浏览器 E2E（真实 API + Vite + Chromium） | **通过**：登录、R1 总览、建档、历法预览、保存、v2 未知时间版本、编辑、分享、只读账号查看、仅所有者操作、删除 |
-| 用户端浏览器 E2E（Docker 构建产物 + 容器 API/PostgreSQL + Chromium） | **通过**：同一套流程经 `13000` Web 入口与严格 CSP 完成，覆盖静态产物、Nginx 反向代理和只读共享视图 |
-| SQLite 加密抽查 | 接口测试验证数据库列不包含档案名称、地点、坐标明文 |
-| Docker Compose（R1 镜像 + PostgreSQL） | **通过**：五服务健康启动（api/worker/web/admin/postgres）；nginx 配置与安全响应头；Admin 登录与概览；Web 登录与样例；PostgreSQL 上加密档案、历法精确 UTC、未知时间 v2、分享列表、root 只读访问；Worker 任务成功 |
-| 容器镜像重建 | API、Web、Admin 三个镜像均由当前 Dockerfile 成功重建并参与上述冒烟；Web 镜像使用 npm 直接安装 pnpm 12，规避 Corepack 首次使用时单独下载原生二进制造成的卡顿 |
+| `go test ./... -count=1` | 全部通过：api、rules、datacenter、profiles、tasks、database、calendar、samplecalc 等 |
+| `govulncheck ./...` | `No vulnerabilities found`（含 excelize 新依赖） |
+| Web `typecheck/test/build` | 通过；17 文件、149 用例；生产构建成功 |
+| Admin `typecheck/test/build` | 通过；13 文件、**127 用例**；1822 modules，JS 380.71 kB、CSS 100.23 kB |
+| 桌面 `go vet .` / `go test -count=1 ./...` | 通过；**66 个顶层测试函数**；gofmt 无输出 |
+| 桌面前端 `typecheck/build` | 通过；1797 modules，JS 211.35 kB、CSS 67.74 kB |
+| 桌面 Wails | `wails3 generate bindings`：1 Service/18 Methods/27 Models；`wails3 build` exit 0；`bin/mingli-desktop.exe` 16,816,640 字节，SHA-256 `6903B020…98D5C00`，版本 0.2.0，go1.26.12；隔离 v1 旧库启动冒烟通过并保留 R0 诊断 |
+| 桌面无头 E2E（Edge headless + 真实 Go 服务桥接） | 63/63 通过；覆盖档案/版本、离线历法、DST、未知时间、数据包成功/失败、离线验证、级联删除、R0 诊断、980 响应式；无预期外错误 |
+| 用户端浏览器 E2E（R1 第一批，真实 API + Vite） | 通过；截图在 `apps/web/docs/screenshots/r1-*.png` |
+| 管理端浏览器 E2E（Docker 构建产物 + 容器 API/PostgreSQL 17 + Chromium） | **13 步全通过**；记录/详情/来源/导入批次回滚/规则草稿/验证门禁/自审 403/第二位管理员发布/影响分析/验证中心；无预期外 console error 或 pageerror；脚本 `apps/admin/e2e/r1_admin_e2e.py`，结果 `apps/admin/docs/r1-e2e-results.json`，11 张截图在 `apps/admin/docs/screenshots/r1-*.png` |
+| 管理端 E2E PostgreSQL 证据 | 4 个迁移；7 数据集（hanzi 2 条，其余空）；`明` v3 approved、`地` v3 draft；6 条记录版本；导入批次 2 行（1 有效/1 错误/1 跳过）已回滚；规则 1.0.1 draft、1.0.4 published；验证 sample 3/3 通过；审计含 source/data/import/rule/validation 动作 |
+| Docker Compose 五服务（R1 第二批镜像 + PostgreSQL） | 通过：健康启动、Nginx 配置与安全头、Admin 登录/概览、Web 登录/样例、加密档案与历法、未知时间 v2、分享与只读访问、Worker 任务；验证后已 `down -v` 清理 |
+| Docker 镜像重建 | API（114MB）、Web（74.4MB）、Admin（74.3MB）均由最终 Dockerfile 成功构建并参与上述验证；Web/Admin 使用 npm 安装 pnpm 12 以规避 Corepack 首次原生二进制下载卡顿 |
+| 桌面真实 exe 冒烟 | 旧 v1 库启动后 schema v2、8 张本地表、R0 诊断保留、自动 `desktop.key` 生成；进程 Responding；验证后已结束；无残留 |
+| 管理端 R1 API/UI 自动化 | Admin 127 用例（新增 41）；数据后端/API 测试、规则包/API 测试覆盖权限、CSRF、自审、来源授权、导入摘要/跳过、批次回滚冲突、发布门禁、回滚与影响真实计数；详见 [管理端 R1 验证记录](../apps/admin/docs/r1-verification.md) |
 
-浏览器 E2E 覆盖的关键结果：
+> 本机 Windows 的 `go test -race` 受运行库 `0xc0000139` 限制，未作为本地证据；CI 在 Ubuntu 配置 `-race`。PostgreSQL 的独立集成测试由 `POSTGRES_TEST_DSN`（R0 基础）与 `DATACENTER_POSTGRES_TEST_DSN`（资料中心，会清空给定测试库 public schema）开启；本轮 Docker 中的 PostgreSQL 17 已实际运行 0001–0004 迁移与完整 E2E。规则发布/验证时间顺序由规则模块的进程内严格单调时钟生成，R1 按单 API 实例部署假设；多实例时钟偏差场景需后续改造。
 
-- 新建档案精确 08:30（Asia/Shanghai）预览得到 UTC `2024-02-10T00:30:00Z`、农历 2024 年正月初一和干支；
-- 新增 v2 时选择“未知”后，请求中时间为空，预览与详情均明确显示未生成 UTC/时柱，不生成默认时刻；
-- 共享给第二个账号为 `view` 后，对方列表显示“仅查看”，详情出现只读共享提示，页面不出现编辑、新增版本、分享或删除按钮；
-- 所有者撤销/删除路径在 API 和界面联动；E2E 实际执行了删除并回到空档案列表。
+## 4. R1 尚未完成的范围与 G1 决策门
 
-截图保存在 `apps/web/docs/screenshots/r1-*.png`（本地合成数据）。
+1. **真实授权资料**：汉字、字典、笔画（现代/康熙）、读音、字义、多音字、五行五种判定、七类常用/生僻、频率/姓名用字、异体/兼容风险、典籍引文、天文/占星/历法定义的**真实数据集尚未导入**。来源登记、导入、审核、回滚与导出管线已具备，但 OPEN-04/05/06/07/08 的来源、版权、商业授权与数据版本仍待确认；不得以测试合成字“明/地/甲”或无出处数据作为验收数据。
+2. **R2 规则与数据准备（R1-06）**：八字基础、占星本命、十二星座、首批命名流派、基础合盘与每日黄历的书面规则、来源、默认配置与黄金样例；D-01 至 D-04、OPEN-01/03/05 等决策尚未签署，相关验证类别仍为规划占位，不能发布。
+   - 同时，R1 的 `calendar` 与 `sample` 引擎仍使用代码基线，**尚未消费后台发布的规则参数**；当前验证运行是对算法版本与代码内黄金样例的回归，不等于对任意新参数的业务语义验证。R2 引擎接入时必须消费发布版本、校验参数 schema 并保存版本引用，并为每个规则键补参数级样例。
+3. **历法版本持久化缺口**：R1 档案出生版本尚未保存当时使用的历法算法/规则版本与结果快照；目前历法结果随档案读取计算，规则中心影响分析只能报告 `birth_infos` 总数并明确 `versionTracked=false`。为满足 REC-01、ENG-02 与 ADM-11 的严格口径，后续需持久化计算快照并纳入影响分析；R1 不宣称此缺口已关闭。
+4. **R1 规则中心边界**：当前只有 `calendar`、`sample` 两个代码算法与验证类别；`bazi` 等六个类别只占位。八字/占星等业务引擎与规则未实现，不能作为 R1 完成项。
+5. **桌面边界**：无账号登录/云同步/冲突合并/删除传播（按 R5 与 D-08/OPEN-11 设计前置）；设备密钥为同目录文件保护，无硬件密钥/系统凭据库集成与密钥轮换；多进程写 SQLite 与 macOS/Linux 运行未压测/验证。
+6. **G1 验收**：数据授权未签署、R2 规则与标准样例未完成，因此 G1 **未通过**。R1 两批工程交付不替代数据责任与产品决策。
 
-容器验证记录：通过 WSL 中的 Docker Engine 运行 `docker compose --env-file .work/docker-smoke.env up -d --no-build`，五个容器均健康；冒烟脚本 `.work/docker-full-smoke.sh` 在 PostgreSQL 上完成档案/历法/分享/任务全链路；随后在同一套容器上用 Chromium 走完用户端流程并通过严格 CSP 检查（脚本未使用 `unsafe-eval`，改用 Playwright locator 等待）。验证后已执行 `down -v --remove-orphans` 清理容器、网络与测试数据库卷。
+## 5. 下一步
 
-## 3. 重要实现说明
+1. 冻结并签署 R1/G1 所需的数据来源与授权清单（OPEN-04/05/06/07/08）及 R2 规则口径（D-01 至 D-04、OPEN-01/03）；对已授权来源按批次导入、审核并记录校验证据。
+2. 补齐历法结果版本/快照持久化与影响分析统计，完善 REC-01/REC-02 的严格闭环。
+3. 为 R2 的八字、占星、命名、合盘、黄历实现规则版本、字段影响与验证样例，满足“未通过不得发布”。
+4. 继续桌面收口（真实窗口交互验收、平台矩阵/签名按 D-07）与 R1 数据质量专项（笔画、五行、夏令时、节气边界）。
+5. 在真实数据与规则样例具备后重新执行 G1 验收；在此之前保持 R1 进行中，不将空数据集、合成样例或规划类别冒充已完成数据。
 
-- 日历库锁定 `github.com/6tail/lunar-go@v1.4.9`（MIT），版本和来源写入输出；见 `docs/data-sources.md`。
-- 节气时刻按该库的北京标准时间参考系（UTC+08:00）记录，再换算用户 IANA 时区的当地日期；不与用户民用时区混同。
-- 年/月/日/时干支在此输出中以 `lunar-calendar-v1` 为基线，**不是八字流派规则**。R2 的立春换年、子时换日、真太阳时、旺衰用神等将独立实现并版本化。
-- 数据密钥由 `DATA_ENCRYPTION_KEY` 提供；未配置时档案接口返回 503，不降级为明文。R1 尚未实现密钥轮换/多密钥环。
-- 档案删除为硬删除并级联出生与分享；备份保留周期和删除传播需按 D-10、OPEN-11 决策。
-- 分享仅面向已有注册用户，不支持匿名公开链接或邮件邀请；分享关系属于家庭隐私元数据。
-- 容器镜像重建采用 npm 全局安装 `pnpm@12.31.0` 后执行冻结锁文件安装；构建参数 `NPM_REGISTRY` 可指向可用 npm 镜像，默认仍为官方源，未修改锁文件或依赖。
-
-## 4. R1 尚未完成的范围
-
-1. 汉字主数据、现代笔画、康熙笔画、读音、字义、多音字、五行五种判定、七类常用/生僻属性、典籍引文与来源版本。
-2. 后台资料中心 CRUD、CSV/Excel/JSON 导入预览/字段映射/重复缺失检查/错误行报告/批次回滚（ADM-03/04）。
-3. 完整算法/规则版本中心、发布审批与影响分析（ADM-05/10/11 的 R1 完整形态）——当前已有历法输出中的算法/规则版本和不可变档案版本。
-4. 桌面端本地档案、离线历法与 R1 数据包；桌面端当前仍为 R0 诊断样例。
-5. R2 首批业务所需的具体流派规则与标准样例（八字基础、占星本命、首批命名流派、合盘、黄历）；不得用占位数据或未授权资料充数。
-
-下一步顺序建议：先完成基础资料与导入/回滚和版本中心，再冻结 R2 规则与数据，再实现 R2 业务；具体领域规则与数据授权按 G1 决策门处理。
+架构与边界见 [ADR-0002](adr/0002-r1-profile-and-calendar.md)、[ADR-0003](adr/0003-r1-data-rules-offline.md)；验证基线见 [R1 黄金样例](r1-golden-samples.md)；数据来源状态见 [数据来源登记](data-sources.md)。

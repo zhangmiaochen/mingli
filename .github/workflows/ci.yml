@@ -49,12 +49,17 @@ jobs:
           --health-retries 15
     env:
       POSTGRES_TEST_DSN: postgres://mingli:mingli-test-password@127.0.0.1:5432/mingli_test?sslmode=disable
+      DATACENTER_POSTGRES_TEST_DSN: postgres://mingli:mingli-test-password@127.0.0.1:5432/mingli_datacenter_test?sslmode=disable
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
+      - name: Create data center PostgreSQL test database
+        env:
+          PGPASSWORD: mingli-test-password
+        run: psql -h 127.0.0.1 -U mingli -d mingli_test -v ON_ERROR_STOP=1 -c 'CREATE DATABASE mingli_datacenter_test'
       - name: Format check
         run: test -z "$(gofmt -l cmd internal pkg)" || (gofmt -l cmd internal pkg && exit 1)
       - name: Vet

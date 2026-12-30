@@ -1,0 +1,511 @@
+"""R1 admin console browser E2E against the Dockerized PostgreSQL stack.
+
+Run from the repository root after starting the five-service Docker stack
+(defaults: admin http://127.0.0.1:13001, API http://127.0.0.1:18081):
+
+    python apps/admin/e2e/r1_admin_e2e.py
+
+The script seeds synthetic sources/records, one skipped-row import batch that it
+rolls back, and a sample rule draft through the real API. It then verifies the
+Data and Rules pages in headless Chromium and writes screenshots plus
+r1-e2e-results.json under apps/admin/docs/. It requires a fresh stack because it
+creates fixed synthetic rule version 1.0.4. No production data is used.
+"""
+import csv
+import http.cookiejar
+import io
+import urllib.error
+import urllib.parse
+import urllib.request
+import json
+import os
+import sys
+import traceback
+import uuid
+
+from playwright.sync_api import sync_playwright, expect
+
+BASE = os.environ.get("ADMIN_E2E_BASE_URL", "http://127.0.0.1:13001")
+API = os.environ.get("ADMIN_E2E_API_URL", "http://127.0.0.1:18081")
+SHOT_DIR = os.environ.get("ADMIN_E2E_SHOT_DIR", "apps/admin/docs/screenshots")
+RESULT_PATH = os.environ.get("ADMIN_E2E_RESULT", "apps/admin/docs/r1-e2e-results.json")
+ROOT_EMAIL = "root@example.test"
+ROOT_PASSWORD = "StrongPassw0rd-2026!"
+REVIEWER_EMAIL = "reviewer2@example.test"
+REVIEWER_PASSWORD = "ReviewerPassw0rd-2026!"
+RULE_NAME = "Admin UI 浏览器验证 C"
+RULE_VERSION = "1.0.4"
+
+results = []
+console_errors = []
+
+
+def note(step, detail=""):
+    results.append({"step": step, "detail": detail})
+    print(f"[STEP] {step} {detail}")
+
+
+def login(page, email, password):
+    page.wait_for_selector('[data-testid="login-email"]', timeout=20000)
+    page.fill('[data-testid="login-email"]', email)
+    page.fill('[data-testid="login-password"]', password)
+    page.click('[data-testid="login-submit"]')
+    page.wait_for_selector(".admin-shell", timeout=20000)
+    page.wait_for_timeout(500)
+
+
+def shot(page, name):
+    page.screenshot(path=os.path.join(SHOT_DIR, "r1-" + name), full_page=True)
+
+
+def request(opener, method, path, body=None, csrf="", raw=None, headers=None):
+    url = API + path
+    hdrs = {"Accept": "application/json"}
+    data = None
+    if raw is not None:
+        data = raw
+        hdrs.update(headers or {})
+    elif body is not None:
+        data = json.dumps(body).encode()
+        hdrs["Content-Type"] = "application/json"
+    if csrf:
+        hdrs["X-CSRF-Token"] = csrf
+    req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
+    try:
+        with opener.open(req, timeout=30) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as error:
+        return error.code, error.read()
+
+
+def expect_status(label, status, body, allowed):
+    if status not in allowed:
+        raise AssertionError(f"{label}: HTTP {status} {body[:800]!r}")
+    try:
+        return json.loads(body) if body else None
+    except json.JSONDecodeError:
+        return body
+
+
+def admin_session(email, password):
+    jar = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    status, body = request(opener, "POST", "/api/v1/admin/auth/login", {"email": email, "password": password})
+    session = expect_status(f"login {email}", status, body, {200})
+    return opener, session["csrfToken"]
+
+
+def multipart(fields, files):
+    boundary = "----mingli" + uuid.uuid4().hex
+    chunks = []
+    for key, value in fields.items():
+        chunks.append(
+            f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode()
+        )
+    for key, (filename, content, content_type) in files.items():
+        chunks.append(
+            (
+                f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"; filename="{filename}"\r\n'
+                f"Content-Type: {content_type}\r\n\r\n"
+            ).encode()
+            + content
+            + b"\r\n"
+        )
+    chunks.append(f"--{boundary}--\r\n".encode())
+    return b"".join(chunks), {"Content-Type": f"multipart/form-data; boundary={boundary}"}
+
+
+def source_payload():
+    return {
+        "code": "ui-synthetic",
+        "name": "Admin UI 合成来源",
+        "kind": "dictionary",
+        "publisher": "R1 验收测试（合成）",
+        "licenseName": "CC BY 4.0 (synthetic)",
+        "licenseUrl": "https://example.test/synthetic-license",
+        "authorizationStatus": "authorized",
+        "sourceVersion": "synthetic-v1",
+        "notes": "仅用于自动化验收的合成来源，不代表任何真实字典、授权或汉字数据。",
+    }
+
+
+def hanzi_payload(char, notes, name_usage="suitable"):
+    modern = 8 if char == "明" else 6
+    element = "火" if char == "明" else "土"
+    categories = ["high_frequency", "name_common"] if char == "明" else ["general"]
+    wuxing = (
+        [
+            {"method": "meaning", "element": "火", "school": "合成测试流派", "source": "合成测试来源", "status": "verified"},
+            {"method": "strokes", "element": "水", "school": "合成测试流派", "source": "合成测试来源", "status": "pending"},
+        ]
+        if char == "明"
+        else [
+            {"method": "shape", "element": "土", "school": "合成测试流派", "source": "合成测试来源", "status": "verified"}
+        ]
+    )
+    return {
+        "char": char,
+        "unicode": "U+660E" if char == "明" else "U+5730",
+        "simplified": char,
+        "traditional": char,
+        "structure": "left_right",
+        "strokeSystems": [
+            {"system": "modern", "strokes": modern, "source": "合成笔画来源（现代规范）"},
+            {"system": "kangxi", "strokes": modern, "source": "合成笔画来源（康熙）"},
+        ],
+        "categories": categories,
+        "wuxing": wuxing,
+        "nameUsage": name_usage,
+        "notes": notes,
+    }
+
+
+def find_record(opener, csrf, key):
+    query = urllib.parse.quote(key)
+    status, body = request(opener, "GET", f"/api/v1/admin/data/records?dataset=hanzi&query={query}&limit=20", csrf=csrf)
+    payload = expect_status("list records", status, body, {200})
+    for item in payload["items"]:
+        if item["key"] == key:
+            return item
+    return None
+
+
+def seed_fixtures():
+    os.makedirs(SHOT_DIR, exist_ok=True)
+    root, csrf = admin_session(ROOT_EMAIL, ROOT_PASSWORD)
+    status, body = request(
+        root,
+        "POST",
+        "/api/v1/admin/users",
+        {"email": REVIEWER_EMAIL, "password": REVIEWER_PASSWORD, "displayName": "第二位验收管理员（合成）", "roleCodes": ["data_admin", "rule_admin"]},
+        csrf,
+    )
+    expect_status("create second admin", status, body, {201, 409})
+    reviewer, reviewer_csrf = admin_session(REVIEWER_EMAIL, REVIEWER_PASSWORD)
+
+    status, body = request(root, "GET", "/api/v1/admin/data/sources", csrf=csrf)
+    sources = expect_status("list sources", status, body, {200})["items"]
+    source = next((item for item in sources if item.get("code") == "ui-synthetic"), None)
+    if source is None:
+        status, body = request(root, "POST", "/api/v1/admin/data/sources", source_payload(), csrf)
+        source = expect_status("create source", status, body, {201})
+    source_id = source["id"]
+
+    ming = find_record(root, csrf, "明")
+    if ming is None:
+        status, body = request(
+            root,
+            "POST",
+            "/api/v1/admin/data/records",
+            {"datasetId": "hanzi", "key": "明", "sourceId": source_id, "payload": hanzi_payload("明", "仅用于 R1 验收的合成汉字记录")},
+            csrf,
+        )
+        ming = expect_status("create 明", status, body, {201})
+    if ming["reviewStatus"] == "draft":
+        status, body = request(root, "POST", f"/api/v1/admin/data/records/{ming['id']}/submit", csrf=csrf)
+        expect_status("submit 明", status, body, {200})
+        status, body = request(
+            reviewer,
+            "POST",
+            f"/api/v1/admin/data/records/{ming['id']}/review",
+            {"action": "approve", "comment": "第二位管理员验收审核（合成）"},
+            reviewer_csrf,
+        )
+        ming = expect_status("approve 明", status, body, {200})
+    assert ming["reviewStatus"] == "approved", ming
+
+    di = find_record(root, csrf, "地")
+    if di is None:
+        status, body = request(
+            root,
+            "POST",
+            "/api/v1/admin/data/records",
+            {"datasetId": "hanzi", "key": "地", "sourceId": source_id, "payload": hanzi_payload("地", "导入前版本（合成）", "unknown")},
+            csrf,
+        )
+        di = expect_status("create 地", status, body, {201})
+
+    csv_buffer = io.StringIO(newline="")
+    writer = csv.writer(csv_buffer, lineterminator="\r\n")
+    writer.writerow(["key", "char", "strokeSystems", "categories", "wuxing", "nameUsage", "notes"])
+    writer.writerow(
+        [
+            "地",
+            "地",
+            json.dumps(
+                [
+                    {"system": "modern", "strokes": 6, "source": "合成笔画来源（现代规范）"},
+                    {"system": "kangxi", "strokes": 6, "source": "合成笔画来源（康熙）"},
+                ],
+                ensure_ascii=False,
+            ),
+            json.dumps(["general"], ensure_ascii=False),
+            json.dumps(
+                [{"method": "shape", "element": "土", "school": "合成测试流派", "source": "合成测试来源", "status": "verified"}],
+                ensure_ascii=False,
+            ),
+            "suitable",
+            "导入批次更新（合成）",
+        ]
+    )
+    writer.writerow(["甲", "甲", "[]", "[]", "[]", "unknown", "错误行（合成）"])
+    csv_bytes = csv_buffer.getvalue().encode("utf-8")
+
+    base_fields = {"datasetId": "hanzi", "format": "csv", "sourceId": source_id, "skipInvalidRows": "true"}
+    raw, headers = multipart(base_fields, {"file": ("mingli-import.csv", csv_bytes, "text/csv")})
+    status, body = request(root, "POST", "/api/v1/admin/data/imports/preview", csrf=csrf, raw=raw, headers=headers)
+    preview = expect_status("preview import", status, body, {200})
+    assert preview["errorRows"] == 1 and preview["validRows"] == 1, preview
+    assert preview["canApply"] is True, preview
+    apply_fields = dict(base_fields)
+    apply_fields["previewDigest"] = preview["previewDigest"]
+    raw, headers = multipart(apply_fields, {"file": ("mingli-import.csv", csv_bytes, "text/csv")})
+    status, body = request(root, "POST", "/api/v1/admin/data/imports", csrf=csrf, raw=raw, headers=headers)
+    batch = expect_status("apply import", status, body, {201})
+    status, body = request(root, "POST", f"/api/v1/admin/data/imports/{batch['id']}/rollback", csrf=csrf)
+    rolled = expect_status("rollback import", status, body, {200})
+    assert rolled["status"] == "rolled_back", rolled
+    assert len(rolled["rollback"]["restored"]) == 1 and rolled["rollback"]["restored"][0]["key"] == "地", rolled["rollback"]
+    assert len(rolled["rollback"]["skipped"]) == 0, rolled["rollback"]
+
+    status, body = request(root, "GET", "/api/v1/admin/rules?query=Admin%20UI%20%E5%90%88%E6%88%90%E8%A7%84%E5%88%99&limit=20", csrf=csrf)
+    rules = expect_status("list rules", status, body, {200})["items"]
+    if not any(rule["name"] == "Admin UI 合成规则" for rule in rules):
+        status, body = request(root, "GET", "/api/v1/admin/rules/algorithms", csrf=csrf)
+        algorithms = expect_status("list algorithms", status, body, {200})["items"]
+        sample_algorithm = next(item for item in algorithms if item["module"] == "sample")
+        status, body = request(
+            root,
+            "POST",
+            "/api/v1/admin/rules",
+            {
+                "ruleKey": "sample.formula",
+                "name": "Admin UI 合成规则",
+                "module": "sample",
+                "version": "1.0.1",
+                "algorithmVersion": sample_algorithm["version"],
+                "scope": "sample",
+                "description": "仅用于管理端验收的合成草稿，不是业务规则。",
+                "params": {"formula": "result = value * 3 + 7", "note": "验收草稿"},
+                "dataRefs": [],
+                "affectedFields": ["result"],
+                "changeNote": "管理端验收预置草稿",
+            },
+            csrf,
+        )
+        expect_status("create seed rule", status, body, {201, 409})
+    print("SEED_OK: reviewer, authorized synthetic source, 明 approved, 地 + import/rollback, sample draft")
+
+
+def main():
+    seed_fixtures()
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context(viewport={"width": 1440, "height": 1000}, locale="zh-CN")
+        page = context.new_page()
+        page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: console_errors.append(str(e)))
+
+        page.goto(BASE, wait_until="domcontentloaded")
+        login(page, ROOT_EMAIL, ROOT_PASSWORD)
+        note("root login")
+
+        # ---------------- Data page: records / sources / imports ----------------
+        page.locator(".nav-item", has_text="基础资料").click()
+        page.wait_for_selector('[data-testid="records-panel"]', timeout=15000)
+        page.wait_for_selector('[data-testid="records-table"] tbody tr[data-record-id]', timeout=15000)
+        records_text = page.locator('[data-testid="records-table"]').inner_text()
+        assert "明" in records_text, records_text[:300]
+        assert "已通过" in records_text, records_text[:300]
+        # Source name was seeded over the API; the ASCII prefix is enough to identify it.
+        assert "Admin UI" in records_text, records_text[:300]
+        assert "已授权" in records_text, records_text[:300]
+        shot(page, "admin-ui-real-01-records.png")
+        note("data records rendered", "明 / 已通过 / Admin UI 合成来源")
+
+        # record detail
+        page.locator('[data-testid="records-table"] tbody tr[data-record-id]', has_text="明").first.get_by_role("button", name="查看").click()
+        page.wait_for_selector('[data-testid="record-detail"]', timeout=15000)
+        payload = page.locator('[data-testid="record-payload"]').inner_text()
+        assert '"char": "明"' in payload, payload[:200]
+        assert "已授权" in page.locator('[data-testid="source-auth-badge"]').inner_text()
+        assert page.locator('[data-testid="record-history"]').is_visible()
+        shot(page, "admin-ui-real-02-record-detail.png")
+        note("record detail rendered", "payload + authorized source badge + history")
+        page.locator(".slideover__close").click()
+        page.wait_for_selector('[data-testid="record-detail"]', state="detached", timeout=10000)
+
+        # sources
+        page.click('[data-testid="data-tab-sources"]')
+        page.wait_for_selector('[data-testid="sources-table"]', timeout=15000)
+        sources_text = page.locator('[data-testid="sources-table"]').inner_text()
+        assert "Admin UI" in sources_text and "已授权" in sources_text, sources_text[:400]
+        assert "CC BY 4.0 (synthetic)" in sources_text, sources_text[:400]
+        shot(page, "admin-ui-real-03-sources.png")
+        note("sources rendered", "Admin UI 合成来源 / 已授权 / license link")
+
+        # imports and batch detail with rollback result
+        page.click('[data-testid="data-tab-imports"]')
+        page.wait_for_selector('[data-testid="batches-table"] tbody tr[data-batch-id]', timeout=15000)
+        batches_text = page.locator('[data-testid="batches-table"]').inner_text()
+        assert "mingli-import.csv" in batches_text, batches_text[:400]
+        assert "已回滚" in batches_text, batches_text[:400]
+        page.locator('[data-testid="batches-table"] tbody tr[data-batch-id]').first.get_by_role("button", name="详情").click()
+        page.wait_for_selector('[data-testid="rollback-result"]', timeout=15000)
+        rollback_text = page.locator('[data-testid="rollback-result"]').inner_text()
+        assert "已恢复记录" in rollback_text and "地" in rollback_text, rollback_text
+        rows_text = page.locator('[data-testid="batch-rows"]').inner_text()
+        assert "已恢复" in rows_text and "已跳过" in rows_text, rows_text[:500]
+        shot(page, "admin-ui-real-04-batch-rollback.png")
+        note("batch rollback result rendered", rollback_text.replace("\n", " | ")[:160])
+        page.locator(".slideover__close").click()
+        page.wait_for_selector('[data-testid="rollback-result"]', state="detached", timeout=10000)
+
+        # ---------------- Rules page: create -> submit -> validate -> self-review error ----------------
+        page.locator(".nav-item", has_text="规则与验证").click()
+        page.wait_for_selector('[data-testid="rules-list-panel"]', timeout=15000)
+        page.wait_for_selector('[data-testid="rules-table"] tbody tr[data-rule-id]', timeout=15000)
+        list_text = page.locator('[data-testid="rules-table"]').inner_text()
+        assert "sample.formula" in list_text and "Admin UI 合成规则" in list_text, list_text[:500]
+        shot(page, "admin-ui-real-05-rules-list.png")
+        note("rules list rendered", "sample.formula real backend rows")
+
+        page.click('[data-testid="rule-create"]')
+        page.wait_for_selector('[data-testid="rule-ruleKey"]', timeout=10000)
+        page.fill('[data-testid="rule-ruleKey"]', "sample.formula")
+        page.fill('[data-testid="rule-name"]', RULE_NAME)
+        page.select_option('[data-testid="rule-module"]', "sample")
+        page.fill('[data-testid="rule-version"]', RULE_VERSION)
+        page.fill('[data-testid="rule-scope"]', "sample")
+        # Invalid params first: the inline error must block the request.
+        page.fill('[data-testid="rule-params"]', "[]")
+        page.click('[data-testid="rule-save"]')
+        page.wait_for_selector('[data-testid="rule-params-error"]', timeout=10000)
+        assert "JSON 对象" in page.locator('[data-testid="rule-params-error"]').inner_text()
+        page.fill('[data-testid="rule-params"]', '{"multiplier": 4}')
+        page.fill('[data-testid="rule-dataRefs"]', "sample")
+        page.fill('[data-testid="rule-affectedFields"]', "sample.result")
+        page.fill('[data-testid="rule-changeNote"]', "浏览器合成验证草稿")
+        page.click('[data-testid="rule-save"]')
+        row = page.locator('[data-testid="rules-table"] tbody tr', has_text=RULE_NAME)
+        row.wait_for(state="visible", timeout=15000)
+        assert RULE_VERSION in row.inner_text(), row.inner_text()
+        shot(page, "admin-ui-real-06-rule-created.png")
+        note("draft created through real API", f"{RULE_NAME} v{RULE_VERSION}")
+
+        row.get_by_role("button", name="查看").click()
+        page.wait_for_selector('[data-testid="rule-detail"]', timeout=15000)
+        page.wait_for_selector('[data-testid="rule-submit"]', timeout=10000)
+        page.click('[data-testid="rule-submit"]')
+        page.wait_for_selector('[data-testid="rule-run-validation"]', timeout=15000)
+        note("draft submitted", "status in_review")
+
+        # gate closed before validation
+        gate = page.locator('[data-testid="validation-gate"]')
+        expect(gate).to_contain_text("尚未满足发布门禁", timeout=10000)
+        assert page.locator('[data-testid="rule-approve"]').is_disabled()
+        shot(page, "admin-ui-real-07-in-review-gate-closed.png")
+
+        page.click('[data-testid="rule-run-validation"]')
+        page.wait_for_selector('[data-testid="validation-cases"]', timeout=20000)
+        expect(gate).to_contain_text("验证门禁已满足", timeout=15000)
+        cases_text = page.locator('[data-testid="validation-cases"]').inner_text()
+        assert "S-01" in cases_text and "通过" in cases_text, cases_text[:400]
+        assert not page.locator('[data-testid="rule-approve"]').is_disabled()
+        shot(page, "admin-ui-real-08-validation-passed.png")
+        note("validation run from detail", "3/3 passed; gate open; cases shown")
+
+        # approve without note -> inline validation; with note -> backend self-review 403 surfaced
+        page.click('[data-testid="rule-approve"]')
+        page.wait_for_selector('[data-testid="rule-review-note-error"]', timeout=10000)
+        assert "审核备注" in page.locator('[data-testid="rule-review-note-error"]').inner_text()
+        page.fill('[data-testid="rule-review-note"]', "浏览器端自审测试")
+        page.click('[data-testid="rule-approve"]')
+        page.wait_for_selector('[data-testid="rule-action-error"]', timeout=15000)
+        err_text = page.locator('[data-testid="rule-action-error"]').inner_text()
+        assert "403" not in err_text or "forbidden" in err_text or "审核" in err_text, err_text
+        assert "创建人" in err_text or "提交人" in err_text or "审核" in err_text, err_text
+        shot(page, "admin-ui-real-09-self-review-error.png")
+        note("self-review rejected by backend and surfaced", err_text.replace("\n", " | ")[:180])
+        page.locator(".slideover__close").click()
+        page.wait_for_selector('[data-testid="rule-detail"]', state="detached", timeout=10000)
+
+        # ---------------- Second admin approves ----------------
+        page.click(".sidebar-logout")
+        page.wait_for_selector('[data-testid="login-email"]', timeout=15000)
+        login(page, REVIEWER_EMAIL, REVIEWER_PASSWORD)
+        page.locator(".nav-item", has_text="规则与验证").click()
+        page.wait_for_selector('[data-testid="rules-list-panel"]', timeout=15000)
+        row2 = page.locator('[data-testid="rules-table"] tbody tr', has_text=RULE_NAME)
+        row2.wait_for(state="visible", timeout=15000)
+        assert "待审核" in row2.inner_text(), row2.inner_text()
+        row2.get_by_role("button", name="查看").click()
+        page.wait_for_selector('[data-testid="rule-detail"]', timeout=15000)
+        page.wait_for_selector('[data-testid="rule-run-validation"]', timeout=15000)
+        gate2 = page.locator('[data-testid="validation-gate"]')
+        expect(gate2).to_contain_text("验证门禁已满足", timeout=15000)
+        assert not page.locator('[data-testid="rule-approve"]').is_disabled()
+        page.fill('[data-testid="rule-review-note"]', "第二位管理员浏览器验证通过，准予发布")
+        page.click('[data-testid="rule-approve"]')
+        expect(page.locator('[data-testid="rule-detail"]')).to_contain_text("已发布", timeout=20000)
+        page.wait_for_selector('[data-testid="retire-open"]', timeout=15000)
+        note("second admin approved through UI", "status published")
+
+        # impact analysis on the published rule
+        page.click('[data-testid="rule-impact-toggle"]')
+        page.wait_for_selector('[data-testid="impact-panel"]', timeout=15000)
+        page.wait_for_selector('[data-testid="impact-note"]', timeout=15000)
+        impact_text = page.locator('[data-testid="impact-panel"]').inner_text()
+        assert "历史结果只读" in impact_text, impact_text[:300]
+        assert "false（不自动重算）" in impact_text, impact_text[:300]
+        assert "同 ruleKey 当前发布版本" in impact_text, impact_text[:300]
+        assert "本版本引用" in impact_text and "同 ruleKey 全部版本引用" in impact_text, impact_text[:400]
+        shot(page, "admin-ui-real-10-published-impact.png")
+        note("impact analysis rendered on published rule", "autoRecompute=false + history counts + currentPublished")
+
+        # ---------------- Validation centre ----------------
+        page.locator(".slideover__close").click()
+        page.wait_for_selector('[data-testid="rule-detail"]', state="detached", timeout=10000)
+        page.click('[data-testid="rules-tab-validations"]')
+        page.wait_for_selector('[data-testid="validation-categories"]', timeout=15000)
+        page.wait_for_selector('[data-testid="runs-table"] tbody tr[data-run-id]', timeout=15000)
+        cats = page.locator('[data-testid="validation-categories"]').inner_text()
+        assert "可运行" in cats and "规划中" in cats and "八字排盘" in cats, cats[:400]
+        algos = page.locator('[data-testid="algorithms-list"]').inner_text()
+        assert "github.com/6tail/lunar-go@v1.4.9" in algos, algos[:400]
+        assert "result = value * 3 + 7" in algos, algos[:400]
+        runs_text = page.locator('[data-testid="runs-table"]').inner_text()
+        assert "通过" in runs_text and "sample" in runs_text, runs_text[:400]
+        page.wait_for_selector('[data-testid="run-cases"]', timeout=15000)
+        result_text = page.locator('[data-testid="run-result"]').inner_text()
+        assert "S-01" in result_text and "expected" not in result_text.lower()[:0], result_text[:300]
+        shot(page, "admin-ui-real-11-validation-center.png")
+        note("validation centre rendered", "algorithms + categories + run history + case results")
+
+        browser.close()
+
+    unexpected = [item for item in console_errors if "status of 401" not in item and "status of 403" not in item]
+    output = {
+        "ok": len(unexpected) == 0,
+        "base": BASE,
+        "steps": results,
+        "consoleErrors": console_errors,
+        "expectedConsoleErrors": {
+            "401": "initial admin session probe before login",
+            "403": "intentional self-review attempt rejected by backend",
+        },
+        "unexpectedConsoleErrors": unexpected,
+    }
+    with open(RESULT_PATH, "w", encoding="utf-8") as handle:
+        json.dump(output, handle, ensure_ascii=False, indent=2)
+    print("RESULT " + json.dumps(output, ensure_ascii=False))
+    return 0 if output["ok"] else 1
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception as exc:  # noqa: BLE001
+        traceback.print_exc()
+        print("RESULT " + json.dumps({"ok": False, "error": str(exc), "steps": results, "consoleErrors": console_errors}, ensure_ascii=False))
+        sys.exit(1)

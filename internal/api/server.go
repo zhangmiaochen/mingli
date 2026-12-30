@@ -12,9 +12,11 @@ import (
 	"mingli.local/platform/internal/admin"
 	"mingli.local/platform/internal/infrastructure/config"
 	"mingli.local/platform/internal/infrastructure/httpx"
+	"mingli.local/platform/internal/modules/datacenter"
 	"mingli.local/platform/internal/modules/identity"
 	"mingli.local/platform/internal/modules/profiles"
 	"mingli.local/platform/internal/modules/samplecalc"
+	"mingli.local/platform/internal/rules"
 )
 
 type Dependencies struct {
@@ -23,6 +25,8 @@ type Dependencies struct {
 	Identity *identity.Service
 	Sample   *samplecalc.Service
 	Profiles *profiles.Service
+	Data     *datacenter.Service
+	Rules    *rules.Service
 	Admin    *admin.Service
 	Logger   *slog.Logger
 }
@@ -33,6 +37,8 @@ type handler struct {
 	identity *identity.Service
 	sample   *samplecalc.Service
 	profiles *profiles.Service
+	data     *datacenter.Service
+	rules    *rules.Service
 	admin    *admin.Service
 	logger   *slog.Logger
 }
@@ -44,6 +50,8 @@ func NewHandler(deps Dependencies) http.Handler {
 		identity: deps.Identity,
 		sample:   deps.Sample,
 		profiles: deps.Profiles,
+		data:     deps.Data,
+		rules:    deps.Rules,
 		admin:    deps.Admin,
 		logger:   deps.Logger,
 	}
@@ -96,6 +104,54 @@ func NewHandler(deps Dependencies) http.Handler {
 			r.With(h.requirePermission(identity.PermAuditRead)).Get("/admin/audit-logs", h.adminListAudit)
 			r.With(h.requirePermission(identity.PermTasksRead)).Get("/admin/tasks", h.adminListTasks)
 			r.With(h.requirePermission(identity.PermSystemManage), h.requireCSRF).Post("/admin/tasks", h.adminEnqueueEchoTask)
+
+			// R1 reference data center (ADM-03/04, DATA-01..08). Reads require
+			// admin.data.read; every write, import and rollback requires
+			// admin.data.manage plus CSRF.
+			r.With(h.requirePermission(identity.PermDataRead)).Get("/admin/data/sources", h.dataListSources)
+			r.With(h.requirePermission(identity.PermDataManage), h.requireCSRF).Post("/admin/data/sources", h.dataCreateSource)
+			r.With(h.requirePermission(identity.PermDataRead)).Get("/admin/data/sources/{id}", h.dataGetSource)
+			r.With(h.requirePermission(identity.PermDataManage), h.requireCSRF).Patch("/admin/data/sources/{id}", h.dataUpdateSource)
+			r.With(h.requirePermission(identity.PermDataManage), h.requireCSRF).Delete("/admin/data/sources/{id}", h.dataDeleteSource)
+
+			r.With(h.requirePermission(identity.PermDataRead)).Get("/admin/data/datasets", h.dataListDatasets)
+			r.With(h.requirePermission(identity.PermDataRead)).Get("/admin/data/datasets/{key}", h.dataGetDataset)
+
+			r.With(h.requirePermission(identity.PermDataRead)).Get("/admin/data/records", h.dataListRecords)
+			r.With(h.requirePermission(identity.PermDataManage), h.requireCSRF).Post("/admin/data/records", h.dataCreateRecord)
+			r.With(h.requirePermission(identity.PermDataRead)).Get("/admin/data/records/{id}", h.dataGetRecord)
+			r.With(h.requirePermission(identity.PermDataManage), h.requireCSRF).Patch("/admin/data/records/{id}", h.dataUpdateRecord)
+			r.With(h.requirePermission(identity.PermDataRead)).Get("/admin/data/records/{id}/history", h.dataRecordHistory)
+			r.With(h.requirePermission(identity.PermDataManage), h.requireCSRF).Post("/admin/data/records/{id}/submit", h.dataSubmitRecord)
+			r.With(h.requirePermission(identity.PermDataManage), h.requireCSRF).Post("/admin/data/records/{id}/review", h.dataReviewRecord)
+			r.With(h.requirePermission(identity.PermDataManage), h.requireCSRF).Post("/admin/data/records/{id}/retire", h.dataRetireRecord)
+			r.With(h.requirePermission(identity.PermDataManage), h.requireCSRF).Post("/admin/data/records/{id}/reactivate", h.dataReactivateRecord)
+
+			r.With(h.requirePermission(identity.PermDataManage), h.requireCSRF).Post("/admin/data/imports/preview", h.dataPreviewImport)
+			r.With(h.requirePermission(identity.PermDataManage), h.requireCSRF).Post("/admin/data/imports", h.dataApplyImport)
+			r.With(h.requirePermission(identity.PermDataRead)).Get("/admin/data/imports", h.dataListImports)
+			r.With(h.requirePermission(identity.PermDataRead)).Get("/admin/data/imports/{id}", h.dataGetImport)
+			r.With(h.requirePermission(identity.PermDataManage), h.requireCSRF).Post("/admin/data/imports/{id}/rollback", h.dataRollbackImport)
+
+			r.With(h.requirePermission(identity.PermDataRead)).Get("/admin/data/export", h.dataExport)
+
+			// R1 rule/algorithm version center (ADM-05/10/11, ENG-01..05).
+			// Reads require admin.rules.read; every write and validation run
+			// requires admin.rules.manage plus CSRF. Algorithm baselines are
+			// code-owned and read-only; there is no write route for them.
+			r.With(h.requirePermission(identity.PermRulesRead)).Get("/admin/rules/algorithms", h.listRuleAlgorithms)
+			r.With(h.requirePermission(identity.PermRulesRead)).Get("/admin/rules/validations", h.listValidationCategories)
+			r.With(h.requirePermission(identity.PermRulesRead)).Get("/admin/rules/validations/runs", h.listValidationRuns)
+			r.With(h.requirePermission(identity.PermRulesRead)).Get("/admin/rules", h.listRuleVersions)
+			r.With(h.requirePermission(identity.PermRulesManage), h.requireCSRF).Post("/admin/rules", h.createRuleVersion)
+			r.With(h.requirePermission(identity.PermRulesManage), h.requireCSRF).Post("/admin/rules/validations/run", h.runValidation)
+			r.With(h.requirePermission(identity.PermRulesRead)).Get("/admin/rules/{id}", h.getRuleVersion)
+			r.With(h.requirePermission(identity.PermRulesRead)).Get("/admin/rules/{id}/impact", h.ruleVersionImpact)
+			r.With(h.requirePermission(identity.PermRulesManage), h.requireCSRF).Patch("/admin/rules/{id}", h.updateRuleVersion)
+			r.With(h.requirePermission(identity.PermRulesManage), h.requireCSRF).Post("/admin/rules/{id}/submit", h.submitRuleVersion)
+			r.With(h.requirePermission(identity.PermRulesManage), h.requireCSRF).Post("/admin/rules/{id}/review", h.reviewRuleVersion)
+			r.With(h.requirePermission(identity.PermRulesManage), h.requireCSRF).Post("/admin/rules/{id}/rollback", h.rollbackRuleVersion)
+			r.With(h.requirePermission(identity.PermRulesManage), h.requireCSRF).Post("/admin/rules/{id}/retire", h.retireRuleVersion)
 		})
 	})
 	return r

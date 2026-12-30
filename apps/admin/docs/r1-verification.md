@@ -1,0 +1,100 @@
+# 运营管理后台 R1 · 基础资料与规则中心验证记录
+
+- 日期：2026-12-30（Asia/Shanghai）
+- 分支：`feature/r1-data-foundation`
+- 范围：R1 第二批的管理端“基础资料”与“规则与验证”页面、API 客户端与共享契约
+- 结论：**在 Docker Compose + PostgreSQL 17 的真实后端上通过浏览器验收；合成夹具和限制见下。**
+
+## 1. 自动化门禁
+
+| 门禁 | 命令 | 结果 |
+|---|---|---|
+| 严格类型检查 | `pnpm --filter @mingli/admin typecheck` | exit 0 |
+| 单元/组件测试 | `pnpm --filter @mingli/admin test` | **13 个文件、127 个用例全部通过**（原 R0 86 + 新增 41） |
+| 生产构建 | `pnpm --filter @mingli/admin build` | exit 0；1822 modules；JS 380.71 kB（gzip 113.35 kB）、CSS 100.23 kB（gzip 17.50 kB） |
+
+新增/修改的测试域：
+
+- `DataPage.spec.ts`（9）、`RulesPage.spec.ts`（7）、`AppNavigation.spec.ts`（2）、`dataApi.spec.ts`（7）、`dataCenter.spec.ts`（16）；`permissions.spec.ts` 更新页序并增加 `data.read` / `rules.read` 断言。
+- 覆盖权限门禁、只读隐藏写入口、动态字段表单与 JSON 校验、导入预览/映射/错误行/摘要、批次回滚、规则草稿校验、审批门禁、验证运行、影响分析、回滚/停用入口。
+
+## 2. 真实全栈浏览器 E2E
+
+运行环境：`docker compose --env-file .work/docker-smoke.env up -d --no-build`，PostgreSQL 17 + API + worker + web + admin；管理端入口 `http://127.0.0.1:13001`，API `http://127.0.0.1:18081`。脚本 [r1_admin_e2e.py](../e2e/r1_admin_e2e.py) 先通过真实 API 建立合成夹具，再用 Chromium 操作最终构建产物；结果文件 [r1-e2e-results.json](r1-e2e-results.json)。
+
+脚本运行：`python apps/admin/e2e/r1_admin_e2e.py`（需要干净栈；写入固定合成规则版本 `1.0.4`）。全部合成夹具明确标注 synthetic，不代表真实字典、典籍或命理规则。
+
+### 2.1 步骤结果（13 项全通过）
+
+| 步骤 | 结果 |
+|---|---|
+| root 登录、进入“基础资料” | 通过；7 个数据集动态加载，资料列表出现“明 / 已通过 / Admin UI 合成来源 / 已授权” |
+| 查看记录详情 | 通过；payload、授权来源徽章、不可变版本历史可见 |
+| 数据来源 | 通过；授权状态、许可名称与链接可见 |
+| 导入批次与回滚结果 | 通过；`mingli-import.csv` 状态“已回滚”，回滚结果“已恢复记录 1 / 停用（本批新建）0 / 版本冲突 0”，行明细含“已恢复”“已跳过” |
+| 规则草稿创建（真实 API） | 通过；“Admin UI 浏览器验证 C”v1.0.4 成功创建；`params=[]` 被表单校验拦截；改为 JSON 对象后保存成功 |
+| 提交审核 | 通过；状态进入 `in_review` |
+| 验证门禁关闭 | 通过；显示“尚未满足发布门禁”，通过按钮禁用 |
+| 详情内运行验证 | 通过；`sample` 3/3 通过，逐用例结果可见，门禁打开 |
+| 自审禁止 | 通过；root 尝试审核自己创建/提交的版本被后端 403 拒绝，UI 展示原因与 requestId |
+| 第二位管理员审批 | 通过；`reviewer2`（data_admin + rule_admin）在浏览器内登录、填写备注并发布成功 |
+| 影响分析 | 通过；`autoRecompute=false`、同 `ruleKey` 当前发布版本、本版本引用与同 ruleKey 全部版本引用、历史只读说明均可见 |
+| 验证中心 | 通过；算法清单、8 个验证类别（2 个可运行 + 6 个规划）、运行历史与逐用例 expected/actual 可见 |
+| 浏览器稳定性 | `unexpectedConsoleErrors: []`；仅两条预期错误：登录前会话探测 401、自审故意触发的 403；无 pageerror |
+
+### 2.2 PostgreSQL 侧证据（同一次运行）
+
+- `schema_migrations`：4 个迁移（0001–0004）。
+- 数据集：7 个；`hanzi` 2 条记录，其余 0 条（无虚构业务数据）。
+- `reference_records`：`明 v3 approved active`、`地 v3 draft active`；`reference_record_versions` 6 行（编辑/审核/导入/回滚均追加，不覆盖）。
+- `reference_import_batches`：`mingli-import.csv` 2 行（1 有效、1 错误）、1 应用、1 跳过、状态 `rolled_back`。
+- `algorithm_versions`：`calendar 0.1.0`、`sample 0.1.0` 均为代码所有的 published 记录。
+- `rule_versions`：`sample.formula 1.0.1 draft`（合成预置草稿）、`sample.formula 1.0.4 published`（root 创建、reviewer2 审核发布）。
+- `validation_runs`：`sample 0.1.0 passed 3/3`。
+- `audit_logs` 可见 `source.created`、`data.record.created/submitted/reviewed/updated`、`data.import.applied/rolled_back`、`rule.created/submitted/reviewed/published`、`validation.run`。
+
+### 2.3 截图
+
+以下截图来自最终 Docker 镜像在 `http://127.0.0.1:13001` 的真实运行（合成数据）：
+
+- [资料记录列表](screenshots/r1-admin-ui-real-01-records.png)
+- [记录详情与历史版本](screenshots/r1-admin-ui-real-02-record-detail.png)
+- [数据来源与授权登记](screenshots/r1-admin-ui-real-03-sources.png)
+- [导入批次回滚结果](screenshots/r1-admin-ui-real-04-batch-rollback.png)
+- [规则版本列表](screenshots/r1-admin-ui-real-05-rules-list.png)
+- [规则草稿创建](screenshots/r1-admin-ui-real-06-rule-created.png)
+- [待审核：验证门禁关闭](screenshots/r1-admin-ui-real-07-in-review-gate-closed.png)
+- [验证通过：门禁打开](screenshots/r1-admin-ui-real-08-validation-passed.png)
+- [自审被后端拒绝](screenshots/r1-admin-ui-real-09-self-review-error.png)
+- [已发布规则的影响分析](screenshots/r1-admin-ui-real-10-published-impact.png)
+- [验证中心](screenshots/r1-admin-ui-real-11-validation-center.png)
+
+### 2.4 记录表单与审核的补充浏览器校验
+
+在同一个 Docker + PostgreSQL 栈上，使用真实合成来源补充执行了两项浏览器流程：
+
+| 脚本 | 验证内容 | 结果 |
+|---|---|---|
+| [r1_record_form_e2e.py](../e2e/r1_record_form_e2e.py) | 在“基础资料 → 资料记录”通过动态表单新增汉字“测”：来源默认授权、`categories` 非法 JSON 被就地拦截、修正后保存成功；再通过编辑表单修改 notes，生成 v2 | 通过；截图 [记录创建并编辑](screenshots/r1-admin-ui-real-12-record-create.png) |
+| [r1_record_review_e2e.py](../e2e/r1_record_review_e2e.py) | root 在详情中提交审核；root 填写备注后尝试通过审核，被后端 `self_review_forbidden` 拒绝并在详情内展示原因；切换第二位管理员 `reviewer2` 在浏览器内填写备注并通过审核 | 通过；详情显示“已通过”且审核表单消失；截图 [第二位管理员审核通过](screenshots/r1-admin-ui-real-13-record-review.png) |
+
+这三个 R1 管理端 E2E 脚本依赖 `r1_admin_e2e.py` 创建的合成来源与账户，建议按顺序在干净栈上执行：`r1_admin_e2e.py` → `r1_record_form_e2e.py` → `r1_record_review_e2e.py`。运行后合成记录“测”处于 approved v4（v1 创建、v2 编辑、v3 提交、v4 审核），不用于任何生产用途。
+
+## 3. 行为与边界
+
+- 资料记录必须选择来源；审核通过还要求来源 `authorizationStatus=authorized`（pending/restricted 可保存、预览、导入、提交，但不可通过审核）。
+- 记录审核人与当前版本创建人/内容作者不能相同；审核、提交、编辑、停用/启用、导入、回滚都留下版本与审计。
+- 导入先预览再应用；`previewDigest` 绑定文件、映射、默认来源、跳过选项与数据集记录版本快照，过期预览需重新生成；有错误行且未选择跳过时整批不导入。
+- 回滚只恢复本批次且未被后续修改的记录；产生冲突时报告并不覆盖后续数据；本批次新建记录回滚为停用并保留历史。
+- 规则发布必须先提交，且提交后有同一模块/算法版本的最新通过与验证运行；审核人不得为创建人或提交人。发布新版本自动退役同 ruleKey 原线上版本，历史版本保留。
+- 规则参数只是 JSON 数据，后台不能上传代码或脚本；算法版本清单只读。
+- 影响分析不自动重算历史；日历模块当前只统计 `birth_infos` 总数并明确 `versionTracked=false`（历法结果随档案读取计算，尚未把规则版本持久化到出生记录）。
+
+## 4. 未在浏览器内逐项覆盖
+
+- 记录/来源的新建与编辑表单提交到真实后端：已由 API 夹具创建与前端 mock/提交逻辑测试覆盖；浏览器本轮覆盖了记录查看、来源查看与批次/规则全链路。
+- 导入向导的浏览器点击流程（上传、映射调整、错误行、apply）：UI 状态机由 `DataPage` 测试覆盖，导入/摘要/跳过/回滚由真实 API 夹具与本轮批次详情验证；未通过浏览器重新上传文件。
+- 导出文件实际下载：UI 构造同源下载链接由测试覆盖，服务端 CSV/JSON/XLSX 导出由数据后端测试覆盖；本轮浏览器未点下载。
+- 规则停用与基于旧版本起草回滚：UI mock 测试与真实 API 测试覆盖，本轮浏览器未点；真实 API 测试与 `admin-ui` 的临时 curl 验证已覆盖。
+
+完整后端契约与错误码见 [基础资料中心 README](../../../internal/modules/datacenter/README.md) 与规则模块测试；跨模块设计见 [ADR-0003](../../../docs/adr/0003-r1-data-rules-offline.md)。

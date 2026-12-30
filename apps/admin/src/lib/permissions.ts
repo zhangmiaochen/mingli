@@ -1,16 +1,18 @@
 import { adminPermissions } from '@mingli/contracts'
 
-export type AdminPage = 'overview' | 'users' | 'tasks' | 'audit'
+export type AdminPage = 'overview' | 'users' | 'data' | 'rules' | 'tasks' | 'audit'
 
 /** The permission required to open each console page. */
 export const PAGE_PERMISSIONS: Record<AdminPage, string> = {
   overview: adminPermissions.dashboardRead,
   users: adminPermissions.usersRead,
+  data: adminPermissions.dataRead,
+  rules: adminPermissions.rulesRead,
   tasks: adminPermissions.tasksRead,
   audit: adminPermissions.auditRead,
 }
 
-export const PAGE_ORDER: readonly AdminPage[] = ['overview', 'users', 'tasks', 'audit']
+export const PAGE_ORDER: readonly AdminPage[] = ['overview', 'users', 'data', 'rules', 'tasks', 'audit']
 
 export function hasPermission(
   permissions: readonly string[] | null | undefined,

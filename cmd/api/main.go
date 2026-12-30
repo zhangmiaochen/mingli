@@ -19,9 +19,11 @@ import (
 	"mingli.local/platform/internal/infrastructure/cryptox"
 	"mingli.local/platform/internal/infrastructure/database"
 	"mingli.local/platform/internal/infrastructure/logging"
+	"mingli.local/platform/internal/modules/datacenter"
 	"mingli.local/platform/internal/modules/identity"
 	"mingli.local/platform/internal/modules/profiles"
 	"mingli.local/platform/internal/modules/samplecalc"
+	"mingli.local/platform/internal/rules"
 	core "mingli.local/platform/pkg/core/samplecalc"
 )
 
@@ -79,13 +81,19 @@ func run() error {
 	}
 	profileService := profiles.NewService(db, box, cfg.DBDriver)
 	sampleService := samplecalc.New(db)
+	dataService := datacenter.NewService(db, cfg.DBDriver)
+	ruleService, err := rules.NewService(rootCtx, db)
+	if err != nil {
+		return fmt.Errorf("initialize rule center: %w", err)
+	}
 	adminService := admin.NewService(db, admin.RuntimeInfo{
 		AppVersion: buildinfo.Version, Commit: buildinfo.Commit,
 		AlgorithmVersion: core.AlgorithmVersion, RuleVersion: core.RuleVersion,
 		Database: cfg.DBDriver, Environment: cfg.Environment,
 	})
 	router := api.NewHandler(api.Dependencies{
-		Config: cfg, DB: db, Identity: identityService, Sample: sampleService, Profiles: profileService, Admin: adminService, Logger: logger,
+		Config: cfg, DB: db, Identity: identityService, Sample: sampleService, Profiles: profileService,
+		Data: dataService, Rules: ruleService, Admin: adminService, Logger: logger,
 	})
 	server := &http.Server{
 		Addr: cfg.HTTPAddr, Handler: router,

@@ -4,3 +4,4 @@
 |---|---|---|
 | [ADR-0001](0001-r0-foundation-decisions.md) | R0 工程底座开发基线 | 开发基线，待产品确认项关闭 |
 | [ADR-0002](0002-r1-profile-and-calendar.md) | R1 人物档案、加密与历法基础 | R1 开发基线 |
+| [ADR-0003](0003-r1-data-rules-offline.md) | R1 基础资料、规则版本与桌面离线基线 | R1 开发基线，数据授权待确认 |

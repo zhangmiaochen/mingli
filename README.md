@@ -1,6 +1,6 @@
 # 综合命理与占星平台
 
-本仓库是综合命理与占星平台的 Monorepo。**R0 工程底座已完成**：Go 模块化单体、Vue 3 用户端与独立管理后台、Wails 3 桌面端、PostgreSQL/SQLite 迁移、Cookie 会话与 CSRF、RBAC、审计、后台任务、Web Docker 镜像、Docker Compose 和 GitFlow CI 基座。当前进入 **R1 基础数据与计算底座**：已实现加密人物档案、出生信息不可变版本、家庭共享、时区/DST/农历/节气基础历法；字符与典籍数据、批量导入和 R2 业务算法仍在后续迭代。
+本仓库是综合命理与占星平台的 Monorepo。**R0 工程底座已完成**：Go 模块化单体、Vue 3 用户端与独立管理后台、Wails 3 桌面端、PostgreSQL/SQLite 迁移、Cookie 会话与 CSRF、RBAC、审计、后台任务、Web Docker 镜像、Docker Compose 和 GitFlow CI 基座。当前推进 **R1 基础数据与计算底座**：已实现加密人物档案、出生信息不可变版本、家庭共享、时区/DST/农历/节气基础历法，以及基础资料中心（导入预览/回滚/审核）、规则与算法验证中心、桌面本地档案与离线历法、数据包校验。**R1 尚未整体验收**：真实授权数据、R2 规则口径与 G1 决策门仍未关闭，详见[当前进展](docs/r1-progress.md)。
 
 > R0 页面中的“工程验证”是 `value * 3 + 7` 技术样例，只用于验证输入快照、算法版本、规则版本与历史链路，不属于命理／占星业务，也不由 AI 计算。八字、紫微、占星、姓名、合盘、运势等业务从后续阶段按计划实现；当前入口明确置灰，不展示伪造结果。
 
@@ -13,9 +13,10 @@ internal/admin/           管理端只读总览
 internal/api/             HTTP 路由、认证、错误契约
 internal/data/            嵌入式 SQLite/PostgreSQL 迁移
 internal/infrastructure/  配置、数据库、HTTP、日志、构建信息
-internal/modules/         identity、audit、tasks、samplecalc 模块
+internal/modules/         identity、audit、tasks、samplecalc、profiles、datacenter 模块
+internal/rules/           代码算法清单、规则版本、发布审批与验证运行
 internal/ai/              可选 AI 边界（R0 不调用模型）
-pkg/core/                 纯计算包（当前仅 R0 技术样例）
+pkg/core/                 calendar 历法底座与 R0 技术样例（纯 Go，不依赖 AI/数据库/UI）
 apps/web/                 Vue 3 用户端
 apps/admin/               独立 Vue 3 管理后台
 apps/desktop/             Wails 3 桌面端（独立 Go module）
@@ -106,7 +107,7 @@ docker compose up -d --build
 
 ## Wails 3 桌面端
 
-桌面端采用 Wails `3.2.0` + Vue 3 + TypeScript，Go 服务使用本地 SQLite，数据库默认位于系统用户配置目录的 `mingli-platform/desktop.db`，可通过 `MINGLI_DESKTOP_DB` 覆盖以做测试。
+桌面端采用 Wails `3.2.0` + Vue 3 + TypeScript，Go 服务使用本地 SQLite，数据库默认位于系统用户配置目录的 `mingli-platform/desktop.db`，可通过 `MINGLI_DESKTOP_DB` 覆盖以做测试。R1 版本 `0.2.0` 在保留 R0 诊断样例的基础上，新增加密本地档案、离线历法只读快照、本地数据包下载/校验与离线验证；SQLite schema 为 v2，可原地升级 R0 v1 库并保留诊断数据。
 
 ```powershell
 go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
@@ -116,7 +117,7 @@ go test ./...
 wails3 build
 ```
 
-产物位于 `apps/desktop/bin/`，目标文件名 `mingli-desktop.exe`（以构建输出为准）。桌面端不进入 Docker。当前仅以本机 Windows 构建作为 R0 验证基线，正式平台矩阵、签名和升级仍在 D-07 待确认。
+产物位于 `apps/desktop/bin/`，目标文件名 `mingli-desktop.exe`，当前构建版本 `0.2.0`。桌面个人数据默认使用数据库同目录自动生成的 `desktop.key`（0600，优先被 `MINGLI_DESKTOP_ENCRYPTION_KEY` 覆盖）进行 AES-256-GCM 加密；不写入仓库或日志。桌面端不进入 Docker。当前仅以本机 Windows 构建作为验证基线，正式平台矩阵、签名和升级仍在 D-07 待确认。R1 不实现账号登录、云同步或 AI；详细验证见 [桌面端 R1 验证记录](apps/desktop/docs/R1-VERIFICATION.md)。
 
 ## 验证
 
@@ -133,6 +134,11 @@ pnpm --filter @mingli/web build
 pnpm --filter @mingli/admin typecheck
 pnpm --filter @mingli/admin test
 pnpm --filter @mingli/admin build
+pnpm --filter @mingli/desktop typecheck
+pnpm --filter @mingli/desktop build
+
+# 桌面端 Go 测试与 Wails 构建
+Set-Location apps/desktop; go vet .; go test -count=1 ./...; wails3 build; Set-Location ../..
 
 # SQLite 快照与恢复校验（生产备份方案仍待 OPEN-12 确认）
 go run ./cmd/dbbackup -source .work/mingli.db -target .work/mingli-backup.db
@@ -142,7 +148,9 @@ go test -bench=BenchmarkCompute -benchmem ./pkg/core/samplecalc
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\perf-smoke.ps1 -BaseUrl http://127.0.0.1:8080 -Path /healthz -Count 30
 ```
 
-需要 PostgreSQL 的集成测试由 `POSTGRES_TEST_DSN` 开启；CI 使用独立 `mingli_test` 数据库运行该测试，并验证 PostgreSQL 方言迁移、登录、审计和任务领取。普通 `go test ./...` 在没有该变量时会跳过它。容器冒烟需要 Docker 守护进程，CI 在本机没有 Docker 时仍是有效门禁。
+需要 PostgreSQL 的集成测试由 `POSTGRES_TEST_DSN` 开启；CI 使用独立 `mingli_test` 数据库运行该测试，并验证 PostgreSQL 方言迁移、登录、审计和任务领取。资料中心另提供 `DATACENTER_POSTGRES_TEST_DSN` 集成测试（会清理所给测试库的 public schema，仅用于丢弃式测试库）。普通 `go test ./...` 在未设置这些变量时会跳过 PostgreSQL 用例。容器冒烟需要 Docker 守护进程，CI 在本机没有 Docker 时仍是有效门禁。
+
+管理端 R1 页面已通过 **Docker Compose + PostgreSQL 17 + Chromium** 的真实后端浏览器验收，脚本与证据见 [管理端 R1 验证记录](apps/admin/docs/r1-verification.md)。
 
 `cmd/dbbackup` 只面向 SQLite，使用 `VACUUM INTO` 创建新快照并执行 `PRAGMA integrity_check`；目标文件必须不存在，避免覆盖已有备份。正式环境的 PostgreSQL 备份、恢复周期、RPO/RTO 和演练记录需按 OPEN-12、D-09 确认。
 
@@ -158,22 +166,26 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\perf-smoke.ps1
 
 CI 在 `develop`、`main` 和版本 Tag 上推送通过扫描的 GHCR 镜像；feature/hotfix 分支构建和测试但不推送。镜像命名为 `ghcr.io/<owner>/mingli-platform-{api,web,admin}`，本地 Compose 默认使用 `mingli-local/{api,web,admin}`。
 
-## R0 已完成的范围边界
+## 范围边界与后续事项
 
 - 未实现注册、找回密码、MFA、用户禁用、数据导出、账号删除；这些属于后续认证与隐私闭环，实施前按 D-06、D-10 确认。
-- 未实现 AI、命理／占星业务算法、提示词、模型、报告和基础资料导入；不得把这些后续能力当作已完成。
+- 未实现 AI、命理／占星业务算法、提示词、模型和报告；不得把这些后续能力当作已完成。R2 业务入口继续禁用。
 - 任务队列当前只有一个受控 `system.echo` 验证处理器；不执行后台任意代码，不允许脚本上传。
-- 桌面端本地表只承载 R0 诊断样例，未实现档案、同步或正式离线业务；跨设备同步按 R5。
+- 桌面端已具备本地档案、离线历法和数据包，但未实现账号、云同步、多端冲突或删除传播；跨设备同步按 R5。
 - 本地路径 `.work/`、`node_modules/`、`dist/`、Wails `bin/` 与 `.env` 不提交。
 
-## R1 当前已实现
+## R1 当前已实现（第二批后）
 
 - `GET/POST /api/v1/profiles`、档案详情/编辑/删除；
 - `/birth-infos` 只增不改的出生信息版本历史；
 - `/shares` 面向已有用户的只读/可编辑分享，只有所有者可分享、撤销、删除；
 - `POST /api/v1/calendar/convert` 公历/农历/闰月/干支/节气预览；DST 缺口或回拨重叠、非法闰月与未知时间默认值会被拒绝或明确告警；
 - 档案页面、新建/详情/编辑、历法预览、版本历史和分享界面（R1 前端）。
+- **基础资料中心**（`/api/v1/admin/data/**` 与管理端“基础资料”）：迁移预置 `hanzi`、`dictionary`、`classics`、`astronomy`、`astrology`、`calendar`、`knowledge` 七个**空**数据集及字段 schema；数据来源/授权登记；记录新增/编辑/审核/停用/启用与不可变版本历史；记录审核人不得等于当前版本创建人或内容作者，审核通过要求来源 `authorized`；CSV/XLSX/JSON 导入预览、字段映射、行级错误、重复/缺失检查、预览摘要防过期、跳过错误行、批次回滚（后续批次修改的记录进入冲突报告，不覆盖）、导出与审计。完整契约见 [基础资料中心 README](internal/modules/datacenter/README.md)。
+- **规则与验证中心**（`/api/v1/admin/rules/**` 与管理端“规则与验证”）：代码所有的只读算法版本（`calendar`、`sample`）；规则版本草稿/提交/审核/发布/自动退役旧版本/停用/基于旧版本起草回滚；发布前必须由非创建人/非提交人审核，且提交后存在同模块、同算法版本的通过与验证运行；影响分析只报告真实统计并明确 `autoRecompute=false`；验证中心 `calendar` 8 例、`sample` 3 例真实黄金样例，其余 6 类为后续阶段规划占位。规则参数仅为 JSON 数据，后台不执行任意脚本。**R1 的历法与工程样例引擎仍直接使用代码基线，尚未读取后台发布参数；R2 引擎接入时必须消费发布版本并绑定参数级验证。**
+- **桌面端 R1**：本地 SQLite v2、加密本地档案与只增不改出生版本、离线历法转换与只读快照、本地历法记录、数据包 HTTP(S) 下载 + SHA-256/格式校验 + 冷启动完整性检查、12 项离线黄金验证、R0 诊断保留。入口与限制见 [桌面端 README](apps/desktop/README.md)。
+- **验证基线**：Web 17 文件/149 用例；Admin 13 文件/127 用例；桌面 Go 66 个顶层测试；后端 Go 测试包含资料中心、规则中心、档案、历法、任务与 PostgreSQL 迁移集成；R1 Docker 五服务 PostgreSQL 冒烟和管理端浏览器 E2E 通过。
 
-尚未完成的 R1 范围：汉字/笔画/五行/频率/典籍数据与导入回滚、算法规则版本中心和后台资料中心、桌面端本地档案离线能力，以及 R2 所需的具体流派规则和标准样例。未取得合法授权的数据源按 OPEN-06/07/08 保持未导入。详见 [ADR-0002](docs/adr/0002-r1-profile-and-calendar.md) 与 [数据来源登记](docs/data-sources.md)。
+尚未完成的 R1/G1 范围：经授权可追溯的汉字/笔画/五行/频率/典籍/天文/占星真实资料导入与校验；R2 首批业务的流派、规则、默认配置与标准样例（D-01 至 D-04、OPEN-01/03/05/06/07/08 等）；历法规则版本尚未持久化到档案出生版本，影响分析对历法历史引用只能报告总数并明确 `versionTracked=false`；G1 决策门与数据授权尚未签署。未取得合法授权的数据源按 OPEN-06/07/08 保持未导入，**不以合成样例或空数据集冒充 R1 验收通过**。
 
-架构选择见 [ADR-0001](docs/adr/0001-r0-foundation-decisions.md)，已执行的验证结果、G0 条件结论和未关闭事项见 [R0 交付与验证记录](docs/r0-acceptance.md)。
+架构选择见 [ADR-0001](docs/adr/0001-r0-foundation-decisions.md)、[ADR-0002](docs/adr/0002-r1-profile-and-calendar.md)、[ADR-0003](docs/adr/0003-r1-data-rules-offline.md)；验证与进展见 [R1 阶段进展](docs/r1-progress.md)、[R1 黄金样例](docs/r1-golden-samples.md)、[数据来源登记](docs/data-sources.md) 与 [R0 交付与验证记录](docs/r0-acceptance.md)。

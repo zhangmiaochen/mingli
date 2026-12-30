@@ -10,8 +10,10 @@ import ToastStack from './components/ToastStack.vue'
 import { NAV_ITEMS, type NavItem } from './lib/navigation'
 import { accessiblePages, type AdminPage } from './lib/permissions'
 import AuditPage from './pages/AuditPage.vue'
+import DataPage from './pages/DataPage.vue'
 import LoginPage from './pages/LoginPage.vue'
 import OverviewPage from './pages/OverviewPage.vue'
+import RulesPage from './pages/RulesPage.vue'
 import TasksPage from './pages/TasksPage.vue'
 import UsersPage from './pages/UsersPage.vue'
 import { authState, logout, resetToLogin, restoreSession } from './stores/auth'
@@ -173,6 +175,8 @@ onBeforeUnmount(() => {
       <main id="main-content" class="admin-content" tabindex="-1">
         <OverviewPage v-if="activePage === 'overview'" @navigate="handleNavigate" />
         <UsersPage v-else-if="activePage === 'users'" />
+        <DataPage v-else-if="activePage === 'data'" />
+        <RulesPage v-else-if="activePage === 'rules'" />
         <TasksPage v-else-if="activePage === 'tasks'" />
         <AuditPage v-else-if="activePage === 'audit'" />
         <div v-else class="no-module">

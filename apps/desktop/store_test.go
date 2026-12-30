@@ -155,8 +155,8 @@ func TestOpenStoreCreatesDirectoryAndSchema(t *testing.T) {
 	if err := store.db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&userVersion); err != nil {
 		t.Fatalf("PRAGMA user_version: %v", err)
 	}
-	if userVersion != 1 {
-		t.Errorf("user_version = %d, want 1", userVersion)
+	if userVersion != 2 {
+		t.Errorf("user_version = %d, want 2", userVersion)
 	}
 
 	for _, table := range []string{"local_diagnostics", "local_meta"} {
