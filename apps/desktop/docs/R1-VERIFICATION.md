@@ -1,6 +1,8 @@
 # R1 桌面端验证记录
 
 验证日期：2026-12-30（Asia/Shanghai）
+
+> 补记（2026-12-31）：GitHub Actions 已首次远端运行但未通过（桌面作业因 `frontend/dist` 未先构建导致 `go test` setup failed）；本文件记录的仍是本地验证证据，不宣称 CI 通过。远端运行见 [R1 进展](../../../docs/r1-progress.md) 第四十一批。
 工作目录：`apps/desktop`
 模块：`mingli.local/platform/apps/desktop`（`replace mingli.local/platform => ../..`）
 结论：**R1 本地工作台交付通过** —— Go 质量门禁、前端 typecheck/build、绑定生成、Wails 构建、最终 exe 启动/迁移冒烟、无头浏览器 E2E（真实 Go 服务桥接）与真实窗口 WebView2 E2E（`windowtest` 测试构建）均已完成。R1 不是正式命理/占星业务；R2+ 模块仍禁用。

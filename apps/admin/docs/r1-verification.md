@@ -1,6 +1,7 @@
 # 运营管理后台 R1 · 基础资料与规则中心验证记录
 
 - 日期：2026-12-30（Asia/Shanghai）
+- 补记（2026-12-31）：GitHub Actions 已首次远端运行但未通过（Go checks、Wails desktop、Image 作业失败，`compose-smoke` 被跳过）；本文件记录的仍是本地验证证据，不宣称 CI 通过。远端运行见 [R1 进展](../../../docs/r1-progress.md) 第四十一批。
 - 分支：`feature/r1-data-foundation`
 - 范围：R1 第二批的管理端“基础资料”与“规则与验证”页面、API 客户端与共享契约，以及 ADM-12 审计日志多条件查询/筛选与 R1 审计标签
 - 结论：**在 Docker Compose + PostgreSQL 17 的真实后端上通过浏览器验收；合成夹具和限制见下。**

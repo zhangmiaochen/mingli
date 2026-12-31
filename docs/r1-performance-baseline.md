@@ -23,7 +23,7 @@ D-09 要求“先建立测量口径”，并明确“不得把未测数值宣传
 | `scripts/tests/test_perf_baseline.py` | 11 个单元测试：R-7 分位、样本汇总与错误率、默认场景与 Markdown、以及用本地回环 stub 服务器验证登录 Set-Cookie、受保护端点携带 Cookie、keep-alive 连接复用、未登录 401 计错、登录失败不泄露口令 |
 | `pkg/core/calendar/benchmark_test.go` | 4 个 Go benchmark：精确公历转换、未知时间、农历闰月、全年节气，均 `b.ReportAllocs()` |
 | `docs/r1-performance-baseline.json` | 本次本地运行的结构化结果；由脚本生成，不含账号/口令 |
-| `.github/workflows/ci.yml` | `compose-smoke` 作业在 `setup-python` 后增加 `python -m unittest discover -s scripts/tests -p "test_*.py"`；仅本地执行过，GitHub Actions 仍未远端运行 |
+| `.github/workflows/ci.yml` | `compose-smoke` 作业在 `setup-python` 后增加 `python -m unittest discover -s scripts/tests -p "test_*.py"`；仅本地执行过；GitHub Actions 已首次远端运行但整体失败（见进展第四十一批），本步骤尚无远端通过证据 |
 | `README.md` | 补充性能工装、benchmark 与本文链接 |
 
 既有 `scripts/perf-smoke.ps1`（单路径、无认证、p50/p95）与 `pkg/core/samplecalc/benchmark_test.go` 保留；本工装是其上的多场景只读基线，不替代已确认的 SLO。
@@ -125,7 +125,7 @@ go test --% -bench=. -benchmem -run=^$ ./pkg/core/calendar ./pkg/core/samplecalc
 | 验证 | 命令／位置 | 结果 |
 |---|---|---|
 | Python 单测（11 个） | `python -m unittest discover -s scripts/tests -p "test_*.py"` | 本地通过（11 tests OK）；其中一个测试用回环 stub 服务器验证 Cookie、keep-alive 与 401 计错 |
-| CI 接入 | `.github/workflows/ci.yml` 的 `compose-smoke`：`setup-python` 后 `Perf harness unit tests` | 已修改 YAML；本地执行过同一命令；GitHub Actions 尚未远端运行 |
+| CI 接入 | `.github/workflows/ci.yml` 的 `compose-smoke`：`setup-python` 后 `Perf harness unit tests` | 已修改 YAML；本地执行过同一命令；GitHub Actions 已首次远端运行但整体失败（见进展第四十一批），本步骤尚无远端通过证据 |
 | Go 格式/静态检查/测试 | `gofmt -l cmd internal pkg`、`go vet ./...`、`go test ./... -count=1` | 本轮收尾时执行，见 [R1 进展](r1-progress.md) 的对应批次记录 |
 | 本地 HTTP 运行 | 上述复现命令 | `PERF_EXIT=0`；11 场景 0 错误；结果写入 JSON |
 | 凭据检查 | 检查 JSON 字段与人工审阅 | JSON 无邮箱/口令/会话 Cookie；仅有认证方式说明 |
@@ -140,7 +140,7 @@ go test --% -bench=. -benchmem -run=^$ ./pkg/core/calendar ./pkg/core/samplecalc
 4. **负载场景**：本工具仅顺序单客户端只读 GET，不含并发、写请求、批量导入、导出、登录/限流、AI（R3 且为可选层）、浏览器渲染、桌面端或移动网络。
 5. **数据规模与质量**：当前为合成夹具/冒烟数据，7 个业务数据集无真实授权数据；真实数据导入后的查询与校验负载未测。
 6. **指标口径**：p99 样本量、错误定义、超时/重试、分位算法、预热与统计窗口需在 D-09 签署时统一；本工具采用的处理已写在 §3，可调整。
-7. **CI 远端**：GitHub Actions 从未远端运行，本次仅本地执行；不宣称 CI 已通过。
+7. **CI 远端**：GitHub Actions 已首次远端运行但未通过（见 [R1 进展](r1-progress.md) 第四十一批），本次仅本地执行；不宣称 CI 已通过。
 
 ## 8. 结论
 

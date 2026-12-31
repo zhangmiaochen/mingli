@@ -1,11 +1,13 @@
 # 数据源与技术决策基线（R1-G1 待签技术建议稿）
 
 - 日期：2026-12-31
+- 版本：v0.2（2026-12-31 补充数据源落地调研；仍为待签技术建议稿）
 - 分支：`feature/r1-data-foundation`
-- 对照时仓库：产品代码 HEAD `c3aa964`；文档 HEAD `e9199ea`（含 D-09 性能测量工装）；本次新增本文件并在 README 增加入口链接；未修改正式决策包、ADR、验收追踪或数据来源登记
+- 对照时仓库：产品代码 HEAD `c3aa964`；文档 HEAD `65ef747`（本文件 v0.1）；本次补充 v0.2 数据源调研与候选来源，并新增 [数据源落地调研与推荐组合](r1-data-source-research.md)；未修改正式决策包、ADR、验收追踪或数据来源登记
 - 文件状态：**待签技术建议稿（非批准文件）**。本文的“建议”“推荐”“建议状态”均为待责任人确认的方案，不是已批准决策、不是采购合同或授权证明、不构成法律意见。
 - 编制依据：
   - 用户 2026-12-31 提供的技术选型与待签决策建议（总体技术路线、数据源、采购与授权、R2 规则、D-01～D-13、OPEN-01～OPEN-12、运维/CI、G1 核对与执行顺序）
+  - [数据源落地调研与推荐组合](r1-data-source-research.md)（2026-12-31 具体候选、许可核验、推荐栈与未核验清单）
   - [R1-G1 决策建议包 Draft 0.1 待签映射清单](r1-g1-draft-0.1-signoff-mapping.md) 与外部输入 `R1-G1_决策建议包_Draft_0.1.docx`（Draft 0.1，未签署、未入库）
   - [R1/G1 决策与 R2 范围准备包](r1-g1-decision-pack.md)、[R1 验收追踪](r1-acceptance.md)、[ADR 索引](adr/README.md)、[ADR-0004](adr/0004-r1-sync-conflict-and-deletion.md)、[ADR-0005](adr/0005-login-throttling.md)
   - [数据授权证据清单](r1-data-license-checklist.md)、[数据来源登记](data-sources.md)、[R1 黄金样例](r1-golden-samples.md)、[R1 性能基线](r1-performance-baseline.md)
@@ -37,7 +39,7 @@
 | PWA | 仅 manifest、图标与响应式界面；**无 Service Worker / 离线缓存** |
 | 性能 | 已有 D-09 测量工装与一次本地快照；**无 SLO、RPO/RTO 或生产容量证据** |
 | 桌面 | Windows exe 构建与 63/63 本地 E2E 通过；无签名安装包、升级矩阵、真人验收 |
-| Docker / CI | 本地 Compose + PostgreSQL 17 冒烟与 E2E 通过；**GitHub Actions 从未远端运行** |
+| Docker / CI | 本地 Compose + PostgreSQL 17 冒烟与 E2E 通过；**GitHub Actions 已于 2026-12-31 首次远端运行但未通过**（Go checks、Wails desktop、Image 作业失败，`compose-smoke` 被跳过；见 §6.2 与进展第四十一批） |
 | 目标 | blocked；需责任人签署并补齐证据后另行恢复 |
 
 ### 0.3 使用原则
@@ -119,6 +121,8 @@
 
 ## 2. 数据源选型、获取与许可核验
 
+> **2026-12-31 补充调研**：具体候选、许可义务、推荐组合与未核验清单见 [数据源落地调研与推荐组合](r1-data-source-research.md)。该调研补充了 Unihan 派生康熙笔画与 MIT 对照表、Make Me a Hanzi（APL）、CNS11643（OGDL）、`chinese-poetry`（MIT）、`sxtwl_cpp`（BSD-3）、Swiss Ephemeris 官方集成与 JPL 开源备选、手工地点 + IANA 等可落地选择。本节表格为基线概要，具体以调研与后续签署为准；**本轮未导入任何数据**。
+
 ### 2.1 选型原则
 
 1. 优先选择**来源明确、许可可核验、版本可固定、结果可复现**的数据源。
@@ -135,7 +139,8 @@
 | 汉字编码、字符基本信息（`hanzi`） | Unicode UCD：<https://www.unicode.org/Public/UCD/latest/ucd/>；版权/许可：<https://www.unicode.org/copyright.html>、<https://www.unicode.org/license.txt> | 官方数据文件下载 | Unicode 版权页明确 `/Public/`、`/reports/` 等目录的 Data Files 受 Unicode License v3 约束（可商用，须保留版权与许可声明）；UCD/Unihan 当前为 Unicode 18.0.0（UAX #38 日期 2026-09-01；本次目录数据文件日期 2026-09-01，Unihan.zip 2026-08-05）；仅基础字符数据，不是完整中文姓名字典 | 可进入许可核验 | OPEN-06；数据/法务 |
 | 汉字扩展属性（`hanzi`） | Unihan：<https://www.unicode.org/Public/UCD/latest/ucd/Unihan.zip>；字段说明：<https://www.unicode.org/reports/tr38/>；查询页：<https://www.unicode.org/charts/unihan.html> | 官方 Unihan.zip | Data Files 受 Unicode License v3 约束（Unicode 版权页；具体文件声明需复核）；Unihan 页面标 Unicode 18.0.0、as-is（数据文件头日期 2026-07-31）；`kTotalStrokes` 官方定义是 **IRG 笔画计数规范**（含部首，Informative），**不是康熙字典笔画**；Unihan 不提供结构化五行/姓名吉凶字段 | 可进入许可核验（仅基础属性） | OPEN-06 |
 | 现代规范字 / 字符集（`hanzi`、校验） | GB 18030-2022《信息技术 中文编码字符集》；官方通知：<https://openstd.samr.gov.cn/bzgk/std/nd?no=1783>（已抓取：2022-07-19 发布、2023-08-01 实施；另有第 1 号修改单，官方通知 2242 列示日期 2024-09-29 / 2025-10-01） | 官方标准渠道或授权采购标准文本 | 强制性国家标准；官方通知称可查阅全文，信息页提供在线预览/下载入口（本次未完成全文预览/下载）；页面仅有版权声明、未见开放许可文字；商业复制、引用、批量下载与修改单合并文本发布需法务/采购确认；不等同于字库、字义或姓名数据授权 | 待确定具体数据集 | OPEN-06 |
-| 农历转换交叉校验（`calendar`） | 香港天文台公历农历对照表：<https://data.gov.hk/en-data/dataset/hk-hko-rss-gregorian-lunar-calendar-conversion-table>；HKO 对照页：<https://www.hko.gov.hk/en/gts/time/conversion.htm>；API 文档：<https://data.weather.gov.hk/weatherAPI/doc/HKO_Open_Data_API_Documentation.pdf> | 官方年表 CSV/JSON 或 API（`lunardate.php`） | 年表覆盖 **1901–2100**；API 仅支持 **2023-01-01 至当前年+2 的 12-31**（按 2026 年即 2028-12-31）。DATA.GOV.HK 条款：可商用与非商用、免费；须清楚标明来源并承认政府及相关机构的知识产权；须就使用引起的索赔向政府及相关机构作出弥偿；数据 as-is；条款可随时修订（本次核验版本 1.2，2025-05-26）。HKO 官方提示远期月相/节气时刻误差可达数分钟，接近午夜时日期可能相差一天（见 §3.2.3）；不宜当作所有年份、所有边界的唯一真值 | 待责任人复核具体条款 | OPEN-03 / OPEN-04；历法/数据/法务 |
+| 笔顺 / 书写图形（可选，仅当笔顺动画纳入） | Make Me a Hanzi `graphics.txt`：<https://github.com/skishore/makemeahanzi>；hanzi-writer-data：<https://github.com/chanind/hanzi-writer-data>；CNS11643：<https://data.gov.tw/dataset/5961> | 官方仓库/npm/data.gov.tw 属性档 | Make Me a Hanzi graphics 与 hanzi-writer-data 为 **Arphic Public License**（可商用，须保留许可/署名，修改按 APL 相同方式共享）；Make Me a Hanzi `dictionary.txt` 另为 **LGPL-3.0-or-later**（不要当成 MIT）；CNS11643 为 **OGDL v1 或 OFL 1.1 择一**（须显名）。详见调研 §1.2 | 可选；需法务审阅 APL/LGPL | OPEN-06；数据/法务/前端 |
+| 农历转换交叉校验（`calendar`） | 香港天文台公历农历对照表：<https://data.gov.hk/en-data/dataset/hk-hko-rss-gregorian-lunar-calendar-conversion-table>；HKO 对照页：<https://www.hko.gov.hk/en/gts/time/conversion.htm>；API 文档：<https://data.weather.gov.hk/weatherAPI/doc/HKO_Open_Data_API_Documentation.pdf> | 官方年表 CSV/JSON 或 API（`lunardate.php`） | 年表覆盖 **1901–2100**；API 仅支持 **2023-01-01 至当前年+2 的 12-31**（按 2026 年即 2028-12-31）。DATA.GOV.HK 条款：可商用与非商用、免费；须清楚标明来源并承认政府及相关机构的知识产权；须就使用引起的索赔向政府及相关机构作出弥偿；数据 as-is；条款可随时修订（本次核验版本 1.2，2025-05-26）。HKO 官方提示远期月相/节气时刻误差可达数分钟，接近午夜时日期可能相差一天（见 §3.2.3）；不宜当作所有年份、所有边界的唯一真值。**HKO 官网年历/24 节气页面不在该开放数据集中，商用须事先取得 HKO 书面授权，未授权仅内部参考** | 待责任人复核具体条款 | OPEN-03 / OPEN-04；历法/数据/法务 |
 | 节气 / 太阳季节校验（`calendar`、`astronomy`） | USNO Earth's Seasons：<https://aa.usno.navy.mil/data/Earth_Seasons>；API：<https://aa.usno.navy.mil/data/api>（季节端点示例 `api/seasons?year=2026`） | 官方页面/API | 使用条款与免责声明待核验；本次整理环境 DNS 解析失败（重试仍失败），**未核验**。只能作部分节气/季节边界的独立核对 | 待核验 | OPEN-03 / OPEN-04；历法/数据 |
 | 时区数据（档案、历法） | IANA Time Zone Database：<https://www.iana.org/time-zones>；许可：<https://data.iana.org/time-zones/tzdb/LICENSE> | 随 Go `time/tzdata` 内嵌并固定版本；可下载官方 release | 公共领域（个别 BSD 来源文件例外）；当前官网最新 2026f（2026-10-27）；历史记录存在来源和覆盖边界。当前快照仅记录标签 `Go time/tzdata`，**没有独立 tzdb 版本号** | 可进入许可核验；版本记录待签 | OPEN-08；技术/数据 |
 | 地名 / 坐标（档案，后续检索） | GeoNames：<https://www.geonames.org/>；数据下载：<https://download.geonames.org/export/dump/>；条款：<https://www.geonames.org/export/> | 官方数据导出文件或 API | `/export/` 页面写 cc-by；`/dump/readme.txt` 明确 **CC BY 4.0**；允许商业使用；须署名 GeoNames、附许可链接并标明修改；数据 as-is；免费 API 每日 10,000 credits/应用、每小时 1,000 credits；数据聚合逾百来源，部分来源/字段另有许可（如 OGL/Crown），须核对具体来源。R2 建议先做手动地点/坐标/时区，GeoNames 作为后续检索候选 | 可进入许可核验（R2 不做复杂地图检索） | OPEN-08；产品/数据/法务 |
@@ -146,13 +151,13 @@
 
 | 数据内容 / 数据集 | 推荐来源与获取方式 | 许可 / 条款核验要点 | 当前建议状态 | 对应编号 / 主责 |
 |---|---|---|---|---|
-| 康熙字典笔画（`hanzi`） | 授权出版社/授权字典数据库，或合法底本 + 人工校核；具体供应商待采购确定 | 明确底本与版本、商业使用范围、修改/缓存/离线打包/再分发权；不用现代规范笔画替代康熙笔画；保留每条笔画值来源与版本 | 待采购/待报价 | OPEN-06；数据/法务/命名领域 |
+| 康熙字典笔画（`hanzi`） | 开放候选：Unihan `kRSUnicode` + 214 部首标准笔画表派生（领域校核）；MIT 对照/初始化：`breezyreeds/kangxi-strokecount`、`w2xg2022/kangxizidian`；`shunshi-ai/kangxi-mcp`（MIT，v0.1）尽调后可选；权威版本：授权出版社/字典数据库或专家按底本逐字校核 | 开放派生值需固定 Unihan/规则/对照表版本；MIT 数据保留声明；如对外承诺某版《康熙字典》权威，须采购/逐字校核；`kTotalStrokes` 不是康熙笔画；简体字查询规则须领域签署（部分表混用繁简口径） | 可进入许可核验（派生/对照）；权威版本待签 | OPEN-06；数据/法务/命名领域 |
 | 现代汉语字义、读音（`hanzi`、`dictionary`） | 有明确授权的现代字典/数据库；来源待采购确定 | 逐项确认商业使用、结构化拆分、修改、缓存、离线与再分发；现代释义与公版原文分开；不得直接复制受保护字典 | 待采购 | OPEN-06；数据/法务 |
-| 五行属性（`hanzi`） | 各命名流派的规则资料，由领域负责人提供；不是单一外部数据库 | 按 `method+school+source` 分开；每个流派需书面规则、依据与黄金样例；不得建立无来源全局 `element` | 待专业确认 | OPEN-06 / D-03；命名领域/数据 |
-| 姓名用字、频率、重名率（`hanzi`） | 暂无已确定可靠且可授权的来源；由数据负责人另行确认 | 无可靠数据时留空；不编造频率/重名率，不采用未授权姓名库；区分字符频率与姓名用字频率 | 待来源确定 | OPEN-06；数据/法务 |
-| 典籍原文（`classics`、`knowledge`） | 公版原文底本或授权古籍库。候选公开渠道：维基文库（用户贡献默认 CC BY-SA 4.0 + GFDL，可商用但须署名/相同方式共享；译文属衍生作品；中文版权页与逐页许可本次未核验）、CText（页面当前拒绝自动化抓取并声明爬虫违反 ToS；FAQ/许可未核验，需官方渠道/机构订阅）等，须逐站逐版本核验，条款未核前不纳入；严禁直接抓取或批量复制 | 核实公有领域状态、底本/校勘/标点/注释/译文的独立版权；商业使用与批量再分发条件；不得爬取论坛、词典或起名网站；条目需保留作品、作者、篇章、原文、出处、版权状态 | 待版权核验 | OPEN-07；数据/法务/领域 |
-| 占星星历与星历文件（`astronomy`、`astrology`） | Swiss Ephemeris：<https://www.astro.com/swisseph/swephinfo_e.htm>；价格/订购：<https://www.astro.com/swisseph/swephprice_e.htm>；官方 Professional License 合同与购买流程以该页为准；JPL DE440/DE441 作交叉验证（待核验） | **双许可**：AGPL v3 或 Swiss Ephemeris Professional License；须在分发含 Swiss Ephemeris 的软件前、启用公共服务前选择；Professional License 官网标价 CHF 700、6 年、无限项目（以合同为准）；须保留版权声明，不得用作者名义推广；AGPL 要求整体项目 AGPL 或兼容许可。星历数据文件作为 Swiss Ephemeris 组成部分对待，未发现独立数据许可；AGPL 对数据文件/网络服务的具体适用建议向官方/法务确认；原始 JPL 文件另看 JPL 条款 | 待报价与签约/待法务评估；**未集成** | OPEN-04；占星/技术/法务/采购 |
-| 历法计算实现（R1 既有基线） | `lunar-go v1.4.9`：<https://github.com/6tail/lunar-go>（MIT，经 `go.sum` 固定）；Go `time/tzdata` | 保留版权/许可声明，记录版本与源码来源；是实现不是独立权威数据源；其宜忌等结论不直接作为平台规则 | R1 已使用；R2 规则需另行签署 | OPEN-01 / OPEN-03 / OPEN-04；技术/领域 |
+| 五行属性（`hanzi`） | 各命名流派的规则资料，由领域负责人提供；不是单一外部数据库。可选种子：`shunshi-ai/kangxi-mcp`（MIT，约 20,794 字、五行约 60% 覆盖、各派分歧、来源为厂商整理，仅尽调/参考） | 按 `method+school+source` 分开；每个流派需书面规则、依据与黄金样例；不得建立无来源全局 `element`；shunshi-ai 不得当权威或补齐缺失值；笔画五行常见按数理尾数，但须以选定规则和康熙笔画为准 | 待专业确认 | OPEN-06 / D-03；命名领域/数据 |
+| 姓名用字、频率、重名率（`hanzi`） | 暂无可靠且可商用的权威开放来源；`wainshine/Chinese-Names-Corpus`（Apache-2.0，语料/词典汇总）仅可作估算参考；`ChineseNames` 为 CC BY-NC-SA（非商业，不可商用）；官方查询/报告无批量开放许可 | 无可靠数据时留空；不编造频率/重名率，不采用未授权姓名库；区分字符频率与姓名用字频率；估算必须显著标注非官方；不抓取官方查询 | 待采购/数据负责人确认 | OPEN-06；数据/法务 |
+| 典籍原文（`classics`、`knowledge`） | **`chinese-poetry/chinese-poetry`（MIT）**：诗经/楚辞/唐诗/宋诗/宋词等原文候选（本次实测诗经 305、楚辞 65、唐诗 57,607、宋诗 254,248、宋词 21,050；README 自述数据来自互联网、无采集记录，抽检见 OCR/形近讹字）；维基文库（CC BY-SA 4.0 + GFDL）；CText（页面拒绝自动化抓取，需机构订阅）；商业精校库可采购 | 核实公版状态、底本/校勘/标点/注释/译文的独立版权；MIT 须保留声明；数据须自建校勘、逐条补出处/版权状态；释义自著；不得用现代版权注释；不得爬取论坛、词典或起名网站 | 可进入许可核验（候选原文）；校勘/法务确认待办 | OPEN-07；数据/法务/领域 |
+| 占星星历与星历文件（`astronomy`、`astrology`） | **Swiss Ephemeris 3.02.00**：<https://www.astro.com/swisseph/swephinfo_e.htm>、<https://www.astro.com/swisseph/swephprice_e.htm>（官方 C 库或官方 `pyswisseph3` Python sidecar；无官方 Go 绑定）；零许可费备选：JPL DE440/DE441 + Astropy/Skyfield + 自建宫位/相位；Ephemera（MIT）仅 PoC；Kerykeion 商业授权需询价 | **双许可**：AGPL v3 或 Swiss Ephemeris Professional License；须在分发含 Swiss Ephemeris 的软件前、启用公共服务前选择；Professional License 官网标价 CHF 700、6 年、无限项目（以合同为准）；须保留版权声明，不得用作者名义推广；AGPL 要求整体项目 AGPL 或兼容许可。星历数据文件作为组成部分，未发现独立数据许可；**避免 `astrorigin/pyswisseph`（AGPL-only）与已弃用的 flatlib**；JPL 数据按美国政府作品/公有领域处理但需法务确认目标法域；详见调研 §3 | 待报价与签约/待法务评估；**未集成** | OPEN-04；占星/技术/法务/采购 |
+| 历法计算实现（R1 既有基线） | `lunar-go v1.4.9`：<https://github.com/6tail/lunar-go>（MIT，经 `go.sum` 固定）；Go `time/tzdata`；第二实现候选：`sxtwl_cpp`（BSD-3） | 保留版权/许可声明，记录版本与源码来源；lunar-go 的 `ShouXingUtil` 与 sxtwl 同为寿星谱系，**不是独立校验源**；其宜忌数据作者称来自 2345 网页、再授权不确定，**不得当权威**；HKO 年历/节气页面商用需 HKO 书面授权；详见调研 §2 | R1 已使用；R2 规则/宜忌需另行签署 | OPEN-01 / OPEN-03 / OPEN-04；技术/领域 |
 | AI 模型/供应商（非基础数据） | 未选型；R3 再定 | 合规、跨境、可用性与成本评审；AI 为可选分析层，不参与规则计算；保留供应商不可用时的禁用能力 | 不在 R1/R2；按 D-11 另签 | D-11；产品/合规/技术 |
 
 ### 2.4 链接核验记录（2026-12-31）
@@ -254,6 +259,7 @@ data-governance/
 - 当前实现：C-01 至 C-09、DST 缺口/回拨、历史时区与节气名称边界单测、桌面复用同一核心；快照记录 `timezoneData="Go time/tzdata"` 与历法数据版本 `builtin:github.com/6tail/lunar-go@v1.4.9`，**但没有独立 tzdb release 标识**。是否以构建时 Go 版本 + 内嵌 tzdb release 记录，需技术/数据签署后实施。
 - HKO 官方使用边界：年表覆盖 **1901–2100**；`lunardate.php` API 仅支持 **2023-01-01 至当前年+2 的 12-31**（按 2026 年即 2028-12-31）。官方提示若干十年后的月相/节气计算时间误差可达数分钟；若新月或节气接近午夜，对照表日期可能相差一天，并列出 2057-09-28、2089-09-04、2097-08-07（新月）及 2021 冬至、2051 春分、2083 立春、2084 春分（节气）等临界情形。临界日期对外展示应标注可能一日差异并用多源交叉核验；API 与年表范围不同，不可混用。
 - USNO 本次未能访问（DNS 解析失败），条款、端点与可用性未核验；使用前补核。`lunar-go` 是计算实现，不是独立权威；真实历史时区/地理数据源按 OPEN-08 另行确认。不得以“三源都有”即宣称八字规则正确。
+- 第二实现与黄历边界（详见调研 §2.2）：`sxtwl_cpp`（BSD-3）与 lunar-go 同为寿星谱系，只能发现编码/实现差异，不能独立验证寿星算法误差；HKO 官网年历/24 节气页面不在开放数据集中，商用须事先取得 HKO 书面授权；lunar-go 宜忌数据作者称来自 2345 网页、再授权不确定。黄历宜忌/冲煞/神煞/值日等须由领域负责人确定规则并签署（可依公版《钦定协纪辨方书》等自建规则引擎），或采购授权数据；不得把 lunar-go/cnlunar 等开源库的宜忌直接作为权威上架。
 
 ## 4. R2 首批范围与规则冻结（待签建议）
 
@@ -309,7 +315,7 @@ data-governance/
 | 月交点 | 真交点或平均交点，明确选一种作为默认 | 另一种可作为后续可选；默认值、计算库与版本须记录 |
 | 相位集合 | 合、冲、刑、拱、六合 | 其他相位另行签署；输出须标明所用集合 |
 | Orb（容许度） | 按相位分别配置 | 具体数值由占星负责人签署；不得把未签值写入代码默认 |
-| 星历 | 经许可审核后固定版本（候选：Swiss Ephemeris；具体版本与文件待签） | 须先解决 AGPL/Professional License 路径；R2 不建议同时实现多套星历引擎；先选一套主引擎并用黄金样例验证 |
+| 星历 | 经许可审核后固定版本（候选：Swiss Ephemeris 3.02.00；官方 C 库或官方 `pyswisseph3` sidecar，无官方 Go 绑定；具体版本与文件待签） | 须先解决 AGPL/Professional License 路径（CHF 700/6 年）；零许可费备选为 JPL DE440/DE441 + Astropy/Skyfield + 自研（约 4–8+ 人周）；R2 不建议同时实现多套星历引擎；先选一套主引擎并用黄金样例验证；避免 `astrorigin/pyswisseph` 与 flatlib |
 | 时间转换 | IANA 时区（当地民用时 → UTC） | 保存时间、时区、UTC、偏移、DST 与 tzdb 版本；高纬度/夏令时边界按规则处理 |
 | 高纬度处理 | 待领域签署 | Placidus 在极区可能无定义；不得静默输出伪造宫位；需明确错误/替代显示与样例 |
 | 展示维度 | 太阳/月亮/上升等由 D-02/OPEN-05 确认 | 不作为未签默认；基础匹配范围按 D-02 |
@@ -553,7 +559,7 @@ data-governance/
 **现状与差距**
 
 - 当前 Compose 5 服务：`postgres`（postgres:17-alpine）、`api`、`worker`、`web`、`admin`；`web`/`admin` 使用服务内 nginx 配置提供静态与代理，**没有独立边缘反向代理或 HTTPS/TLS 终止**，本地端口分别为 13000/13001/18081，PostgreSQL 未对外暴露；无生产环境、监控告警、PG 备份自动化、发布回滚手册或 GHCR 实际推送证据。
-- CI 的 `images` 作业包含镜像构建、Trivy 扫描以及在 main/develop/tag push 时登录 GHCR 并推送的步骤，但 **GitHub Actions 从未远端运行**，没有实际镜像 digest/推送记录。
+- CI 的 `images` 作业包含镜像构建、Trivy 扫描以及在 main/develop/tag push 时登录 GHCR 并推送的步骤；**2026-12-31 首次远端运行失败**（`aquasecurity/trivy-action@0.36.0` 不存在），没有实际镜像 digest/推送记录。
 
 **验收 / 部署标准（建议，待签）**
 
@@ -605,7 +611,7 @@ data-governance/
 | `backend`（Go checks） | ubuntu-latest | gofmt、go vet、`go test -race ./...`、govulncheck、构建 API/Worker；含 PostgreSQL 服务 | 本机 Windows `go test -race` 不可用，本地未取得竞态证据 |
 | `frontends`（Vue checks matrix） | ubuntu-latest | web/admin 的安装、生产依赖审计、typecheck、单测、生产构建 | 本机已通过；远端未运行 |
 | `desktop`（Wails desktop build + browser E2E） | windows-latest | gofmt、go vet、vet -tags windowtest、govulncheck、Go 测试、`wails3 build`、无头桌面 E2E、上传证据 | 无安装包签名/升级检查；真实窗口脚本仅本地 |
-| `images`（Image matrix） | ubuntu-latest | 构建镜像、Trivy 扫描；在 main/develop/tag push 时 GHCR 登录/推送步骤 | 尚未远端运行；无实际 digest/推送证据 |
+| `images`（Image matrix） | ubuntu-latest | 构建镜像、Trivy 扫描；在 main/develop/tag push 时 GHCR 登录/推送步骤 | 2026-12-31 首次远端运行失败（`aquasecurity/trivy-action@0.36.0` 不存在）；无实际 digest/推送证据 |
 | `compose-smoke`（PostgreSQL + containers + browser E2E） | ubuntu-latest | Compose 启动、API 冒烟、Python 单测（本次新增）、Playwright 安装、管理端三组 + 用户端 E2E、上传证据 | 本地按同顺序执行通过；远端未运行 |
 
 建议的 CI 拆分/映射（可由责任人决定是否真正拆为独立工作流）：
@@ -623,14 +629,14 @@ data-governance/
 
 **如果 GitHub 托管 Runner 不可用**：可评估自托管 Runner（Linux 需 Docker 以运行容器/Compose 作业；Windows 用于 Wails 桌面构建），仅授权指定仓库与工作流，网络与权限最小化；自托管同样需要留存上述证据，不能以“本地跑过”替代。
 
-**CI 远端当前状态**：仓库未配置远端（`git remote -v` 为空），GitHub Actions **从未运行**；本地已按工作流顺序执行过 Go/前端/桌面/Compose 冒烟与 E2E，但不存在 Workflow Run ID/URL 或远端产物。Draft 0.1 建议把“CI 远端或已记录人工执行方案和证据位置”纳入核对；正式 G1 条件未列此条，本文件将其作为**补充证据项**（§8），是否作为 G1 关闭前置由责任人确认，不替代正式条件。
+**CI 远端当前状态（2026-12-31 更新）**：仓库已配置 origin 并推送 `main`、`develop`、`feature/r0-engineering-foundation`、`feature/r1-data-foundation`；GitHub Actions **首次实际运行**：`develop` run `52905666811` 与 `feature/r1` run `52907326047` 均 `completed / failure`。Vue checks（web/admin）通过；Go checks 失败（`TestPostgresFoundation` 任务领取 `now` 早于 enqueue、`TestLeaseRecoveryAndRetry` 首次 claim 为空）；Wails desktop 失败（桌面前端 `frontend/dist` 未先构建，`go test` setup failed）；Image(api/web/admin) 失败（`aquasecurity/trivy-action@0.36.0` 不存在）；`compose-smoke` 被跳过。因此已有 Workflow Run ID/URL 与部分作业结果，但**远端 CI 未通过**；本地证据仍只代表本地。Draft 0.1 建议把“CI 远端或已记录人工执行方案和证据位置”纳入核对；正式 G1 条件未列此条，本文件将其作为**补充证据项**（§8），是否作为 G1 关闭前置由责任人确认，不替代正式条件。
 
 ### 6.3 运维与 CI 验收（建议，待签）
 
 - OPEN-12 环境/域名/证书/监控/备份/回滚基线签署并实施；D-10 备份恢复演练与 D-09 指标在目标环境测量；
 - CI 远端运行（或经责任人正式批准的人工执行方案与证据位置）并留档；`-race`、容器、桌面 Windows 构建与 E2E 的远端证据齐全；
 - 发布前检查：镜像 digest、数据库迁移、配置/密钥、回滚方案、监控与告警、备份可用；
-- 不得将本地 Compose 冒烟、本地 Go/前端测试或从未运行的 CI 配置写成“CI 已通过”。
+- 不得将本地 Compose 冒烟、本地 Go/前端测试或未通过/未完成的远端 CI 运行写成“CI 已通过”。
 
 ## 7. 编号覆盖与阶段映射
 
@@ -703,7 +709,7 @@ R2 不因上述事项而暂缓已签范围，也不因本文件把后续事项�
 | 正式 G1-9 | R1-07 要求 G1 前完成同步冲突与删除语义 ADR | 验收追踪 §1；ADR-0004 | ADR-0004 或签署修订；D-08/OPEN-11；与 D-10 备份/保留一致 | **待签**；ADR-0004 为未签提案 | 产品 + 技术 + 法务 |
 | 补充 S-1 | G0 遗留 / 跨阶段事项签署 | 决策包 §2.1（D-06、D-07、D-09、D-10、D-13、OPEN-12） | 各项签署结论、证据与延期节点（若延期） | 全部待确认 | 对应责任人 |
 | 补充 S-2 | 逐来源授权证据与责任签署 | 验收追踪 §4、数据授权清单 | 每个数据集/来源的许可、商业使用、修改/离线/再分发范围与批准人；不得以公开页面或免费下载代替授权 | 未提供 | 数据 + 法务 |
-| 补充 S-3 | CI 远端证据或经批准的人工执行方案 | Draft 0.1 第 8 节；本文件 §6 | 远端 run 证据（commit SHA、run ID/URL、时间、结果、产物与镜像 digest），或责任人正式批准的人工方案与证据位置 | **无**；GitHub Actions 从未远端运行，仓库未配置远端 | 仓库管理员 + 工程 |
+| 补充 S-3 | CI 远端证据或经批准的人工执行方案 | Draft 0.1 第 8 节；本文件 §6 | 远端 run 证据（commit SHA、run ID/URL、时间、结果、产物与镜像 digest），或责任人正式批准的人工方案与证据位置 | **已首次运行但未通过**：develop/feature-r1 run 失败（Go/Wails/Images），无通过证据；需修复后重跑 | 仓库管理员 + 工程 |
 | 补充 S-4 | 产品负责人 resume 指令 | Draft 0.1 §10；本文件 §9.2 | 产品负责人签署的恢复指令，明确允许阶段与任务 | 未签署；目标仍 blocked | 产品负责人 |
 
 **合并说明**
@@ -752,13 +758,14 @@ R3–R5 仍按各阶段门禁执行。”
 | 桌面本地数据库 | SQLite（v2 schema，AES-256-GCM 加密） | 已采用；备份仅 SQLite 快照工具 |
 | 部署 | Docker Compose | 本地已用；生产部署/边缘代理/HTTPS 待 OPEN-12 |
 | 异步任务 | PostgreSQL 任务表 + Go Worker（不引入 Redis） | 已采用 |
-| 汉字基础库 | Unicode UCD + Unihan | 推荐候选；许可核验与字段核对；不等同康熙笔画/五行 |
-| 康熙笔画 | 授权字典数据 + 人工校核 | 待采购/授权；不得用现代笔画替代 |
-| 农历校验 | 香港天文台（HKO）数据 | 推荐候选；年表 1901–2100 与 API 范围不同；远期临界日期可能差一日；条款与精度边界由责任人复核 |
-| 节气校验 | USNO 数据 + 天文算法 | 推荐候选；本次未核验 USNO；不当作所有边界的唯一真值 |
-| 时区 | IANA tzdb（Go time/tzdata 固定版本） | 已用于 R1；独立 tzdb release 记录待实施/签署 |
-| 地理数据 | GeoNames 优先；OSM 后续评估 | R2 先手动地点/坐标；GeoNames 可进入许可核验；OSM 待法务评估 |
-| 占星星历 | Swiss Ephemeris（首选候选；先取得 Professional License 或评估 AGPL） | 待报价/签约/法务评估；未集成；JPL 仅作交叉验证 |
+| 汉字基础库 | Unicode 18.0.0 UCD + Unihan；OpenCC 1.4.2（Apache-2.0）做简繁 | 推荐；Unicode License v3；不等同康熙笔画/五行 |
+| 康熙笔画 | Unihan `kRSUnicode` + 214 部首笔画表派生 + 领域校核；MIT 对照：`breezyreeds/kangxi-strokecount`、`w2xg2022/kangxizidian`；`shunshi-ai` 仅试点；权威版本采购 | 可进入许可核验（派生/对照）；如对外承诺某版康熙字典权威须采购/逐字校核；不得用现代笔画或 `kTotalStrokes` 替代 |
+| 典籍原文 | `chinese-poetry/chinese-poetry`（MIT）+ 自建校勘/出处；维基文库备选 | 候选原文；采集自互联网、有 OCR 讹字，需校勘/法务确认；释义自著 |
+| 农历校验 | 香港天文台（HKO）年表/API 为官方基准；lunar-go（MIT）计算；sxtwl_cpp（BSD-3）第二实现 | 年表 1901–2100 与 API 范围不同；HKO 临界日期可能差一日；HKO 年历/节气页面商用需 HKO 书面授权；sxtwl 与 lunar-go 同源寿星，非独立校验 |
+| 节气/黄历 | 节气：lunar-go 计算 + 官方/独立核对；黄历宜忌/冲煞/神煞：自建规则 + 领域签署（公版《钦定协纪辨方书》等）或采购 | USNO 未核验；HKO 年历未授权仅内部参考；lunar-go 宜忌来源再授权不确定，不直接上架；GB/T 33661-2017 只规范农历编算 |
+| 时区 | IANA tzdb 2026f（R1 已用 Go time/tzdata）；历史时区人工覆盖 | 1970 前/1949 前不保证；新疆时间须显式选择；独立 tzdb release 记录待实施/签署 |
+| 地理数据 | R2 手工地点/坐标 + IANA；GeoNames（CC BY 4.0）可选搜索层；OSM 首期不用 | 不引入中国非官方行政区划数据；GeoNames 需署名/字段级上游核对；OSM 后续按 ODbL 评估 |
+| 占星星历 | **Swiss Ephemeris 3.02.00 Professional**（CHF 700/6 年；官方 C 库或官方 `pyswisseph3` sidecar）；零许可费备选 JPL DE440/DE441 + Astropy/Skyfield + 自研；Ephemera（MIT）仅 PoC | 待报价/签约/法务评估；未集成；避免 `astrorigin/pyswisseph`（AGPL-only）与 flatlib；JPL 作独立验证；域默认/高纬策略需领域签署 |
 | AI | 可选分析层（R3；供应商待 D-11） | 不参与基础计算；不阻断纯代码业务 |
 
 **两个特别留意**
@@ -879,6 +886,7 @@ R3–R5 仍按各阶段门禁执行。”
 | [R1 数据来源、版权与授权证据清单](r1-data-license-checklist.md) | 来源登记、证据包、专项核对与最小签署模板 |
 | [数据来源登记](data-sources.md) | 已知数据/算法来源与当前状态（含空数据集说明） |
 | [R1 黄金样例](r1-golden-samples.md) | R1 历法 C-01～C-09 与验证分类；R2 六类仍为规划占位 |
+| [数据源落地调研与推荐组合](r1-data-source-research.md) | 2026-12-31 具体数据源候选、许可核验、推荐栈、未核验与采购/领域事项（v0.2 补充） |
 | [R1 性能基线（D-09 测量方法工装）](r1-performance-baseline.md) | 本地读取延迟、核心 benchmark、测试与边界；不是 SLO |
 | [R1 进展](r1-progress.md) | 各批交付与验证记录（含第四十批性能工装） |
 | [需求规格](../综合命理与占星平台_开发需求规格_V1.0.md) / [开发计划](../综合命理与占星平台_开发计划_V1.0.md) | D-01～D-13、OPEN-01～OPEN-12 的原始定义与阶段基准 |
@@ -888,6 +896,7 @@ R3–R5 仍按各阶段门禁执行。”
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | v0.1（待签技术建议稿） | 2026-12-31 | 依据用户 2026-12-31 技术选型与待签决策建议、Draft 0.1、正式决策包/ADR/验收追踪与仓库现状整理；公开来源页面核验日期 2026-12-31；未修改正式决策或 G1 条件；未导入真实数据；未取得新授权；未完成 G1 |
+| v0.2（待签技术建议稿） | 2026-12-31 | 补充 [数据源落地调研与推荐组合](r1-data-source-research.md)：新增/更新 Unicode 派生康熙笔画与 MIT 对照、Make Me a Hanzi、chinese-poetry、HKO/lunar-go/sxtwl、Swiss Ephemeris 官方集成与 JPL 开源备选、GeoNames 等候选；更新来源表与优先技术选型；补记 GitHub 首次推送与 Actions 首次运行（develop/feature-r1 均失败）；仍不改决策状态、未导入数据 |
 
 ### 13.3 免责声明
 
