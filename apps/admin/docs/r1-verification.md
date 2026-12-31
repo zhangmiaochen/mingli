@@ -1,7 +1,7 @@
 # 运营管理后台 R1 · 基础资料与规则中心验证记录
 
 - 日期：2026-12-30（Asia/Shanghai）
-- 补记（2026-12-31）：GitHub Actions 已首次远端运行但未通过（Go checks、Wails desktop、Image 作业失败，`compose-smoke` 被跳过）；本文件记录的仍是本地验证证据，不宣称 CI 通过。远端运行见 [R1 进展](../../../docs/r1-progress.md) 第四十一批。
+- 补记（2026-12-31）：GitHub Actions 首次远端运行失败后已修复；最新 run `52920516705`（`291ac26`）全绿，`compose-smoke` 的 API 断言与管理端/用户端 E2E 已通过。本文件仍记录本地验证证据；远端运行见 [R1 进展](../../../docs/r1-progress.md) 第四十一/四十四批。
 - 分支：`feature/r1-data-foundation`
 - 范围：R1 第二批的管理端“基础资料”与“规则与验证”页面、API 客户端与共享契约，以及 ADM-12 审计日志多条件查询/筛选与 R1 审计标签
 - 结论：**在 Docker Compose + PostgreSQL 17 的真实后端上通过浏览器验收；合成夹具和限制见下。**
@@ -34,7 +34,7 @@
 
 脚本运行：`python apps/admin/e2e/r1_admin_e2e.py`（需要干净栈；写入固定合成规则版本 `1.0.4`，在浏览器内下载 CSV/XLSX 模板并验证空模板被拒绝，先后导入合成记录“辰”（正常路径）与“宇”（含 1 行错误、跳过错误行并忽略 notes 映射）；错误预览与跳过批次都会下载 CSV 报告后再回滚，创建并编辑第二个合成来源，停用/启用“地”，上传并预览合成的 JSON 与 XLSX 导入文件，最后停用已发布规则 `1.0.4` 并基于它起草回滚草稿 `1.0.5`）。全部合成夹具明确标注 synthetic，不代表真实字典、典籍或命理规则。
 
-CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言后安装 Python 3.11、Playwright 1.60.0、openpyxl 3.1.5（生成合成 XLSX）与 Chromium，并按 `r1_admin_e2e.py` → `r1_record_form_e2e.py` → `r1_record_review_e2e.py` → `apps/web/e2e/r1_ui_e2e.py` 顺序执行，分别上传管理端与用户端结果和截图。本轮已在本地按相同顺序（先运行 compose-smoke 的 API 断言，再在同一 Docker/PostgreSQL 栈运行管理端三组与用户端 E2E）复跑通过；GitHub 远端 Actions 尚未运行。
+CI 接入：`.github/workflows/ci.yml` 的 `compose-smoke` 作业在 API 断言后安装 Python 3.11、Playwright 1.66.1、openpyxl 3.1.5（生成合成 XLSX）与 Chromium，并按 `r1_admin_e2e.py` → `r1_record_form_e2e.py` → `r1_record_review_e2e.py` → `apps/web/e2e/r1_ui_e2e.py` 顺序执行，分别上传管理端与用户端结果和截图。本轮已在本地按相同顺序（先运行 compose-smoke 的 API 断言，再在同一 Docker/PostgreSQL 栈运行管理端三组与用户端 E2E）复跑通过；2026-12-31 远端 run `52920516705` 的 `compose-smoke` 已通过。
 
 ### 2.1 步骤结果（39 项全通过）
 

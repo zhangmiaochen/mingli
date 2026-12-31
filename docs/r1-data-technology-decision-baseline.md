@@ -631,7 +631,7 @@ data-governance/
 
 **如果 GitHub 托管 Runner 不可用**：可评估自托管 Runner（Linux 需 Docker 以运行容器/Compose 作业；Windows 用于 Wails 桌面构建），仅授权指定仓库与工作流，网络与权限最小化；自托管同样需要留存上述证据，不能以“本地跑过”替代。
 
-**CI 远端当前状态（2026-12-31 更新）**：仓库已配置 origin 并推送 `main`、`develop`、`feature/r0-engineering-foundation`、`feature/r1-data-foundation`；GitHub Actions **首次实际运行**：`develop` run `52905666811` 与 `feature/r1` run `52907326047` 均 `completed / failure`。Vue checks（web/admin）通过；Go checks 失败（`TestPostgresFoundation` 任务领取 `now` 早于 enqueue、`TestLeaseRecoveryAndRetry` 首次 claim 为空）；Wails desktop 失败（桌面前端 `frontend/dist` 未先构建，`go test` setup failed）；Image(api/web/admin) 失败（`aquasecurity/trivy-action@0.36.0` 不存在）；`compose-smoke` 被跳过。因此已有 Workflow Run ID/URL 与部分作业结果，但**远端 CI 未通过**；本地证据仍只代表本地。Draft 0.1 建议把“CI 远端或已记录人工执行方案和证据位置”纳入核对；正式 G1 条件未列此条，本文件将其作为**补充证据项**（§8），是否作为 G1 关闭前置由责任人确认，不替代正式条件。
+**CI 远端当前状态（2026-12-31 更新）**：仓库已配置 origin 并推送 `main`、`develop`、`feature/r0-engineering-foundation`、`feature/r1-data-foundation`；GitHub Actions 首次运行（`develop` run `52905666811`、`feature/r1` run `52907326047`）失败后已修复。**最新 run `52920516705`（commit `291ac26`）的 8 个作业全部成功**：Go checks、Vue web/admin、Wails desktop（含 63 项 E2E）、Image api/web/admin（Trivy 扫描通过）、`compose-smoke`（全栈 API 断言 + 管理端三组 + 用户端 E2E）。历史失败与修复详见 [R1 进展](r1-progress.md) 第四十一/四十四批。**远端 CI 已通过**；该结果属于工程/构建/运行验证，不替代正式 G1 条件。Draft 0.1 建议把“CI 远端或已记录人工执行方案和证据位置”纳入核对；正式 G1 条件未列此条，本文件将其作为**补充证据项**（§8），是否作为 G1 关闭前置由责任人确认，不替代正式条件。
 
 ### 6.3 运维与 CI 验收（建议，待签）
 
