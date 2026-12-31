@@ -1,0 +1,31 @@
+case_id,scenario,raw_birth_time,time_accuracy,declared_precision,birth_place,latitude,longitude,timezone_iana,time_range_start,time_range_end,shichen_label,dst_disambiguation,approximate_uncertainty_seconds,rule_profile_id,rule_version,golden_set_version,schema_version,rule_keys_tested,year_boundary,month_boundary,zi_hour_mode,time_correction,hour_boundary_basis,solar_term_source_version,solar_term_accuracy_tolerance,algorithm_version,tzdata_version,expected_year_pillar,expected_month_pillar,expected_day_pillar,expected_hour_pillar,expected_status,expected_year_status,expected_month_status,expected_day_status,expected_hour_status,expected_utc_instant,expected_intermediate_json,expected_notes,golden_source,domain_reviewer,second_reviewer,review_date,second_review_date,review_status
+BZ-001,普通日期、普通时辰,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-002,所选年界（BZ-01）前出生（非整点；建议示例：立春交节前）,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-003,所选年界后出生（非整点；建议示例：立春交节后）,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-004,所选月界（BZ-02）前出生（建议示例：惊蛰前、立春后）,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-005,所选月界后出生（建议示例：惊蛰后、清明前）,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-006,所选月界前 1 分钟（若为交节，按交节前 1 分钟）,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-007,所选月界后 1 分钟,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-008,所选时辰界前一刻（建议示例：22:59，标准时辰）,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-009,所选换日点/晚子时起点（建议示例：23:00；BZ-03=A 时 23:00 为换日点）,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-010,所选晚子时末（建议示例：23:59）,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-011,午夜/早子时起点（建议示例：00:00）,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-012,所选早子时末（建议示例：00:59）,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-013,所选时辰界后一刻（建议示例：01:00）,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-014,出生地经度偏东，启用平太阳时或真太阳时,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-015,出生地经度偏西，启用平太阳时或真太阳时,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-016,校正后的边界钟跨越所选时辰边界,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-017,校正后的边界钟跨越所选日界,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-018,历史夏令时出生,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-019,海外出生（非中国时区）,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-020,未知出生时间,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-021,所选年界精确时刻（建议示例：立春精确交节时刻）,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-022,所选月界精确时刻（非年界；建议示例：惊蛰精确时刻）,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-023,按 BZ-04 计算的校正钟面读数越过所选年/月边界的民用钟面读数，但出生绝对时刻仍在边界绝对时刻同一侧（立春前/后由领域负责人指定；主用例在误差带外；BZ-04=civil 时标 not_applicable）,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-024,所选时辰界精确时刻（建议示例：01:00）,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-025,夏令时春季缺口中的不存在当地时间,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-026,夏令时秋季回拨重叠中的模糊当地时间,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-027,近似时间落在所选交节/换日/时辰边界的误差范围内,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-028,只给出日期范围且跨所选换日点或时辰边界,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-029,仅给出“子时”或其它所选时辰,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
+BZ-030,校正后的钟面跨所选换日点并触发 BZ-03 换日规则（建议示例：真太阳时后跨 23:00，且 BZ-05 采用校正时间）,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,template_only
