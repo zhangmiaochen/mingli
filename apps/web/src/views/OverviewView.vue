@@ -53,7 +53,7 @@ function goProfiles(): void {
         <p class="hero__kicker"><span class="hero__kicker-line" aria-hidden="true"></span>{{ platformStage.currentLabel }}</p>
         <h1 id="overview-greeting" class="hero__title">欢迎回来，<span class="hero__name">{{ displayName }}</span></h1>
         <p class="hero__lede">
-          这里是综合命理与占星平台的用户端工作台。R1 已开放加密人物档案、出生信息版本、历法预览与家庭共享；命理与占星业务模块尚未开放。
+          这里是综合命理与占星平台的用户端工作台。R1 已开放加密人物档案、出生信息版本、历法预览与家庭共享；命名用字功能预览已开放（AI 初稿、待审核）；完整命理与占星业务模块尚未开放。
         </p>
         <div class="hero__actions">
           <button type="button" class="btn btn--primary btn--lg hero__cta" @click="goProfiles">
@@ -76,11 +76,11 @@ function goProfiles(): void {
           </div>
           <div>
             <dt>开放入口</dt>
-            <dd>总览 / 人物档案 / 工程验证</dd>
+            <dd>总览 / 人物档案 / 命名用字 / 工程验证</dd>
           </div>
           <div>
             <dt>业务模块</dt>
-            <dd class="is-muted">尚未开放</dd>
+            <dd>命名用字预览（初稿）</dd>
           </div>
         </dl>
       </div>

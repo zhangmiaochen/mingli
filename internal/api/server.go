@@ -14,6 +14,7 @@ import (
 	"mingli.local/platform/internal/infrastructure/httpx"
 	"mingli.local/platform/internal/modules/datacenter"
 	"mingli.local/platform/internal/modules/identity"
+	"mingli.local/platform/internal/modules/naming"
 	"mingli.local/platform/internal/modules/profiles"
 	"mingli.local/platform/internal/modules/samplecalc"
 	"mingli.local/platform/internal/rules"
@@ -27,6 +28,7 @@ type Dependencies struct {
 	Profiles *profiles.Service
 	Data     *datacenter.Service
 	Rules    *rules.Service
+	Naming   *naming.Service
 	Admin    *admin.Service
 	Logger   *slog.Logger
 }
@@ -39,6 +41,7 @@ type handler struct {
 	profiles *profiles.Service
 	data     *datacenter.Service
 	rules    *rules.Service
+	naming   *naming.Service
 	admin    *admin.Service
 	logger   *slog.Logger
 
@@ -55,6 +58,7 @@ func NewHandler(deps Dependencies) http.Handler {
 		profiles: deps.Profiles,
 		data:     deps.Data,
 		rules:    deps.Rules,
+		naming:   deps.Naming,
 		admin:    deps.Admin,
 		logger:   deps.Logger,
 
@@ -85,6 +89,7 @@ func NewHandler(deps Dependencies) http.Handler {
 			r.Get("/me/export", h.exportMyData)
 			r.Post("/calendar/convert", h.previewCalendar)
 			r.Get("/calendar/solar-terms", h.solarTerms)
+			r.Get("/naming/lexicon", h.namingLexicon)
 			r.Get("/profiles", h.listProfiles)
 			r.With(h.requireCSRF).Post("/profiles", h.createProfile)
 			r.Get("/profiles/{id}", h.getProfile)

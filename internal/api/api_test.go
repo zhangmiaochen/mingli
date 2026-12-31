@@ -24,6 +24,7 @@ import (
 	"mingli.local/platform/internal/infrastructure/database"
 	"mingli.local/platform/internal/modules/datacenter"
 	"mingli.local/platform/internal/modules/identity"
+	"mingli.local/platform/internal/modules/naming"
 	"mingli.local/platform/internal/modules/profiles"
 	"mingli.local/platform/internal/modules/samplecalc"
 	taskmod "mingli.local/platform/internal/modules/tasks"
@@ -97,10 +98,15 @@ func newTestEnv(t *testing.T) *testEnv {
 	if err != nil {
 		t.Fatalf("rules service: %v", err)
 	}
+	namingService, err := naming.NewService()
+	if err != nil {
+		t.Fatalf("naming service: %v", err)
+	}
 	handler := api.NewHandler(api.Dependencies{
 		Config: cfg, DB: db, Identity: identityService,
 		Sample: samplecalc.New(db), Profiles: profiles.NewService(db, box, "sqlite"),
-		Data: datacenter.NewService(db, "sqlite"), Rules: ruleService, Admin: adminService, Logger: logger,
+		Data: datacenter.NewService(db, "sqlite"), Rules: ruleService, Naming: namingService,
+		Admin: adminService, Logger: logger,
 	})
 	server := httptest.NewServer(handler)
 	t.Cleanup(func() {

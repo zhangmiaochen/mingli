@@ -66,6 +66,9 @@ describe('AppShell · navigation', () => {
     const profilesLink = wrapper.find('a.nav-link[href="#/profiles"]')
     expect(profilesLink.exists()).toBe(true)
     expect(profilesLink.text()).toContain('人物档案')
+    const namingLink = wrapper.find('a.nav-link[href="#/naming"]')
+    expect(namingLink.exists()).toBe(true)
+    expect(namingLink.text()).toContain('命名用字')
 
     const disabled = wrapper.findAll('.nav-link--disabled')
     expect(disabled).toHaveLength(6)
@@ -96,6 +99,7 @@ describe('AppShell · navigation', () => {
     expect(wrapper.find('.stage-pill').text()).toContain('数据底座')
     expect(wrapper.find('.shell__footer').text()).toContain('R1 基础数据与计算底座')
     expect(wrapper.find('.shell__footer').text()).toContain('人物档案')
+    expect(wrapper.find('.shell__footer').text()).toContain('命名用字预览')
     expect(wrapper.find('.shell__footer').text()).toContain('命理与占星业务模块尚未开放')
   })
 
@@ -106,6 +110,15 @@ describe('AppShell · navigation', () => {
     expect(activeLink.attributes('href')).toBe('#/verify')
     expect(activeLink.text()).toContain('工程验证')
     expect(wrapper.find('.topbar__crumb-current').text()).toBe('工程验证')
+  })
+
+  it('marks the naming link as current on the naming page', () => {
+    const wrapper = mount(AppShell, { props: { active: 'naming' } })
+
+    const activeLink = wrapper.find('a.nav-link.is-active')
+    expect(activeLink.attributes('href')).toBe('#/naming')
+    expect(activeLink.text()).toContain('命名用字')
+    expect(wrapper.find('.topbar__crumb-current').text()).toBe('命名用字')
   })
 })
 

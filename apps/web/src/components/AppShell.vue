@@ -8,6 +8,7 @@ import {
   LockKeyhole,
   LogOut,
   Menu,
+  PenLine,
   ShieldCheck,
   TriangleAlert,
   UsersRound,
@@ -20,7 +21,7 @@ import { primaryRoleName, userInitial } from '@/lib/format'
 import { navigate } from '@/router'
 import { authState, logout } from '@/stores/auth'
 
-type ActiveNav = 'overview' | 'profiles' | 'verify'
+type ActiveNav = 'overview' | 'profiles' | 'naming' | 'verify'
 
 const props = defineProps<{ active: ActiveNav }>()
 
@@ -37,6 +38,9 @@ const pageLabel = computed(() => {
   if (props.active === 'profiles') {
     return '人物档案'
   }
+  if (props.active === 'naming') {
+    return '命名用字'
+  }
   return '总览'
 })
 const user = computed(() => authState.user)
@@ -48,6 +52,7 @@ const initial = computed(() => userInitial(user.value))
 const primaryNav = [
   { name: 'overview', label: '总览', href: '#/overview', icon: LayoutDashboard },
   { name: 'profiles', label: '人物档案', href: '#/profiles', icon: UsersRound },
+  { name: 'naming', label: '命名用字', href: '#/naming', icon: PenLine },
   { name: 'verify', label: '工程验证', href: '#/verify', icon: FlaskConical },
 ] as const
 
@@ -179,7 +184,7 @@ onBeforeUnmount(() => {
         <div class="stage-note">
           <p class="stage-note__label"><span class="stage-note__dot" aria-hidden="true"></span>当前运行阶段</p>
           <p class="stage-note__value">{{ platformStage.full }}</p>
-          <p class="stage-note__hint">人物档案与历法底座已开放；命理与占星业务模块尚未开放。</p>
+          <p class="stage-note__hint">人物档案、历法底座与命名用字预览已开放；完整命理与占星业务模块尚未开放。</p>
         </div>
 
         <nav class="nav" aria-label="主导航">
@@ -301,7 +306,7 @@ onBeforeUnmount(() => {
 
       <footer class="shell__footer">
         <p>综合命理与占星平台 · 当前运行阶段 {{ platformStage.full }}</p>
-        <p class="shell__footer-note">已开放加密人物档案与历法底座；命理与占星业务模块尚未开放。</p>
+        <p class="shell__footer-note">已开放加密人物档案、历法底座与命名用字预览；完整命理与占星业务模块尚未开放。</p>
       </footer>
     </div>
   </div>

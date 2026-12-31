@@ -4,6 +4,7 @@
 - 版本：v0.2（A 档第 121–240 位续批；现代已观测核心底表 + 扩展参考 + 姓氏候选清单 + 自著初稿）
 - 分支：`feature/r1-data-foundation`
 - 状态：**项目自著的编辑数据，尚未通过领域审核、尚未导入 R1 数据中心的发布版本。** 当前全部编辑内容为 `draft`（AI 辅助初稿，待领域负责人审核），没有 `approved` 行；本文件不改变 G1 决策或正式签署状态。
+- 功能预览：`internal/modules/naming` 与用户端 `#/naming` 页面使用由本目录生成的只读 seed（仅 240 个 A 档 draft 用字 + 1,131 姓氏候选），见 [模块说明](../internal/modules/naming/README.md)；仍是 draft 预览，未导入、未发布，不等同 R2 业务验收。
 - 决策依据：用户 2026-12-31 决定——收费产品采用**自著“命名用字释义库”**，不采购现代词典、不把 MOE 辞典改写/简体化为核心释义；覆盖“尽量全面”，姓氏“尽可能全”。
 - 相关：[数据源落地调研与推荐组合](r1-data-source-research.md)（§0.1.1 商业使用分析）、[数据源与技术决策基线](r1-data-technology-decision-baseline.md)、[数据授权证据清单](r1-data-license-checklist.md)、[数据文件说明](../data/naming/README.md)
 

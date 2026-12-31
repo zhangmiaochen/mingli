@@ -23,6 +23,7 @@ describe('hash router', () => {
     expect(parseHash('#/verify')).toEqual({ name: 'verify' })
     expect(parseHash('#/verify/')).toEqual({ name: 'verify' })
     expect(parseHash('#/profiles')).toEqual({ name: 'profiles' })
+    expect(parseHash('#/naming')).toEqual({ name: 'naming' })
     expect(parseHash('#/profiles/new')).toEqual({ name: 'profile-new' })
     expect(parseHash('#/profiles/p-123')).toEqual({ name: 'profile-detail', id: 'p-123' })
     expect(parseHash('#/profiles/p-123/edit')).toEqual({ name: 'profile-edit', id: 'p-123' })
@@ -43,6 +44,7 @@ describe('hash router', () => {
   it('builds hash URLs and encodes the redirect', () => {
     expect(buildHash({ name: 'overview' })).toBe('#/overview')
     expect(buildHash({ name: 'verify' })).toBe('#/verify')
+    expect(buildHash({ name: 'naming' })).toBe('#/naming')
     expect(buildHash({ name: 'profile-detail', id: 'p-1' })).toBe('#/profiles/p-1')
     expect(buildHash({ name: 'profile-new' })).toBe('#/profiles/new')
     expect(buildHash({ name: 'login' })).toBe('#/login')

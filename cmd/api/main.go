@@ -21,6 +21,7 @@ import (
 	"mingli.local/platform/internal/infrastructure/logging"
 	"mingli.local/platform/internal/modules/datacenter"
 	"mingli.local/platform/internal/modules/identity"
+	"mingli.local/platform/internal/modules/naming"
 	"mingli.local/platform/internal/modules/profiles"
 	"mingli.local/platform/internal/modules/samplecalc"
 	"mingli.local/platform/internal/rules"
@@ -86,6 +87,10 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("initialize rule center: %w", err)
 	}
+	namingService, err := naming.NewService()
+	if err != nil {
+		return fmt.Errorf("initialize naming module: %w", err)
+	}
 	if err := ruleService.EnsureBaselineRules(rootCtx); err != nil {
 		return fmt.Errorf("seed baseline rules: %w", err)
 	}
@@ -96,7 +101,7 @@ func run() error {
 	})
 	router := api.NewHandler(api.Dependencies{
 		Config: cfg, DB: db, Identity: identityService, Sample: sampleService, Profiles: profileService,
-		Data: dataService, Rules: ruleService, Admin: adminService, Logger: logger,
+		Data: dataService, Rules: ruleService, Naming: namingService, Admin: adminService, Logger: logger,
 	})
 	server := &http.Server{
 		Addr: cfg.HTTPAddr, Handler: router,
