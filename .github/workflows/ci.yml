@@ -120,15 +120,21 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Build desktop frontend for embedding
-        # main.go embeds frontend/dist, so vet/test need the production bundle
-        # before Go compiles the desktop package.
-        run: pnpm --filter @mingli/desktop build
       - name: Install Wails 3
         shell: pwsh
         run: |
           go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
           echo "$(go env GOPATH)\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Generate desktop bindings
+        working-directory: apps/desktop
+        shell: pwsh
+        # Bindings are gitignored generated sources required by the frontend
+        # typecheck; build them before the frontend and Go embed steps.
+        run: wails3 generate bindings -clean=true -ts -i
+      - name: Build desktop frontend for embedding
+        # main.go embeds frontend/dist, so vet/test need the production bundle
+        # before Go compiles the desktop package.
+        run: pnpm --filter @mingli/desktop build
       - name: Desktop Go format check
         working-directory: apps/desktop
         shell: pwsh
