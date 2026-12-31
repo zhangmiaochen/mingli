@@ -1,0 +1,247 @@
+{
+  "schema": "mingli-perf-baseline-v1",
+  "generatedAt": "2026-12-31T04:39:04Z",
+  "environment": {
+    "baseUrl": "http://127.0.0.1:18081",
+    "label": "local-docker-postgres17",
+    "platform": "Windows-11-10.0.22631-SP0",
+    "python": "3.12.14",
+    "count": 50,
+    "warmup": 5,
+    "timeoutSeconds": 15.0,
+    "authMode": "admin session cookie via POST /api/v1/admin/auth/login (credentials from env/CLI; not recorded); GET scenarios only",
+    "requestMode": "sequential single client over a reused HTTP/1.1 keep-alive connection (reconnect only after failure/close); login outside samples",
+    "percentileMethod": "linear interpolation between ordered samples (R-7), p in [0,100]"
+  },
+  "loginMs": 19.012,
+  "scenarios": [
+    {
+      "name": "healthz",
+      "path": "/healthz",
+      "auth": false,
+      "samples": 50,
+      "ok": 50,
+      "errors": 0,
+      "errorRatePct": 0.0,
+      "p50Ms": 0.573,
+      "p95Ms": 0.78,
+      "p99Ms": 0.857,
+      "minMs": 0.521,
+      "maxMs": 0.871,
+      "averageMs": 0.596,
+      "avgResponseBytes": 15.0,
+      "statusCounts": {
+        "200": 50
+      },
+      "errorMessages": []
+    },
+    {
+      "name": "readyz",
+      "path": "/readyz",
+      "auth": false,
+      "samples": 50,
+      "ok": 50,
+      "errors": 0,
+      "errorRatePct": 0.0,
+      "p50Ms": 0.759,
+      "p95Ms": 1.145,
+      "p99Ms": 1.324,
+      "minMs": 0.648,
+      "maxMs": 1.456,
+      "averageMs": 0.798,
+      "avgResponseBytes": 18.0,
+      "statusCounts": {
+        "200": 50
+      },
+      "errorMessages": []
+    },
+    {
+      "name": "admin_overview",
+      "path": "/api/v1/admin/overview",
+      "auth": true,
+      "samples": 50,
+      "ok": 50,
+      "errors": 0,
+      "errorRatePct": 0.0,
+      "p50Ms": 2.814,
+      "p95Ms": 3.426,
+      "p99Ms": 3.592,
+      "minMs": 2.486,
+      "maxMs": 3.685,
+      "averageMs": 2.905,
+      "avgResponseBytes": 2947.0,
+      "statusCounts": {
+        "200": 50
+      },
+      "errorMessages": []
+    },
+    {
+      "name": "admin_audit_logs",
+      "path": "/api/v1/admin/audit-logs?limit=50&offset=0",
+      "auth": true,
+      "samples": 50,
+      "ok": 50,
+      "errors": 0,
+      "errorRatePct": 0.0,
+      "p50Ms": 1.96,
+      "p95Ms": 2.63,
+      "p99Ms": 2.988,
+      "minMs": 1.746,
+      "maxMs": 3.194,
+      "averageMs": 2.074,
+      "avgResponseBytes": 4540.0,
+      "statusCounts": {
+        "200": 50
+      },
+      "errorMessages": []
+    },
+    {
+      "name": "admin_audit_logs_filtered",
+      "path": "/api/v1/admin/audit-logs?limit=50&offset=0&action=rule.&resourceType=rule_version&result=success",
+      "auth": true,
+      "samples": 50,
+      "ok": 50,
+      "errors": 0,
+      "errorRatePct": 0.0,
+      "p50Ms": 1.796,
+      "p95Ms": 2.308,
+      "p99Ms": 2.496,
+      "minMs": 1.633,
+      "maxMs": 2.577,
+      "averageMs": 1.877,
+      "avgResponseBytes": 841.0,
+      "statusCounts": {
+        "200": 50
+      },
+      "errorMessages": []
+    },
+    {
+      "name": "admin_rules_list",
+      "path": "/api/v1/admin/rules?limit=20&offset=0",
+      "auth": true,
+      "samples": 50,
+      "ok": 50,
+      "errors": 0,
+      "errorRatePct": 0.0,
+      "p50Ms": 2.031,
+      "p95Ms": 2.749,
+      "p99Ms": 3.116,
+      "minMs": 1.72,
+      "maxMs": 3.255,
+      "averageMs": 2.157,
+      "avgResponseBytes": 2345.0,
+      "statusCounts": {
+        "200": 50
+      },
+      "errorMessages": []
+    },
+    {
+      "name": "admin_validation_runs",
+      "path": "/api/v1/admin/rules/validations/runs?limit=20&offset=0",
+      "auth": true,
+      "samples": 50,
+      "ok": 50,
+      "errors": 0,
+      "errorRatePct": 0.0,
+      "p50Ms": 1.893,
+      "p95Ms": 2.486,
+      "p99Ms": 2.65,
+      "minMs": 1.711,
+      "maxMs": 2.746,
+      "averageMs": 1.973,
+      "avgResponseBytes": 22.0,
+      "statusCounts": {
+        "200": 50
+      },
+      "errorMessages": []
+    },
+    {
+      "name": "admin_data_records",
+      "path": "/api/v1/admin/data/records?dataset=hanzi&limit=20&offset=0",
+      "auth": true,
+      "samples": 50,
+      "ok": 50,
+      "errors": 0,
+      "errorRatePct": 0.0,
+      "p50Ms": 2.628,
+      "p95Ms": 3.485,
+      "p99Ms": 3.579,
+      "minMs": 2.32,
+      "maxMs": 3.643,
+      "averageMs": 2.735,
+      "avgResponseBytes": 22.0,
+      "statusCounts": {
+        "200": 50
+      },
+      "errorMessages": []
+    },
+    {
+      "name": "admin_datasets",
+      "path": "/api/v1/admin/data/datasets",
+      "auth": true,
+      "samples": 50,
+      "ok": 50,
+      "errors": 0,
+      "errorRatePct": 0.0,
+      "p50Ms": 2.464,
+      "p95Ms": 3.927,
+      "p99Ms": 4.327,
+      "minMs": 2.196,
+      "maxMs": 4.587,
+      "averageMs": 2.647,
+      "avgResponseBytes": 14198.0,
+      "statusCounts": {
+        "200": 50
+      },
+      "errorMessages": []
+    },
+    {
+      "name": "admin_imports",
+      "path": "/api/v1/admin/data/imports?limit=20&offset=0",
+      "auth": true,
+      "samples": 50,
+      "ok": 50,
+      "errors": 0,
+      "errorRatePct": 0.0,
+      "p50Ms": 1.961,
+      "p95Ms": 2.671,
+      "p99Ms": 3.176,
+      "minMs": 1.737,
+      "maxMs": 3.241,
+      "averageMs": 2.056,
+      "avgResponseBytes": 22.0,
+      "statusCounts": {
+        "200": 50
+      },
+      "errorMessages": []
+    },
+    {
+      "name": "admin_users",
+      "path": "/api/v1/admin/users?limit=20&offset=0",
+      "auth": true,
+      "samples": 50,
+      "ok": 50,
+      "errors": 0,
+      "errorRatePct": 0.0,
+      "p50Ms": 2.8,
+      "p95Ms": 3.577,
+      "p99Ms": 3.764,
+      "minMs": 2.473,
+      "maxMs": 3.889,
+      "averageMs": 2.883,
+      "avgResponseBytes": 671.0,
+      "statusCounts": {
+        "200": 50
+      },
+      "errorMessages": []
+    }
+  ],
+  "limitations": [
+    "Local engineering measurement, not an SLO and not a production capacity claim.",
+    "Sequential single-client requests over loopback; no concurrency, browser assets, or write-load scenario.",
+    "Latency is end-to-end HTTP request time from the Python client over a reused keep-alive connection; server/DB resource usage is not captured.",
+    "Percentiles use linear interpolation between ordered samples (R-7); small sample counts make p99 indicative only.",
+    "Admin login is measured once for session setup (bcrypt cost applies) and excluded from scenario samples; login writes one identity.login_succeeded audit row.",
+    "Data volume is whatever the running stack contains (e.g. after the local compose smoke run); results do not represent production dataset sizes."
+  ]
+}

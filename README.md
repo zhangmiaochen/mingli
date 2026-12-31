@@ -155,7 +155,19 @@ go run ./cmd/dbbackup -source .work/mingli.db -target .work/mingli-backup.db
 # 轻量 HTTP 延迟采样（仅工装，不替代已确认的 SLO）
 go test -bench=BenchmarkCompute -benchmem ./pkg/core/samplecalc
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\perf-smoke.ps1 -BaseUrl http://127.0.0.1:8080 -Path /healthz -Count 30
+
+# 多场景只读 HTTP 读取延迟基线与本轮实测（D-09 测量方法工装；不是 SLO/RPO/RTO）
+# 需先启动 Docker Compose 栈；管理员凭据从环境变量读取，不写入仓库或输出
+$env:MINGLI_PERF_BASE_URL='http://127.0.0.1:18081'; $env:MINGLI_PERF_EMAIL='<admin email>'; $env:MINGLI_PERF_PASSWORD='<admin password>'
+python scripts/perf_baseline.py --label local-docker-postgres17 --count 50 --warmup 5 --json-out docs/r1-performance-baseline.json
+Remove-Item Env:MINGLI_PERF_PASSWORD -ErrorAction SilentlyContinue
+
+# 性能工装单测与核心计算 benchmark（Windows PowerShell 用 --% 原样传递 Go 参数）
+python -m unittest discover -s scripts/tests -p "test_*.py"
+go test --% -bench=. -benchmem -run=^$ ./pkg/core/calendar ./pkg/core/samplecalc
 ```
+
+本轮本地读取延迟结果（11 个场景各 50 样本、0 错误）与核心计算 benchmark 见 [R1 性能基线（D-09 测量方法工装）](docs/r1-performance-baseline.md)；其中数值只是本机工程快照，D-09 的正式指标、RPO/RTO 与部署规格仍待签署。
 
 需要 PostgreSQL 的集成测试由 `POSTGRES_TEST_DSN` 开启；CI 使用独立 `mingli_test` 数据库运行该测试，并验证 PostgreSQL 方言迁移、登录、审计和任务领取。资料中心另提供 `DATACENTER_POSTGRES_TEST_DSN` 集成测试（会清理所给测试库的 public schema，仅用于丢弃式测试库）。普通 `go test ./...` 在未设置这些变量时会跳过 PostgreSQL 用例。容器冒烟需要 Docker 守护进程，CI 在本机没有 Docker 时仍是有效门禁；全栈容器冒烟同时断言未知时间 v2、本人数据导出（附件头、范围与计数、隐私排除项、未认证 401）和审计四条件筛选后的行与总数，随后安装 Playwright Chromium 并依次运行管理端主流程、记录表单、双管理员审核三组及用户端一组真实浏览器 E2E。
 
