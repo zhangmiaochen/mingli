@@ -54,6 +54,6 @@
 
 ## 5. 当前版本
 
-- 数据版本：`2026-12-31.v0.1`
-- 文件：`name_characters.csv`（2,775；120 drafts）、`surnames.csv`（1,131；25 drafts；简体唯一 1,128）、`all_characters.csv`（20,794）、两个 drafts CSV。
+- 当前发布版本：v0.2（2026-12-31 增补 A 档第 121–240 位 120 字初稿）。行级版本：续批新增/修改的 120 个 `name_characters` 行与 120 个 `name_meaning_drafts` 行为 `2026-12-31.v0.2`；其余未改动行/文件保持 `2026-12-31.v0.1`。
+- 文件：`name_characters.csv`（2,775；240 drafts）、`name_meaning_drafts.csv`（240）、`surnames.csv`（1,131；25 drafts；简体唯一 1,128）、`surname_notes_drafts.csv`（25）、`all_characters.csv`（20,794）。
 - 校验：`python scripts/naming_lexicon.py` 通过；`scripts/tests/test_naming_lexicon.py` 通过。

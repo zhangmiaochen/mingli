@@ -28,7 +28,7 @@ class NamingLexiconTests(unittest.TestCase):
         self.assertEqual(self.summary["tiers"].get("A"), 500)
 
     def test_authored_rows_are_marked_as_draft_not_approved(self) -> None:
-        self.assertGreaterEqual(self.summary["name_drafts"], 100)
+        self.assertGreaterEqual(self.summary["name_drafts"], 240)
         self.assertGreaterEqual(self.summary["surname_drafts"], 20)
         self.assertEqual(self.summary["name_approved"], 0)
         self.assertEqual(self.summary["surname_approved"], 0)
@@ -38,6 +38,9 @@ class NamingLexiconTests(unittest.TestCase):
         self.assertEqual(names["文"]["gender_hint"], "neutral")
         self.assertEqual(names["龙"]["gender_hint"], "male")
         self.assertEqual(names["兰"]["gender_hint"], "female")
+        self.assertEqual(names["雅"]["status"], "draft")
+        self.assertEqual(names["颖"]["pinyin"], "yǐng")
+        self.assertEqual(names["颖"]["pinyin_status"], "draft")
         surnames = {row["surname"]: row for row in nl.read_csv(ROOT / "data" / "naming" / "surnames.csv")}
         self.assertEqual(surnames["王"]["status"], "draft")
         self.assertIn("姬姓", surnames["王"]["surname_note"])
