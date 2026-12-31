@@ -69,6 +69,9 @@ describe('AppShell · navigation', () => {
     const namingLink = wrapper.find('a.nav-link[href="#/naming"]')
     expect(namingLink.exists()).toBe(true)
     expect(namingLink.text()).toContain('命名用字')
+    const almanacLink = wrapper.find('a.nav-link[href="#/almanac"]')
+    expect(almanacLink.exists()).toBe(true)
+    expect(almanacLink.text()).toContain('每日黄历')
 
     const disabled = wrapper.findAll('.nav-link--disabled')
     expect(disabled).toHaveLength(6)
@@ -99,7 +102,7 @@ describe('AppShell · navigation', () => {
     expect(wrapper.find('.stage-pill').text()).toContain('数据底座')
     expect(wrapper.find('.shell__footer').text()).toContain('R1 基础数据与计算底座')
     expect(wrapper.find('.shell__footer').text()).toContain('人物档案')
-    expect(wrapper.find('.shell__footer').text()).toContain('命名用字预览')
+    expect(wrapper.find('.shell__footer').text()).toContain('每日黄历预览')
     expect(wrapper.find('.shell__footer').text()).toContain('命理与占星业务模块尚未开放')
   })
 
@@ -119,6 +122,15 @@ describe('AppShell · navigation', () => {
     expect(activeLink.attributes('href')).toBe('#/naming')
     expect(activeLink.text()).toContain('命名用字')
     expect(wrapper.find('.topbar__crumb-current').text()).toBe('命名用字')
+  })
+
+  it('marks the almanac link as current on the almanac page', () => {
+    const wrapper = mount(AppShell, { props: { active: 'almanac' } })
+
+    const activeLink = wrapper.find('a.nav-link.is-active')
+    expect(activeLink.attributes('href')).toBe('#/almanac')
+    expect(activeLink.text()).toContain('每日黄历')
+    expect(wrapper.find('.topbar__crumb-current').text()).toBe('每日黄历')
   })
 })
 

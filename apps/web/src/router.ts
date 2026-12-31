@@ -12,6 +12,7 @@ export type RouteName =
   | 'profile-detail'
   | 'profile-edit'
   | 'naming'
+  | 'almanac'
   | 'verify'
   | 'login'
 
@@ -59,6 +60,9 @@ export function routeFromPath(rawPath: string): AppRoute | null {
   if (path === '/naming') {
     return { name: 'naming' }
   }
+  if (path === '/almanac') {
+    return { name: 'almanac' }
+  }
   if (path === '/profiles') {
     return { name: 'profiles' }
   }
@@ -89,6 +93,8 @@ export function pathForRoute(route: AppRoute): string {
       return '/verify'
     case 'naming':
       return '/naming'
+    case 'almanac':
+      return '/almanac'
     case 'profiles':
       return '/profiles'
     case 'profile-new':

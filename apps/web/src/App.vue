@@ -7,6 +7,7 @@ import BrandMark from '@/components/BrandMark.vue'
 import { navigate, navigateTo, pathForRoute, postLoginTarget, route, startRouter } from '@/router'
 import { authState, dismissRestoreError, restoreSession } from '@/stores/auth'
 import LoginView from '@/views/LoginView.vue'
+import AlmanacView from '@/views/AlmanacView.vue'
 import NamingView from '@/views/NamingView.vue'
 import OverviewView from '@/views/OverviewView.vue'
 import ProfileCreateView from '@/views/ProfileCreateView.vue'
@@ -43,9 +44,12 @@ watch(
   { immediate: true },
 )
 
-const activeNav = computed<'overview' | 'profiles' | 'naming' | 'verify'>(() => {
+const activeNav = computed<'overview' | 'profiles' | 'naming' | 'almanac' | 'verify'>(() => {
   if (route.value.name === 'naming') {
     return 'naming'
+  }
+  if (route.value.name === 'almanac') {
+    return 'almanac'
   }
   if (route.value.name === 'verify') {
     return 'verify'
@@ -101,6 +105,7 @@ function goToLogin(): void {
       <OverviewView v-if="route.name === 'overview'" />
       <ProfilesView v-else-if="route.name === 'profiles'" />
       <NamingView v-else-if="route.name === 'naming'" />
+      <AlmanacView v-else-if="route.name === 'almanac'" />
       <ProfileCreateView v-else-if="route.name === 'profile-new'" />
       <ProfileDetailView
         v-else-if="(route.name === 'profile-detail' || route.name === 'profile-edit') && route.id"

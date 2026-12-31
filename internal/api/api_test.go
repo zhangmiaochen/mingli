@@ -22,6 +22,7 @@ import (
 	"mingli.local/platform/internal/infrastructure/config"
 	"mingli.local/platform/internal/infrastructure/cryptox"
 	"mingli.local/platform/internal/infrastructure/database"
+	"mingli.local/platform/internal/modules/almanac"
 	"mingli.local/platform/internal/modules/datacenter"
 	"mingli.local/platform/internal/modules/identity"
 	"mingli.local/platform/internal/modules/naming"
@@ -102,10 +103,14 @@ func newTestEnv(t *testing.T) *testEnv {
 	if err != nil {
 		t.Fatalf("naming service: %v", err)
 	}
+	almanacService, err := almanac.NewService()
+	if err != nil {
+		t.Fatalf("almanac service: %v", err)
+	}
 	handler := api.NewHandler(api.Dependencies{
 		Config: cfg, DB: db, Identity: identityService,
 		Sample: samplecalc.New(db), Profiles: profiles.NewService(db, box, "sqlite"),
-		Data: datacenter.NewService(db, "sqlite"), Rules: ruleService, Naming: namingService,
+		Data: datacenter.NewService(db, "sqlite"), Rules: ruleService, Naming: namingService, Almanac: almanacService,
 		Admin: adminService, Logger: logger,
 	})
 	server := httptest.NewServer(handler)
