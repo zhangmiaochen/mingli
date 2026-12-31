@@ -184,7 +184,7 @@ func RecoverExpired(ctx context.Context, db *sqlx.DB, now time.Time, lease time.
 		SET status = CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'queued' END,
 			locked_at = NULL,
 			locked_by = NULL,
-			completed_at = CASE WHEN attempts >= max_attempts THEN ? ELSE NULL END,
+			completed_at = CASE WHEN attempts >= max_attempts THEN ? ELSE completed_at END,
 			last_error = CASE WHEN attempts >= max_attempts THEN 'task lease expired after maximum attempts' ELSE last_error END,
 			available_at = CASE WHEN attempts >= max_attempts THEN available_at ELSE ? END,
 			updated_at = ?

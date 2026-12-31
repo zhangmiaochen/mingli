@@ -183,6 +183,44 @@ func TestPostgresFoundation(t *testing.T) {
 	if _, err := profileService.Get(ctx, sharedUser.ID, profile.ID); err == nil {
 		t.Fatal("deleted postgres profile is still visible")
 	}
+	// Lease recovery must also work on PostgreSQL: the first expired claim is
+	// requeued, the second exhausts max attempts and records completed_at.
+	recoveryTask, _, err := tasks.Enqueue(ctx, db, tasks.EnqueueInput{
+		Type: "system.echo", Payload: map[string]any{"message": "recover"}, MaxAttempts: 2, Timeout: 30 * time.Second,
+	})
+	if err != nil {
+		t.Fatalf("enqueue recovery task: %v", err)
+	}
+	recoveryNow := recoveryTask.AvailableAt.UTC()
+	firstRecoveryClaim, err := tasks.Claim(ctx, db, "postgres", "worker-pg", recoveryNow)
+	if err != nil || firstRecoveryClaim == nil {
+		t.Fatalf("claim recovery task: task=%+v err=%v", firstRecoveryClaim, err)
+	}
+	recovered, err := tasks.RecoverExpired(ctx, db, recoveryNow.Add(3*time.Minute), 30*time.Second)
+	if err != nil || recovered != 1 {
+		t.Fatalf("recover expired lease: count=%d err=%v", recovered, err)
+	}
+	secondRecoveryClaim, err := tasks.Claim(ctx, db, "postgres", "worker-pg", recoveryNow.Add(3*time.Minute))
+	if err != nil || secondRecoveryClaim == nil || secondRecoveryClaim.Attempts != 2 {
+		t.Fatalf("reclaim recovered task: task=%+v err=%v", secondRecoveryClaim, err)
+	}
+	recovered, err = tasks.RecoverExpired(ctx, db, recoveryNow.Add(6*time.Minute), 30*time.Second)
+	if err != nil || recovered != 1 {
+		t.Fatalf("fail exhausted task: count=%d err=%v", recovered, err)
+	}
+	items, total, err = tasks.List(ctx, db, 10, 0)
+	if err != nil || total != 2 {
+		t.Fatalf("list tasks after recovery: total=%d err=%v", total, err)
+	}
+	var failedTask *tasks.Task
+	for i := range items {
+		if items[i].ID == recoveryTask.ID {
+			failedTask = &items[i]
+		}
+	}
+	if failedTask == nil || failedTask.Status != "failed" || failedTask.CompletedAt == nil {
+		t.Fatalf("exhausted recovered task not failed with completed_at: %+v", failedTask)
+	}
 }
 
 func ptr(value string) *string { return &value }
