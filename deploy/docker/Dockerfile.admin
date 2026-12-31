@@ -21,7 +21,7 @@ COPY packages/contracts packages/contracts
 COPY apps/admin apps/admin
 RUN pnpm --filter @mingli/admin build
 
-FROM nginx:1.27-alpine
+FROM nginx:1.30.9-alpine3.24
 RUN rm -f /etc/nginx/conf.d/default.conf
 COPY deploy/nginx/admin.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/apps/admin/dist /usr/share/nginx/html
