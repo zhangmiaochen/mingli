@@ -2,11 +2,14 @@
 
 - 日期：2026-12-31
 - 分支：`feature/r1-data-foundation`
-- 状态：**调研与待签建议，不是批准文件、采购决定、授权证明或法律意见。** 未下载或导入任何真实数据；未取得新授权；R1/G1 未通过、R2 未启动、目标仍 blocked 的状态不变。
+- 状态：**调研与待签建议，不是批准文件、采购决定、授权证明或法律意见。** 未导入任何真实数据（仅下载调研样本/README）；未取得新授权；R1/G1 未通过、R2 未启动、目标仍 blocked 的状态不变。
 - 目的：回答“数据源具体用什么”。在 [数据源与技术决策基线](r1-data-technology-decision-baseline.md) 的高层来源建议之上，给出经本次网络检索与许可核验的具体候选、推荐组合、使用限制和仍需采购/领域签署的事项。
+- 用户约束（2026-12-31）：**只使用开源或免费数据源**。本调研中原本以付费/采购为首选的选项（Swiss Ephemeris Professional、授权康熙/现代词典、HKO 年历/节气书面授权等）不纳入本轮选型；免费/开源替代见 §0.1。若未来改变该约束，需另行批准。
 - 方法：2026-12-31 实际检索官方页面、GitHub README/LICENSE/元数据、发布页与公开政策；数据“来源明确、许可可核验、版本可固定、可复现”优先；许可证以原文/仓库声明为准。**部分站点本次不可达或条款未读取，已明确标“未核验/待确认”；公开页面与 MIT 声明不等于已完成商业授权审查，最终由法务/数据/领域责任人签署。**
 
-## 0. 推荐结论（先看选择表）
+## 0. 推荐结论（许可全景；免费/开源约束下以 §0.1 为准）
+
+> 下表是含付费候选的许可全景。**按用户 2026-12-31 只使用开源/免费的要求，实际选型以 §0.1 为准；本表中的付费首选（授权康熙/词典、Swiss Professional、HKO 年历授权等）不采用。**
 
 | 领域 / 字段 | 首选（待签） | 备选 / 交叉校验 | 许可与关键义务 | 建议动作 |
 |---|---|---|---|---|
@@ -24,6 +27,26 @@
 | 占星星历 | **Swiss Ephemeris 3.02.00 Professional（CHF 700 / 6 年 / 无限项目）** + 官方 C 库或官方 `pyswisseph3` sidecar | 零许可费备选：JPL DE440/DE441 + Astropy/Skyfield + 自建宫位/相位；Ephemera（MIT，新项目）仅 PoC；Kerykeion 商业授权需询价；Astronomy Engine（MIT，±1′）仅校验/低精度兜底 | 双许可：AGPL 或 Professional；必须在分发/公开服务前选定；闭源需 Professional；**不要用 `astrorigin/pyswisseph`（AGPL-only）或已弃用的 flatlib** | 商业闭源首选 Professional；先用官方封装验证；领域签署默认配置；与 JPL 独立交叉验证 |
 | 地理 / 时区 | **R2 先手工地点/坐标 + IANA tzdb 2026f**；GeoNames 可选搜索层（CC BY 4.0） | OSM 首期不用；中国非官方行政区划数据许可不干净（modood 无坐标停更；AreaCity 上游许可不清；国家地名信息库限制商业原版转载） | IANA 公有领域（个别 BSD 文件）；GeoNames 署名/字段级上游许可；历史时区靠人工覆盖；新疆时间须显式选择 | R2 做手工表单 + tz 校验；历史时区人工覆盖并记录来源；GeoNames 后置 |
 | AI | 不在本调研范围；R3 按 D-11 另定 | — | — | 不参与基础计算；不纳入本轮决定 |
+
+## 0.1 免费/开源优先方案（用户 2026-12-31 指示；待签）
+
+> 全部为开源/免费候选，但“免费”不等于“无义务”：仍需遵守各自许可（署名、相同方式共享、禁止改作、保留声明等），并由数据/法务/领域负责人签署后导入。**本轮未导入。**
+
+| 需求 | 免费/开源选择（待签） | 许可与义务 | 覆盖与关键限制 |
+|---|---|---|---|
+| **康熙字典** | **`shunshi-kangxi-core` 0.1.1（npm，MIT）**：20,794 字；康熙笔画、简体/繁体笔画、部首、五行、拼音、注音、字形结构、现代释义、**17,034 条康熙原文**；`shunshi-ai/kangxi-mcp` 同数据；对照：`breezyreeds/kangxi-strokecount`、`w2xg2022/kangxizidian`（均 MIT）；**维基文库《康熙字典（同文书局本）》**（公版原文，未校对，贡献按 CC BY-SA）可补全原文 | MIT（须保留版权/许可声明）；维基文库公版原文 + CC BY-SA/GFDL | 现有 MIT 康熙数据覆盖常用 2 万余字、康熙原文 1.7 万条，不等于完整 4.7 万条目；`shunshi` 为新项目 v0.1，未列具体底本/校勘，五行约 60% 覆盖；维基文库本“尚未校对”；**需领域按选定底本抽检并签署，不能直接称“授权康熙版本”** |
+| **现代词典** | **台湾教育部《重編國語辭典修訂本》/萌典**（通过 `g0v/moedict-data` 等格式）；**Wiktionary / Kaikki**（中文释义）；**CC-CEDICT**（英文释义）；`shunshi-kangxi-core` 的现代释义仅作常用字补充 | 教育部辞典：**CC BY-ND 3.0 TW**（可商用，**不得改作**；依教育部解释，格式转换/后续应用不属改作；须署名）；Wiktionary/Kaikki：**CC BY-SA 4.0 + GFDL**（可改但须相同方式共享）；CC-CEDICT：**CC BY-SA 4.0**；`shunshi`：MIT | **没有免费的、可自由改写的简体中文现代汉语词典**。如需免费：MOE 为繁体、不可改作；Wiktionary 可改写但须按 BY-SA 共享且质量参差；CC-CEDICT 为英文；CNMan《现代汉语词典》第 7 版全文无合法开放授权，**不得使用**。起名字义/寓意仍应自著 |
+| **黄历** | **`donma/LunarData`（MIT）**：1970–2100 共约 47,847 天，含农历、干支、节气、冲煞、宜忌、吉时、建除、二十八宿、九宫飞星、彭祖百忌、五行、吉神/凶神、方位等；计算引擎 `lunar-go`（MIT）；规则对照 `cnlunar`（《钦定协纪辨方书》口径，自定义许可/GPL 表述冲突，仅参考）；农历日期以 HKO 开放表校对 | MIT（LunarData/lunar-go）；`cnlunar` 自定义许可未采纳；HKO 开放数据按 DATA.GOV.HK 条款 | LunarData 为 2026 年新项目，README 自述由 AI 协助开发、**未给出逐条规则底本/校勘**；1970 前无数据；宜忌/神煞不是国家标准，流派差异大；**必须领域负责人按选定体系逐条审核并签署**；不把 lunar-go/cnlunar/LunarData 的宜忌直接当权威 |
+| **姓名频率** | **`sinonym`（Apache-2.0）数据文件**：`familyname_orcid.csv`（602 个姓氏，ppm）、`givenname_orcid.csv`（2,527 个名字用字，ppm），由 ORCID 公开记录统计；**`wainshine/Chinese-Names-Corpus`（Apache-2.0）**：约 120 万中文常见人名，可统计字频/名频；两者可作语料/ORCID 估算 | Apache-2.0；ORCID 公共数据的使用条款需复核；Chinese-Names-Corpus 数据来源为语料/词典汇总 | **没有免费、权威、可商用的官方姓名频率/重名率数据**；ORCID 样本偏科研/署名场景，语料样本有偏差，只能作估算；不得宣称“官方重名率”；`ChineseNames`（CC BY-NC-SA）与 `CN-RealNames`（CC BY-NC-SA）为非商业，商用不用；不抓取官方查询 |
+| **HKO 年历/节气** | **HKO 开放数据只含“公历与农历对照表”（1901–2100，free under DATA.GOV.HK 条款）**；HKO 官网年历/24 节气页面**不是开放数据**，商用须事先取得 HKO 书面授权——按“只用开源/免费”约束**不使用**。节气/黄历数据改用 **LunarData（MIT，1970–2100）**、`lunar-go`/`sxtwl` 计算，并用 **Astronomy Engine（MIT）/Skyfield+JPL（MIT/公有领域）** 独立校验；农历日期仍以 HKO 开放表为官方基准 | HKO 开放数据：可商用、署名、承认政府 IP、弥偿、as-is；开源库 MIT/BSD/公有领域 | HKO 年历/节气页面数据不能免费纳入；免费替代没有 HKO 官方背书，需领域验收；HKO 农历表有 1901–2100 年表与 API（2023 至当前年+2）范围差异及临界日期“可能差一日”提示 |
+| **占星星历（受同一约束）** | **不采用付费 Swiss Professional**；免费/开源路径：**Swiss Ephemeris AGPL**（仅当整个项目可接受 AGPL 开源）、或 **JPL DE440/DE441 + Astropy/Skyfield/jplephem（BSD/MIT，数据公有领域） + 自研宫位/相位**、或 **Ephemera（MIT，新项目）先做 PoC**；Astronomy Engine（MIT，约 ±1′）仅校验/低精度兜底 | AGPL（仅整体开源）；Astropy BSD-3、Skyfield/jplephem MIT、JPL 数据公有领域（需法务确认）；Ephemera MIT | 闭源商业下 AGPL 不可行；开源零许可费路线需自研占星层（估算 4–8+ 人周）并做精度验证；Swiss Professional（CHF 700/6 年）与 Kerykeion 商业授权不纳入本轮；`astrorigin/pyswisseph`（AGPL-only）、flatlib（弃用）不用 |
+
+**必须接受的免费方案限制**：
+
+1. **现代词典**：免费选项受 CC BY-ND（不得改作）或 CC BY-SA（相同方式共享）约束，且无免费可自由改写的简体中文词典；若使用 `shunshi` 现代释义，仍须尽调与领域校核。若这些义务不可接受，则只能自著释义或重新考虑采购（与“只用免费”冲突）。
+2. **姓名频率**：只能用 `sinonym`/`Chinese-Names-Corpus` 的语料估算，明确标注“非官方、样本估算”；不能承诺官方重名率。
+3. **HKO 年历/节气**：按免费/开源约束**不使用** HKO 年历/节气页面数据；使用 HKO 开放农历表 + 免费开源节气/黄历来源，并接受领域验收。
+4. **黄历**：LunarData 等为开源数据/实现，许可免费但非官方标准；须领域签署规则与样例，1970 前不提供（或仅按已签规则另行计算）。
 
 ## 1. 汉字、笔画、字义与姓名数据源
 
@@ -137,24 +160,27 @@
 
 ## 4. 仍需采购 / 领域签署 / 法务确认
 
+> 按用户 2026-12-31 的“只用开源/免费”约束，**本轮不采用付费采购路径**；下表“采购”行仅作为若未来改变约束的对照。免费方案当前需要的是：领域规则/质量签署、法务确认许可义务、以及免费源的来源/版本核验。
+
 | 类别 | 具体事项 |
 |---|---|
-| 采购 | Swiss Ephemeris Professional License（如选用，CHF 700/6 年，先签合同）；可修改的现代汉语/辞书数据授权；权威康熙字典数据/专家逐字校核（如需权威承诺）；商业黄历/通书数据（可选）；精校古籍库（可选）；中国地名/地图数据授权（如以后需要）。 |
+| 采购（本轮不采用，仅对照） | Swiss Ephemeris Professional License、可修改的现代汉语/辞书数据授权、权威康熙字典数据、商业黄历/通书数据、精校古籍库、中国地名/地图数据授权——**按用户只用开源/免费约束，本轮不采购**。 |
 | 领域签署 | 康熙笔画口径/底本与简体-繁体查表规则、五格计算规则；五行/字义/姓名学规则与寓意；八字/占星默认配置与高纬策略；农历/节气/黄历宜忌/冲煞/神煞规则；典籍底本、异文取舍与释义；姓名用字/读音。 |
 | 法务确认 | APL/LGPL 对数据库/离线包/SaaS 的适用；CC BY-SA/ND 的隔离与共享义务；`chinese-poetry` 互联网采集的 MIT 范围；HKO 年历/节气的书面授权；JPL 数据/public domain 与 Horizons 条款；GeoNames 字段级上游许可；OSM/ODbL 与 Nominatim 政策；中国地图/行政区划数据许可；`lunar-go` 寿星算法与 2345 宜忌数据再授权；AgPL/Professional 合同条款；名字/五行类数据采购的隐私合规。 |
 | 数据质量 | 康熙派生/对照抽样；典籍 OCR/异文校勘；GeoNames 中文别名/坐标质量；chinese-poetry 全子集现代注释排查；真实数据导入前专项校验与双人审核。 |
 
 ## 5. 建议落地顺序（在签署之后；当前不导入）
 
-1. **先签来源与规则**：OPEN-06/07/08、OPEN-01/03/05、OPEN-04 与 D-03/D-04 的授权、费用与领域口径；把本调研中“首选/备选”写入正式来源登记与证据包。
-2. **固定版本**：Unicode 18.0.0、OpenCC 1.4.2、chinese-poetry commit、HKO 年份表、IANA 2026f、选定星历版本/合同号、康熙对照表 commit；记录文件 SHA-256 与许可全文；建立 NOTICE/数据来源页。
-3. **小批量 PoC/对照**（不发布、不进入正式库）：Unihan 派生康熙笔画 vs `breezyreeds`/`w2xg2022` 抽样；`shunshi-ai` 尽调；`chinese-poetry` 校勘样本；HKO vs lunar-go 对账；星历 SDK 与 JPL 验证样本。
+1. **先签免费来源与规则（不采购）**：OPEN-06/07/08、OPEN-01/03/05、OPEN-04 与 D-03/D-04 的**开源/免费许可义务、来源版本与领域口径**；把本调研 §0.1 的免费候选写入正式来源登记与证据包；付费候选不进入本轮。
+2. **固定版本**：Unicode 18.0.0、OpenCC 1.4.2、`shunshi-kangxi-core` 0.1.1、`donma/LunarData`（1970–2100）、`sinonym` 数据文件、`chinese-poetry` commit、HKO 开放农历表、IANA 2026f、JPL/Ephemera 星历数据版本；记录文件 SHA-256 与许可全文；建立 NOTICE/数据来源页；保存 HKO 开放数据条款快照。
+3. **小批量 PoC/对照**（不发布、不进入正式库）：`shunshi-kangxi-core` vs Unihan `kRSUnicode`/`breezyreeds`/`w2xg2022` 抽样；`LunarData` vs lunar-go/sxtwl 与 HKO 农历表对账；`sinonym`/`Chinese-Names-Corpus` 频率口径核对；`chinese-poetry` 校勘样本；MOE/Wiktionary/CC-CEDICT 许可/质量样本；星历免费路线与 JPL 验证样本。
 4. **领域验收**：按黄金样例（普通/边界/特殊/历史跨时区）与专项抽检（笔画/五行/历法/星历）签署；确立“可发布/需标争议/不可用”清单。
 5. **正式导入**：只对已授权且经校验的数据导入；按批次、审核、发布、回滚流程；计算记录绑定数据/规则/参数版本；R2 引擎消费发布版本；无签不导入、不写默认。
 
 ## 6. 未核验与限制
 
 - **未核验**：USNO（DNS 失败）、JPL 官方导出页/Horizons 许可（超时/条款未明）、OSM 实时版权页（超时；ODbL 全文与 Nominatim 政策可读）、CText 具体条款（自动化被拦截）、Kerykeion 报价、Ephemera 精度与上游数据、Swiss 合同 PDF 全文、HKO 年历书面授权、部分仓库上游数据来源（breezyreeds/samsonhoi/shunshi-ai/Make Me a Hanzi 数据最终来源）等。
+- **免费方案新增待核**：`shunshi-kangxi-core` 0.1.1 的数据底本/现代释义来源、五行覆盖率与校勘；`donma/LunarData` 的规则底本、AI 生成数据准确性、1970–2100 范围与许可（MIT）；`sinonym` 中 ORCID 派生数据的许可/再分发条款与样本偏差；`Chinese-Names-Corpus` 数据来源/频率口径；MOE 辞典 BY-ND 下“格式转换/展示/简体转换”的具体边界；Wiktionary/Kaikki BY-SA 对数据库/产品的影响；HKO 开放农历表与 LunarData 的逐日对账结果。以上需法务/数据/领域签署。
 - **未做**：未下载整包逐条比对（除 chinese-poetry 计数、Unicode/部分仓库元数据）；未执行真实数据导入；未对五行/姓名学/星历精度做领域实测；未获得任何授权或报价。所有“首选/备选”均为待签建议。
 - **与基线/验收的关系**：本调研不改变任何正式决策、不解除 G1、不启动 R2；将“可采购/可核验候选”补充到 [数据源与技术决策基线](r1-data-technology-decision-baseline.md) 的待签来源建议中；正式来源登记、授权证据与导入仍需责任人按 [数据授权证据清单](r1-data-license-checklist.md) 签署后执行。
 
