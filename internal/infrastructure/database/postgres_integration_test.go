@@ -57,12 +57,16 @@ func TestPostgresFoundation(t *testing.T) {
 	if err != nil || !principal.HasPermission(identity.PermAuditRead) {
 		t.Fatalf("authenticate admin: principal=%+v err=%v", principal.User.Email, err)
 	}
-	now := time.Now().UTC()
-	if _, _, err := tasks.Enqueue(ctx, db, tasks.EnqueueInput{
+	enqueued, _, err := tasks.Enqueue(ctx, db, tasks.EnqueueInput{
 		Type: "system.echo", Payload: map[string]any{"message": "postgres"}, MaxAttempts: 3, Timeout: 30 * time.Second,
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatalf("enqueue postgres task: %v", err)
 	}
+	// Enqueue stamps available_at with its own clock. Anchoring the claim to
+	// the stored value avoids claiming a moment before the task is due when
+	// enqueue and claim run on different clocks or under scheduler delay.
+	now := enqueued.AvailableAt.UTC()
 	var (
 		wg     sync.WaitGroup
 		mu     sync.Mutex

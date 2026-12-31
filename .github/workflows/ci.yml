@@ -120,6 +120,10 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Build desktop frontend for embedding
+        # main.go embeds frontend/dist, so vet/test need the production bundle
+        # before Go compiles the desktop package.
+        run: pnpm --filter @mingli/desktop build
       - name: Install Wails 3
         shell: pwsh
         run: |
@@ -231,7 +235,7 @@ jobs:
             APP_VERSION=${{ github.ref_name }}
             APP_COMMIT=${{ github.sha }}
       - name: Scan image with Trivy
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: mingli-local/${{ matrix.component }}:ci-scan
           format: table
