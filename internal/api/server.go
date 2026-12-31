@@ -13,6 +13,7 @@ import (
 	"mingli.local/platform/internal/infrastructure/config"
 	"mingli.local/platform/internal/infrastructure/httpx"
 	"mingli.local/platform/internal/modules/almanac"
+	"mingli.local/platform/internal/modules/bazi"
 	"mingli.local/platform/internal/modules/datacenter"
 	"mingli.local/platform/internal/modules/identity"
 	"mingli.local/platform/internal/modules/naming"
@@ -31,6 +32,7 @@ type Dependencies struct {
 	Rules    *rules.Service
 	Naming   *naming.Service
 	Almanac  *almanac.Service
+	Bazi     *bazi.Service
 	Admin    *admin.Service
 	Logger   *slog.Logger
 }
@@ -45,6 +47,7 @@ type handler struct {
 	rules    *rules.Service
 	naming   *naming.Service
 	almanac  *almanac.Service
+	bazi     *bazi.Service
 	admin    *admin.Service
 	logger   *slog.Logger
 
@@ -63,6 +66,7 @@ func NewHandler(deps Dependencies) http.Handler {
 		rules:    deps.Rules,
 		naming:   deps.Naming,
 		almanac:  deps.Almanac,
+		bazi:     deps.Bazi,
 		admin:    deps.Admin,
 		logger:   deps.Logger,
 
@@ -95,6 +99,7 @@ func NewHandler(deps Dependencies) http.Handler {
 			r.Get("/calendar/solar-terms", h.solarTerms)
 			r.Get("/naming/lexicon", h.namingLexicon)
 			r.Get("/almanac/day", h.almanacDay)
+			r.Post("/bazi/chart", h.baziChart)
 			r.Get("/profiles", h.listProfiles)
 			r.With(h.requireCSRF).Post("/profiles", h.createProfile)
 			r.Get("/profiles/{id}", h.getProfile)

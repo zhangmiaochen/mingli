@@ -8,6 +8,7 @@ import { navigate, navigateTo, pathForRoute, postLoginTarget, route, startRouter
 import { authState, dismissRestoreError, restoreSession } from '@/stores/auth'
 import LoginView from '@/views/LoginView.vue'
 import AlmanacView from '@/views/AlmanacView.vue'
+import BaziView from '@/views/BaziView.vue'
 import NamingView from '@/views/NamingView.vue'
 import OverviewView from '@/views/OverviewView.vue'
 import ProfileCreateView from '@/views/ProfileCreateView.vue'
@@ -44,12 +45,15 @@ watch(
   { immediate: true },
 )
 
-const activeNav = computed<'overview' | 'profiles' | 'naming' | 'almanac' | 'verify'>(() => {
+const activeNav = computed<'overview' | 'profiles' | 'naming' | 'almanac' | 'bazi' | 'verify'>(() => {
   if (route.value.name === 'naming') {
     return 'naming'
   }
   if (route.value.name === 'almanac') {
     return 'almanac'
+  }
+  if (route.value.name === 'bazi') {
+    return 'bazi'
   }
   if (route.value.name === 'verify') {
     return 'verify'
@@ -106,6 +110,7 @@ function goToLogin(): void {
       <ProfilesView v-else-if="route.name === 'profiles'" />
       <NamingView v-else-if="route.name === 'naming'" />
       <AlmanacView v-else-if="route.name === 'almanac'" />
+      <BaziView v-else-if="route.name === 'bazi'" />
       <ProfileCreateView v-else-if="route.name === 'profile-new'" />
       <ProfileDetailView
         v-else-if="(route.name === 'profile-detail' || route.name === 'profile-edit') && route.id"

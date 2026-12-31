@@ -1,7 +1,6 @@
 import type { Component } from 'vue'
 import {
   Binary,
-  CalendarDays,
   CalendarRange,
   Compass,
   HeartHandshake,
@@ -42,14 +41,6 @@ export interface PlannedModule {
 }
 
 export const plannedModules: readonly PlannedModule[] = [
-  {
-    id: 'bazi',
-    name: '八字排盘',
-    description: '四柱、十神、五行与格局等基础排盘',
-    stage: 'R2',
-    stageTitle: '计划于 R2「首批核心业务」开放',
-    icon: CalendarDays,
-  },
   {
     id: 'ziwei',
     name: '紫微斗数',

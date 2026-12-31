@@ -72,20 +72,22 @@ describe('AppShell · navigation', () => {
     const almanacLink = wrapper.find('a.nav-link[href="#/almanac"]')
     expect(almanacLink.exists()).toBe(true)
     expect(almanacLink.text()).toContain('每日黄历')
+    const baziLink = wrapper.find('a.nav-link[href="#/bazi"]')
+    expect(baziLink.exists()).toBe(true)
+    expect(baziLink.text()).toContain('八字排盘')
 
     const disabled = wrapper.findAll('.nav-link--disabled')
-    expect(disabled).toHaveLength(6)
+    expect(disabled).toHaveLength(5)
     for (const item of disabled) {
       expect(item.attributes('disabled')).toBeDefined()
       expect(item.attributes('aria-disabled')).toBe('true')
       expect(item.attributes('title')).toContain('计划于')
     }
     const plannedText = disabled.map((item) => item.text()).join('|')
-    for (const name of ['八字排盘', '紫微斗数', '占星本命', '姓名测评', '合盘', '运势']) {
+    for (const name of ['紫微斗数', '占星本命', '姓名测评', '合盘', '运势']) {
       expect(plannedText).toContain(name)
     }
     expect(wrapper.findAll('.nav-link__stage').map((node) => node.text())).toEqual([
-      'R2',
       'R4',
       'R2',
       'R2',
@@ -102,7 +104,7 @@ describe('AppShell · navigation', () => {
     expect(wrapper.find('.stage-pill').text()).toContain('数据底座')
     expect(wrapper.find('.shell__footer').text()).toContain('R1 基础数据与计算底座')
     expect(wrapper.find('.shell__footer').text()).toContain('人物档案')
-    expect(wrapper.find('.shell__footer').text()).toContain('每日黄历预览')
+    expect(wrapper.find('.shell__footer').text()).toContain('八字排盘预览')
     expect(wrapper.find('.shell__footer').text()).toContain('命理与占星业务模块尚未开放')
   })
 
@@ -131,6 +133,15 @@ describe('AppShell · navigation', () => {
     expect(activeLink.attributes('href')).toBe('#/almanac')
     expect(activeLink.text()).toContain('每日黄历')
     expect(wrapper.find('.topbar__crumb-current').text()).toBe('每日黄历')
+  })
+
+  it('marks the bazi link as current on the bazi page', () => {
+    const wrapper = mount(AppShell, { props: { active: 'bazi' } })
+
+    const activeLink = wrapper.find('a.nav-link.is-active')
+    expect(activeLink.attributes('href')).toBe('#/bazi')
+    expect(activeLink.text()).toContain('八字排盘')
+    expect(wrapper.find('.topbar__crumb-current').text()).toBe('八字排盘')
   })
 })
 

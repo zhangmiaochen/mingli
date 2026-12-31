@@ -15,6 +15,7 @@ import (
 	"mingli.local/platform/internal/modules/identity"
 	"mingli.local/platform/internal/modules/profiles"
 	samplemod "mingli.local/platform/internal/modules/samplecalc"
+	baziCore "mingli.local/platform/pkg/core/bazi"
 	calcore "mingli.local/platform/pkg/core/calendar"
 	core "mingli.local/platform/pkg/core/samplecalc"
 )
@@ -195,6 +196,7 @@ func (h *handler) writeServiceError(w http.ResponseWriter, r *http.Request, err 
 	var validationErr *identity.ValidationError
 	var profileValidationErr *profiles.ValidationError
 	var calendarValidationErr *calcore.ValidationError
+	var baziValidationErr *baziCore.ValidationError
 	switch {
 	case errors.As(err, &validationErr):
 		httpx.WriteError(w, r, http.StatusUnprocessableEntity, "validation_failed", validationErr.Message, nil)
@@ -202,6 +204,8 @@ func (h *handler) writeServiceError(w http.ResponseWriter, r *http.Request, err 
 		httpx.WriteError(w, r, http.StatusUnprocessableEntity, "validation_failed", profileValidationErr.Message, nil)
 	case errors.As(err, &calendarValidationErr):
 		httpx.WriteError(w, r, http.StatusUnprocessableEntity, "validation_failed", calendarValidationErr.Message, nil)
+	case errors.As(err, &baziValidationErr):
+		httpx.WriteError(w, r, http.StatusUnprocessableEntity, "validation_failed", baziValidationErr.Message, nil)
 	case errors.Is(err, identity.ErrInvalidCredentials):
 		httpx.WriteError(w, r, http.StatusUnauthorized, "invalid_credentials", "邮箱或密码错误", nil)
 	case errors.Is(err, identity.ErrUnauthenticated):
